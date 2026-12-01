@@ -140,14 +140,20 @@ try {
 
   await page.setViewportSize({ width: 320, height: 750 });
   await page.waitForFunction(() => matchMedia('(width: 320px)').matches);
-  const mobile = await page.evaluate(() => ({
-    viewport: innerWidth,
-    width: document.documentElement.scrollWidth,
-    overflowing: [...document.querySelectorAll('body *')]
-      .map((node) => ({ tag: node.tagName, id: node.id, class: node.className, right: node.getBoundingClientRect().right }))
-      .filter(({ right }) => right > innerWidth),
-  }));
-  assert.equal(mobile.width, mobile.viewport, JSON.stringify(mobile));
+  async function assertMobileWidth() {
+    const mobile = await page.evaluate(() => ({
+      viewport: innerWidth,
+      width: document.documentElement.scrollWidth,
+      overflowing: [...document.querySelectorAll('body *')]
+        .map((node) => ({ tag: node.tagName, id: node.id, class: node.className, right: node.getBoundingClientRect().right }))
+        .filter(({ right }) => right > innerWidth),
+    }));
+    assert.equal(mobile.width, 320, JSON.stringify(mobile));
+  }
+  await assertMobileWidth();
+  await page.evaluate(() => { document.documentElement.style.fontSize = '22px'; });
+  await assertMobileWidth();
+  await page.evaluate(() => { document.documentElement.style.removeProperty('font-size'); });
   await page.getByRole('button', { name: 'Edit Quick links' }).click();
   await page.getByRole('button', { name: 'Add link', exact: true }).click();
   await page.getByLabel('Link name').last().fill('Radio notes');
