@@ -65,6 +65,7 @@ func TestRoutesAndContract(t *testing.T) {
 		{"GET", "/static/style.css", "grid-template-columns", 200},
 		{"GET", "/static/app.js", "const grid", 200},
 		{"GET", "/static/widgets.js", "function widgetBody", 200},
+		{"GET", "/static/widget-gallery.js", "function widgetGallery", 200},
 		{"GET", "/static/dom.js", "function element", 200},
 		{"GET", "/api/dashboard", `"schema":1`, 200},
 		{"GET", "/api/export", `"revision":1`, 200},

@@ -202,7 +202,6 @@ dialog::backdrop { background: #0c172aaa; }
 .dialog-header { margin-bottom: 1rem; }
 .dialog-header h2 { font-size: 1.22rem; }
 .dialog-actions { justify-content: flex-end; margin-top: 1.15rem; }
-#delete-item { margin-right: auto; }
 .fields, .field { display: grid; gap: .4rem; }
 .fields { gap: .9rem; }
 .field label, .field span { font-size: .92rem; font-weight: 650; }
@@ -256,3 +255,96 @@ dialog::backdrop { background: #0c172aaa; }
 
 .provider-editor > summary { cursor: pointer; font-size: .92rem; font-weight: 650; }
 .provider-editor > .fields { margin-block: .65rem .15rem; }
+
+#editor[data-mode="widget-gallery"] {
+  width: min(55rem, calc(100% - 1.5rem));
+  overflow: hidden;
+}
+#editor[data-mode="widget-gallery"] #editor-form {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(min(84vh, 44rem) - 2.5rem - 2px);
+}
+#editor[data-mode="widget-gallery"] .dialog-header { flex: none; margin-bottom: .55rem; }
+#editor[data-mode="widget-gallery"] #editor-fields { overflow: auto; min-height: 0; padding: .4rem; margin-inline: -.4rem; }
+.widget-gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .7rem;
+  padding: 0;
+  list-style: none;
+}
+.gallery-option {
+  display: grid;
+  align-content: start;
+  gap: .5rem;
+  width: 100%;
+  height: 100%;
+  padding: .5rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--comfy-control-border);
+  border-radius: .65rem;
+  text-align: start;
+  font-size: .925rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.gallery-option:hover { background: var(--soft); border-color: var(--accent); }
+.gallery-option:focus-visible { border-color: var(--accent); }
+.gallery-preview {
+  display: grid;
+  align-content: center;
+  min-height: 5.8rem;
+  padding: .55rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: .38rem;
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: .78rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.preview-rows { display: grid; gap: .25rem; min-width: 0; }
+.preview-link { color: var(--accent); }
+.preview-muted { color: var(--muted); }
+.preview-number { font: 500 clamp(1.22rem, 3vw, 1.55rem)/1.1 Georgia, Cambria, serif; }
+.preview-rule { border-top: 1px solid var(--line); padding-top: .28rem; }
+.preview-check, .preview-stop { display: flex; align-items: baseline; gap: .35rem; }
+.preview-check::before, .preview-stop::before {
+  content: '';
+  display: inline-block;
+  flex: 0 0 .65rem;
+  height: .65rem;
+  border: 1px solid var(--accent);
+  border-radius: .15rem;
+}
+.preview-check.done::before { background: var(--accent); box-shadow: inset 0 0 0 1.5px var(--canvas); }
+.preview-check.done { color: var(--muted); text-decoration: line-through; }
+.preview-stop::before { border-radius: 50%; }
+.preview-destination::before { background: var(--accent); }
+.preview-weather { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
+.preview-sun { flex: 0 0 .9rem; height: .9rem; border-radius: 50%; background: light-dark(#a36a25, #e0ad62); }
+.preview-month { font-weight: 700; }
+.preview-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; font-size: .72rem; }
+.preview-current { background: var(--soft); border-radius: .25rem; font-weight: 700; }
+.gallery-preview:has(.preview-map) { padding: 0; align-content: stretch; }
+.preview-map {
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(40deg, transparent 42%, var(--surface) 42% 47%, transparent 47%),
+    linear-gradient(113deg, transparent 48%, var(--surface) 48% 52%, transparent 52%),
+    linear-gradient(145deg, var(--soft) 30%, transparent 30% 66%, var(--soft) 66%),
+    repeating-linear-gradient(-14deg, transparent 0 1.2rem, var(--line) 1.2rem 1.28rem), var(--canvas);
+}
+.preview-pin { width: .8rem; height: .8rem; background: var(--accent); border: 2px solid var(--surface); border-radius: 50%; box-shadow: 0 0 0 1px var(--accent); }
+#editor-back, #delete-item { margin-inline-end: auto; }
+
+@media (min-width: 42rem) {
+  .widget-gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 55rem) {
+  .widget-gallery { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

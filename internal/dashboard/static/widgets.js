@@ -4,11 +4,8 @@ import { button, element, field, input, select } from './dom.js';
 import { placeEditors, placeRenderers } from './place-widgets.js';
 import { countdownEditor, dateRenderers, refreshDateWidgets } from './date-widgets.js';
 import { importFeedOptions } from './opml.js';
+import { widgetName } from './widget-gallery.js';
 
-const widgetTypes = {
-  links: 'Quick links', notes: 'Notes', clock: 'Clock', tasks: 'Checklist', feed: 'RSS or Atom feed',
-  weather: 'Weather', map: 'Map', route: 'Directions', apps: 'Comfyware apps', calendar: 'Calendar', countdown: 'Countdown',
-};
 const localDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
 const dateFormats = new Map();
 const feedCache = new Map();
@@ -130,29 +127,19 @@ const editors = {
 };
 
 export function widgetEditor(container, widget, connectors) {
-  const kind = select(Object.entries(widgetTypes), widget?.kind ?? 'links');
-  const title = input({ required: '', maxlength: '60', value: widget?.title ?? widgetTypes[kind.value] });
-  const wide = input({ type: 'checkbox', ...(widget?.wide ? { checked: '' } : {}) });
+  const { kind } = widget;
+  const name = widgetName(kind);
+  const title = input({ required: '', maxlength: '60', value: widget.title ?? name });
+  const wide = input({ type: 'checkbox', ...(widget.wide ? { checked: '' } : {}) });
   const details = element('div', { class: 'fields' });
-  const type = field('Widget type', kind);
-  kind.disabled = Boolean(widget);
-  container.append(type, field('Title', title), element('label', { class: 'wide-toggle' }, wide, ' Span two columns'), details);
-  let read;
-  let lastKind = kind.value;
-  function showFields() {
-    if (title.value === widgetTypes[lastKind]) title.value = widgetTypes[kind.value];
-    lastKind = kind.value;
-    details.replaceChildren();
-    read = editors[kind.value](details, widget ?? {}, {
-      connectors,
-      nameFeed(label) {
-        if (!widget && title.value === widgetTypes[kind.value]) title.value = label.trim().slice(0, 60) || title.value;
-      },
-    });
-  }
-  showFields();
-  kind.addEventListener('change', showFields);
-  return () => ({ kind: kind.value, title: title.value.trim(), wide: wide.checked, ...read() });
+  container.append(field('Title', title), element('label', { class: 'wide-toggle' }, wide, ' Span two columns'), details);
+  const read = editors[kind](details, widget, {
+    connectors,
+    nameFeed(label) {
+      if (!widget.id && title.value === name) title.value = label.trim().slice(0, 60) || title.value;
+    },
+  });
+  return () => ({ kind, title: title.value.trim(), wide: wide.checked, ...read() });
 }
 
 function empty(text) {

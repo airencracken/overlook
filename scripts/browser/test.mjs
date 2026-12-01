@@ -106,8 +106,51 @@ try {
   await page.getByRole('heading', { name: 'Reading', exact: true }).waitFor();
   assert.equal(await page.locator('#widgets').getAttribute('data-columns'), '2');
 
-  await page.getByRole('button', { name: 'Add widget' }).click();
-  await page.getByLabel('Widget type').selectOption('notes');
+  const gallery = page.getByRole('dialog', { name: 'Add widget', exact: true });
+  async function openGallery() {
+    await page.getByRole('button', { name: 'Add widget', exact: true }).click();
+    await gallery.waitFor();
+  }
+  async function addWidget(name) {
+    await openGallery();
+    await gallery.getByRole('button', { name, exact: true }).click();
+    await page.getByRole('dialog', { name: `Add ${name}`, exact: true }).waitFor();
+  }
+  async function assertAccessible() {
+    const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    assert.deepEqual(accessibility.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) })), []);
+  }
+
+  const revisionBeforeGallery = (await (await page.request.get(`${origin}/api/dashboard`)).json()).revision;
+  const galleryTraffic = [];
+  const trackGalleryTraffic = (request) => galleryTraffic.push(request.url());
+  page.on('request', trackGalleryTraffic);
+  await openGallery();
+  const previewNames = ['Quick links', 'Notes', 'Checklist', 'Clock', 'Weather', 'RSS or Atom feed', 'Calendar', 'Countdown', 'Map', 'Directions', 'Comfyware apps'];
+  for (const name of previewNames) {
+    const tile = gallery.getByRole('button', { name, exact: true });
+    assert.equal(await tile.locator('.gallery-preview').count(), 1);
+    assert.equal(await tile.locator('.gallery-preview').getAttribute('aria-hidden'), 'true');
+    assert.equal(await tile.locator('.gallery-preview').isVisible(), true);
+  }
+  assert.equal(await gallery.getByRole('button', { name: 'Save' }).count(), 0);
+  const firstTile = gallery.getByRole('button', { name: 'Quick links', exact: true });
+  assert.equal(await firstTile.evaluate((tile) => tile === document.activeElement), true);
+  await firstTile.press('Enter');
+  assert.equal(await page.getByLabel('Title').inputValue(), 'Quick links');
+  await page.getByRole('button', { name: 'Back to widgets', exact: true }).click();
+  assert.equal(await firstTile.evaluate((tile) => tile === document.activeElement), true);
+  await page.keyboard.press('Escape');
+  await gallery.waitFor({ state: 'hidden' });
+  assert.equal(await page.getByRole('button', { name: 'Add widget', exact: true }).evaluate((control) => control === document.activeElement), true);
+  page.off('request', trackGalleryTraffic);
+  assert.deepEqual(galleryTraffic, []);
+  assert.equal((await (await page.request.get(`${origin}/api/dashboard`)).json()).revision, revisionBeforeGallery);
+
+  await openGallery();
+  await assertAccessible();
+  if (process.env.OVERLOOK_GALLERY_SCREENSHOT) await page.screenshot({ path: process.env.OVERLOOK_GALLERY_SCREENSHOT });
+  await gallery.getByRole('button', { name: 'Notes', exact: true }).click();
   await page.getByLabel('Title').fill('Next reads');
   await page.getByLabel('Span two columns').check();
   await page.getByRole('textbox', { name: 'Note', exact: true }).fill('<script>literal text</script>\nLook up old radio manuals.');
@@ -118,8 +161,7 @@ try {
   await page.route('**/api/feeds/*', (route) => route.fulfill({ json: { headlines: [
     { title: 'A new reading list', url: 'https://example.net/a' },
   ] } }));
-  await page.getByRole('button', { name: 'Add widget' }).click();
-  await page.getByLabel('Widget type').selectOption('feed');
+  await addWidget('RSS or Atom feed');
   await page.getByText('Choose from an OPML file').click();
   await page.getByLabel('OPML file').setInputFiles({ name: 'tidings.opml', mimeType: 'application/xml', buffer: Buffer.from(
     '<opml version="2.0"><body><outline text="A group"><outline text="Radio news" xmlUrl="https://example.net/atom.xml"/><outline text="Other news" xmlUrl="https://example.net/other.xml"/></outline></body></opml>') });
@@ -142,10 +184,6 @@ try {
       temperature: 27, code: 2, days: [{ date: '2026-12-01', low: 22, high: 30, code: 61 }],
     } });
   });
-  async function addWidget(kind) {
-    await page.getByRole('button', { name: 'Add widget' }).click();
-    await page.getByLabel('Widget type').selectOption(kind);
-  }
   async function saveWidget(name) {
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     const card = page.getByRole('article', { name, exact: true });
@@ -158,14 +196,14 @@ try {
     await form.getByLabel('Latitude').fill(String(place.latitude));
     await form.getByLabel('Longitude').fill(String(place.longitude));
   }
-  await addWidget('weather');
+  await addWidget('Weather');
   await page.getByLabel('City or postal code').fill('Singapore');
   await page.getByRole('button', { name: 'Find places' }).click();
   await page.getByRole('button', { name: 'Singapore', exact: true }).click();
   const weather = await saveWidget('Weather');
   await weather.getByText('27°C', { exact: true }).waitFor();
   await weather.getByText('Rain', { exact: true }).waitFor();
-  await addWidget('weather');
+  await addWidget('Weather');
   await page.getByLabel('Title', { exact: true }).fill('Helsinki weather');
   await enterPlace('Forecast location', { label: 'Helsinki', latitude: 60.17, longitude: 24.94 });
   await page.getByLabel('Temperature units').selectOption('fahrenheit');
@@ -180,7 +218,7 @@ try {
     assert.equal(new URL(route.request().url()).searchParams.get('marker'), '1.2897,103.8501');
     return route.fulfill({ contentType: 'text/html', body: '<title>Sample map preview</title>' });
   });
-  await addWidget('map');
+  await addWidget('Map');
   await enterPlace('Map location', sg);
   const map = await saveWidget('Map');
   assert.equal(mapContacts, 0);
@@ -192,7 +230,7 @@ try {
   await map.getByRole('button', { name: 'Hide map' }).click();
   assert.equal(await map.locator('iframe').count(), 0);
 
-  await addWidget('route');
+  await addWidget('Directions');
   await enterPlace('Start', sg);
   await enterPlace('Destination', { label: 'Botanic Gardens', latitude: 1.315, longitude: 103.816 });
   await page.getByLabel('Directions provider').selectOption('google');
@@ -203,15 +241,15 @@ try {
   assert.equal(trip.searchParams.get('destination'), '1.315,103.816');
   assert.equal(trip.searchParams.get('travelmode'), 'transit');
 
-  await addWidget('apps');
+  await addWidget('Comfyware apps');
   const apps = await saveWidget('Comfyware apps');
   await apps.getByRole('link', { name: 'Tidings' }).waitFor();
-  await addWidget('calendar');
+  await addWidget('Calendar');
   const calendar = await saveWidget('Calendar');
   await calendar.getByRole('table', { name: 'December 2026' }).waitFor();
   await calendar.getByRole('button', { name: 'Next month' }).click();
   await calendar.getByRole('table', { name: 'January 2027' }).waitFor();
-  await addWidget('countdown');
+  await addWidget('Countdown');
   await page.getByLabel('Target date').fill('2026-12-05');
   const countdown = await saveWidget('Countdown');
   await countdown.getByText('4 days', { exact: true }).waitFor();
@@ -295,8 +333,7 @@ try {
   await page.goto(origin);
   await page.getByRole('heading', { name: 'Quick links' }).waitFor();
   assert.deepEqual(await titles.allTextContents(), ['Checklist', 'Quick links', 'Clock', 'Notes']);
-  const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
-  assert.deepEqual(accessibility.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) })), []);
+  await assertAccessible();
   if (process.env.OVERLOOK_SCREENSHOT) await page.screenshot({ path: process.env.OVERLOOK_SCREENSHOT });
 
   await page.setViewportSize({ width: 320, height: 750 });
@@ -314,6 +351,11 @@ try {
   await assertMobileWidth();
   await page.evaluate(() => { document.documentElement.style.fontSize = '22px'; });
   await assertMobileWidth();
+  await openGallery();
+  assert.equal(await gallery.locator('.widget-gallery').evaluate((list) => getComputedStyle(list).gridTemplateColumns.split(' ').length), 2);
+  assert.equal(await gallery.locator('#editor-fields').evaluate((fields) => fields.scrollWidth <= fields.clientWidth), true);
+  await gallery.getByRole('button', { name: 'Comfyware apps', exact: true }).scrollIntoViewIfNeeded();
+  await gallery.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.evaluate(() => { document.documentElement.style.removeProperty('font-size'); });
   await page.getByRole('button', { name: 'Edit Quick links' }).click();
   await page.getByRole('button', { name: 'Add link', exact: true }).click();

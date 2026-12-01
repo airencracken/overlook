@@ -22,7 +22,7 @@ Open [Overlook on port 8086](http://127.0.0.1:8086) and set that address as your
 
 ## Connectors
 
-Add the cards you want from **Add widget**.
+Open **Add widget** to browse previews and choose a card to configure.
 
 | Card | What it does | When it contacts a service |
 | --- | --- | --- |

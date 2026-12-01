@@ -4,6 +4,7 @@ import { button, element, field, input, select } from './dom.js';
 import { widgetEditor, widgetBody, updateClocks } from './widgets.js';
 import { refreshWeather } from './place-widgets.js';
 import { providerEditor } from './provider-settings.js';
+import { widgetGallery, widgetName } from './widget-gallery.js';
 
 const $ = (id) => document.getElementById(id);
 const grid = $('widgets');
@@ -11,6 +12,7 @@ const dialog = $('editor');
 const fields = $('editor-fields');
 const saveButton = $('save-item');
 const removeButton = $('delete-item');
+const backButton = $('editor-back');
 const searchURLs = {
   duckduckgo: 'https://duckduckgo.com/?q={query}',
   google: 'https://www.google.com/search?q={query}',
@@ -59,6 +61,7 @@ async function save(change, errorTarget = $('status')) {
   saving = true;
   saveButton.disabled = true;
   removeButton.disabled = true;
+  backButton.disabled = true;
   message(errorTarget);
   try {
     const draft = structuredClone(dashboard);
@@ -87,19 +90,25 @@ async function save(change, errorTarget = $('status')) {
     saving = false;
     saveButton.disabled = false;
     removeButton.disabled = false;
+    backButton.disabled = false;
   }
 }
 
-function openEditor(title, build, submit, removal) {
+function openEditor(title, build, { removal, back, mode = '', focus } = {}) {
+  dialog.dataset.mode = mode;
   $('editor-title').textContent = title;
   fields.replaceChildren();
   message($('editor-error'));
+  const submit = build(fields);
   saveButton.hidden = !submit;
   removeButton.hidden = !removal;
   removeButton.textContent = removal?.label ?? 'Remove';
-  editor = { submit: build(fields, submit), removal };
+  backButton.hidden = !back;
+  $('editor-actions').hidden = !submit && !removal && !back;
+  editor = { submit, removal, back };
   if (!dialog.open) dialog.showModal();
-  fields.querySelector('input:not([type="checkbox"]),select,textarea')?.focus();
+  dialog.scrollTop = 0;
+  (focus?.(fields) ?? fields.querySelector('input:not([type="checkbox"]),select,textarea'))?.focus();
 }
 
 $('editor-form').addEventListener('submit', async (event) => {
@@ -107,6 +116,7 @@ $('editor-form').addEventListener('submit', async (event) => {
   if (editor.submit && await editor.submit()) dialog.close();
 });
 $('close-editor').addEventListener('click', () => dialog.close());
+backButton.addEventListener('click', () => editor.back?.());
 removeButton.addEventListener('click', async () => {
   const removal = editor.removal;
   if (removal && confirm(removal.prompt) && await save(removal.change, $('editor-error'))) dialog.close();
@@ -131,10 +141,17 @@ function editPage(page) {
       if (updated) location.hash = `page-${id}`;
       return updated;
     };
-  }, true, removal);
+  }, { removal });
 }
 
-function editWidget(page, widget) {
+function chooseWidget(page, previousKind) {
+  openEditor('Add widget', (container) => widgetGallery(container, (kind) => editWidget(page, kind)), {
+    mode: 'widget-gallery',
+    focus: (container) => container.querySelector(previousKind ? `[data-widget-kind="${previousKind}"]` : '.gallery-option'),
+  });
+}
+
+function editWidget(page, kind, widget) {
   const removal = widget ? {
     label: 'Remove widget', prompt: `Remove ${widget.title}?`,
     change: (data) => {
@@ -142,15 +159,15 @@ function editWidget(page, widget) {
       target.widgets = target.widgets.filter((item) => item.id !== widget.id);
     },
   } : null;
-  openEditor(widget ? 'Edit widget' : 'Add widget', (container) => {
-    const read = widgetEditor(container, widget, connectors());
+  openEditor(widget ? 'Edit widget' : `Add ${widgetName(kind)}`, (container) => {
+    const read = widgetEditor(container, widget ?? { kind }, connectors());
     return () => save((data) => {
       const target = data.pages.find((item) => item.id === page.id);
       const next = { id: widget?.id ?? newID('w-'), ...read() };
       if (widget) target.widgets[target.widgets.findIndex((item) => item.id === widget.id)] = next;
       else target.widgets.push(next);
     }, $('editor-error'));
-  }, true, removal);
+  }, { removal, back: widget ? undefined : () => chooseWidget(page, kind) });
 }
 
 function settings() {
@@ -202,7 +219,7 @@ function settings() {
       }, $('editor-error'));
     }
     return submit;
-  }, true);
+  });
 }
 
 async function move(page, id, target, focusLabel) {
@@ -221,7 +238,7 @@ async function move(page, id, target, focusLabel) {
 
 function cardFor(page, widget, position) {
   const titleID = `title-${widget.id}`;
-  const edit = button('Edit', () => editWidget(page, widget), { 'aria-label': `Edit ${widget.title}` });
+  const edit = button('Edit', () => editWidget(page, widget.kind, widget), { 'aria-label': `Edit ${widget.title}` });
   const header = element('div', { class: 'card-heading' }, element('h2', { id: titleID }, widget.title), edit);
   const body = element('div', { class: 'card-body' });
   const card = element('article', {
@@ -290,7 +307,7 @@ function render() {
 
 $('settings').addEventListener('click', settings);
 $('edit-page').addEventListener('click', () => editPage(currentPage()));
-$('add-widget').addEventListener('click', () => editWidget(currentPage()));
+$('add-widget').addEventListener('click', () => chooseWidget(currentPage()));
 $('arrange').addEventListener('click', () => {
   arranging = !arranging;
   render();
