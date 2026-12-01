@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { button, element, field, input, select } from './dom.js';
+import { widgetEditor, widgetBody, updateClocks } from './widgets.js';
+
+const $ = (id) => document.getElementById(id);
+const grid = $('widgets');
+const dialog = $('editor');
+const fields = $('editor-fields');
+const saveButton = $('save-item');
+const removeButton = $('delete-item');
+const searchURLs = {
+  duckduckgo: 'https://duckduckgo.com/?q={query}',
+  google: 'https://www.google.com/search?q={query}',
+  brave: 'https://search.brave.com/search?q={query}',
+  kagi: 'https://kagi.com/search?q={query}',
+};
+let dashboard;
+let arranging = false;
+let saving = false;
+let dragged = null;
+let editor = null;
+
+function currentPage(data = dashboard) {
+  const id = location.hash.slice('#page-'.length);
+  return data.pages.find((page) => page.id === id) ?? data.pages[0];
+}
+
+function newID(prefix) {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  return prefix + Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('');
+}
+
+function message(node, text = '') {
+  node.textContent = text;
+  node.hidden = !text;
+}
+
+async function request(path, options) {
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) {
+    const error = new Error(data.error ?? 'The request failed.');
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+async function save(change, errorTarget = $('status')) {
+  if (saving) return false;
+  saving = true;
+  saveButton.disabled = true;
+  removeButton.disabled = true;
+  message(errorTarget);
+  try {
+    const draft = structuredClone(dashboard);
+    const next = change(draft) ?? draft;
+    dashboard = await request('/api/dashboard', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Dashboard-Request': '1' },
+      body: JSON.stringify(next),
+    });
+    render();
+    return true;
+  } catch (error) {
+    if (error.status === 409) {
+      try {
+        dashboard = await request('/api/dashboard');
+        render();
+        if (dialog.open) dialog.close();
+        errorTarget = $('status');
+      } catch {
+        // Keep the last rendered dashboard if the refresh fails.
+      }
+    }
+    message(errorTarget, error.message || 'Could not save the dashboard.');
+    return false;
+  } finally {
+    saving = false;
+    saveButton.disabled = false;
+    removeButton.disabled = false;
+  }
+}
+
+function openEditor(title, build, submit, removal) {
+  $('editor-title').textContent = title;
+  fields.replaceChildren();
+  message($('editor-error'));
+  saveButton.hidden = !submit;
+  removeButton.hidden = !removal;
+  removeButton.textContent = removal?.label ?? 'Remove';
+  editor = { submit: build(fields, submit), removal };
+  if (!dialog.open) dialog.showModal();
+  fields.querySelector('input:not([type="checkbox"]),select,textarea')?.focus();
+}
+
+$('editor-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (editor.submit && await editor.submit()) dialog.close();
+});
+$('close-editor').addEventListener('click', () => dialog.close());
+removeButton.addEventListener('click', async () => {
+  const removal = editor.removal;
+  if (removal && confirm(removal.prompt) && await save(removal.change, $('editor-error'))) dialog.close();
+});
+
+function editPage(page) {
+  const id = page?.id ?? newID('p-');
+  const removal = page && dashboard.pages.length > 1 ? {
+    label: 'Remove page', prompt: `Remove ${page.name} and its widgets?`,
+    change: (data) => { data.pages = data.pages.filter((item) => item.id !== id); },
+  } : null;
+  openEditor(page ? 'Page settings' : 'Add page', (container) => {
+    const name = input({ required: '', maxlength: '48', value: page?.name ?? '' });
+    const columns = select([['1', 'One'], ['2', 'Two'], ['3', 'Three'], ['4', 'Four']], String(page?.columns ?? 3));
+    container.append(field('Page name', name), field('Columns', columns));
+    return async () => {
+      const updated = await save((data) => {
+        const target = data.pages.find((item) => item.id === id);
+        if (target) Object.assign(target, { name: name.value.trim(), columns: Number(columns.value) });
+        else data.pages.push({ id, name: name.value.trim(), columns: Number(columns.value), widgets: [] });
+      }, $('editor-error'));
+      if (updated) location.hash = `page-${id}`;
+      return updated;
+    };
+  }, true, removal);
+}
+
+function editWidget(page, widget) {
+  const removal = widget ? {
+    label: 'Remove widget', prompt: `Remove ${widget.title}?`,
+    change: (data) => {
+      const target = data.pages.find((item) => item.id === page.id);
+      target.widgets = target.widgets.filter((item) => item.id !== widget.id);
+    },
+  } : null;
+  openEditor(widget ? 'Edit widget' : 'Add widget', (container) => {
+    const read = widgetEditor(container, widget);
+    return () => save((data) => {
+      const target = data.pages.find((item) => item.id === page.id);
+      const next = { id: widget?.id ?? newID('w-'), ...read() };
+      if (widget) target.widgets[target.widgets.findIndex((item) => item.id === widget.id)] = next;
+      else target.widgets.push(next);
+    }, $('editor-error'));
+  }, true, removal);
+}
+
+function settings() {
+  openEditor('Settings', (container) => {
+    const theme = select([['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], dashboard.theme);
+    const provider = select([
+      ['duckduckgo', 'DuckDuckGo'], ['google', 'Google'], ['brave', 'Brave Search'],
+      ['kagi', 'Kagi'], ['custom', 'Custom'],
+    ], dashboard.search);
+    const url = input({ value: dashboard.searchUrl ?? '', maxlength: '2048', spellcheck: 'false' });
+    const custom = field('Search address', url, 'Add {query} where the search terms go, for example https://search.example/?q={query}.');
+    function showCustom() {
+      custom.hidden = provider.value !== 'custom';
+      url.required = !custom.hidden;
+    }
+    provider.addEventListener('change', showCustom);
+    showCustom();
+    const backup = element('a', { class: 'button quiet', href: '/api/export', download: 'hearthstead.json' }, 'Download backup');
+    const upload = input({ type: 'file', accept: '.json,application/json', hidden: '' });
+    upload.addEventListener('change', async () => {
+      const file = upload.files[0];
+      upload.value = '';
+      if (!file) return;
+      try {
+        if (file.size > 256 * 1024) throw new Error('Choose a Hearthstead backup under 256 KiB.');
+        const imported = JSON.parse(await file.text());
+        if (!imported || Array.isArray(imported) || typeof imported !== 'object') throw new Error('Choose a Hearthstead backup.');
+        if (!dialog.open || editor.submit !== submit || !confirm('Replace this dashboard with the backup?')) return;
+        const updated = await save((data) => ({ ...imported, revision: data.revision }), $('editor-error'));
+        if (updated) dialog.close();
+      } catch (error) {
+        message($('editor-error'), error instanceof SyntaxError ? 'Choose a valid Hearthstead backup.' : error.message);
+      }
+    });
+    const actions = element('div', { class: 'preferences-actions' }, backup,
+      button('Restore backup', () => upload.click()), upload);
+    container.append(field('Theme', theme), field('Search provider', provider), custom, actions);
+    function submit() {
+      return save((data) => {
+        data.theme = theme.value;
+        data.search = provider.value;
+        data.searchUrl = custom.hidden ? '' : url.value.trim();
+      }, $('editor-error'));
+    }
+    return submit;
+  }, true);
+}
+
+async function move(page, id, target, focusLabel) {
+  if (target < 0 || target >= page.widgets.length) return;
+  const updated = await save((data) => {
+    const list = data.pages.find((item) => item.id === page.id).widgets;
+    const [widget] = list.splice(list.findIndex((item) => item.id === id), 1);
+    list.splice(target, 0, widget);
+  });
+  if (updated && focusLabel) {
+    const card = grid.querySelector(`[data-id="${id}"]`);
+    const choices = [...card.querySelectorAll('button:not(:disabled)')];
+    (choices.find((control) => control.textContent === focusLabel) ?? choices.at(-1))?.focus();
+  }
+}
+
+function cardFor(page, widget, position) {
+  const titleID = `title-${widget.id}`;
+  const edit = button('Edit', () => editWidget(page, widget), { 'aria-label': `Edit ${widget.title}` });
+  const header = element('div', { class: 'card-heading' }, element('h2', { id: titleID }, widget.title), edit);
+  const body = element('div', { class: 'card-body' });
+  const card = element('article', {
+    class: widget.wide ? 'card wide' : 'card', 'data-id': widget.id, 'aria-labelledby': titleID,
+  }, header, body);
+  widgetBody(body, widget, async (update) => save((data) => {
+    update(data.pages.find((item) => item.id === page.id).widgets.find((item) => item.id === widget.id));
+  }));
+  if (!arranging) return card;
+
+  header.draggable = true;
+  header.addEventListener('dragstart', (event) => {
+    dragged = widget.id;
+    event.dataTransfer.setData('text/plain', widget.id);
+    event.dataTransfer.effectAllowed = 'move';
+  });
+  header.addEventListener('dragend', () => {
+    dragged = null;
+    grid.querySelectorAll('.drop').forEach((item) => item.classList.remove('drop'));
+  });
+  card.addEventListener('dragover', (event) => {
+    if (!dragged || dragged === widget.id) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    card.classList.add('drop');
+  });
+  card.addEventListener('dragleave', (event) => {
+    if (!card.contains(event.relatedTarget)) card.classList.remove('drop');
+  });
+  card.addEventListener('drop', (event) => {
+    if (!dragged) return;
+    event.preventDefault();
+    card.classList.remove('drop');
+    if (dragged !== widget.id) void move(page, dragged, position);
+    dragged = null;
+  });
+  const earlier = button('Earlier', () => move(page, widget.id, position - 1, 'Earlier'), { 'aria-label': `Move ${widget.title} earlier` });
+  const later = button('Later', () => move(page, widget.id, position + 1, 'Later'), { 'aria-label': `Move ${widget.title} later` });
+  earlier.disabled = position === 0;
+  later.disabled = position === page.widgets.length - 1;
+  card.append(element('div', { class: 'order-controls' }, earlier, later));
+  return card;
+}
+
+function render() {
+  const page = currentPage();
+  const widgets = page.widgets ?? [];
+  document.documentElement.dataset.theme = dashboard.theme;
+  document.title = `${page.name} | Hearthstead`;
+  $('page-title').textContent = page.name;
+  $('arrange').setAttribute('aria-pressed', String(arranging));
+  $('arrange').textContent = arranging ? 'Done arranging' : 'Arrange';
+  $('arrange').disabled = widgets.length < 2 && !arranging;
+  $('add-widget').disabled = widgets.length >= 24;
+  grid.dataset.columns = page.columns;
+  grid.classList.toggle('arranging', arranging);
+  $('pages').replaceChildren(...dashboard.pages.map((item) => element('a', {
+    class: 'button page', href: `#page-${item.id}`, ...(page.id === item.id ? { 'aria-current': 'page' } : {}),
+  }, item.name)));
+  if (dashboard.pages.length < 8) $('pages').append(button('Add page', () => editPage(), { class: 'button new-page' }));
+  grid.replaceChildren(...widgets.map((widget, index) => cardFor({ ...page, widgets }, widget, index)));
+  if (!widgets.length) grid.append(element('p', { class: 'empty wide-empty' }, 'Add a widget to this page.'));
+  updateClocks($('today'));
+}
+
+$('settings').addEventListener('click', settings);
+$('edit-page').addEventListener('click', () => editPage(currentPage()));
+$('add-widget').addEventListener('click', () => editWidget(currentPage()));
+$('arrange').addEventListener('click', () => {
+  arranging = !arranging;
+  render();
+});
+$('search').addEventListener('submit', (event) => {
+  if (!dashboard) return;
+  event.preventDefault();
+  const query = $('query').value.trim();
+  if (!query) return;
+  const template = dashboard.search === 'custom' ? dashboard.searchUrl : searchURLs[dashboard.search];
+  location.assign(template.replace('{query}', encodeURIComponent(query)));
+});
+window.addEventListener('hashchange', () => {
+  if (!dashboard || (location.hash && !location.hash.startsWith('#page-'))) return;
+  arranging = false;
+  render();
+  if (location.hash && document.activeElement === document.body) {
+    $('pages').querySelector('[aria-current]')?.focus();
+  }
+});
+
+try {
+  dashboard = await request('/api/dashboard');
+  $('settings').disabled = false;
+  $('edit-page').disabled = false;
+  render();
+  setInterval(() => updateClocks($('today')), 1000);
+} catch {
+  message($('status'), 'Could not load your dashboard. Reload the page to try again.');
+}

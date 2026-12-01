@@ -1,0 +1,40 @@
+name: CI
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  GOWORK: 'off'
+
+defaults:
+  run:
+    shell: bash --noprofile --norc {0}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Go checks
+        run: |
+          go test -race ./... || exit 1
+          go vet ./... || exit 1
+          runner=$(go list -m -f '{{.Dir}}' github.com/airencracken/comfylib) || exit 1
+          python3 "$runner/tools/mutate.py" scripts/mutations.json
+      - name: Browser checks
+        run: |
+          npm ci --prefix scripts/browser || exit 1
+          npm exec --prefix scripts/browser -- playwright install --with-deps chromium || exit 1
+          go build -o bin/hearthstead ./cmd/hearthstead || exit 1
+          node scripts/browser/test.mjs

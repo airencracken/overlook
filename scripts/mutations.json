@@ -1,0 +1,26 @@
+[
+  {
+    "name": "allow a stale write",
+    "file": "internal/dashboard/store.go",
+    "before": "if next.Revision != current.Revision {",
+    "after": "if next.Revision < current.Revision-1 {",
+    "package": "./internal/dashboard",
+    "run": "^TestPersistenceAndAtomicity$"
+  },
+  {
+    "name": "skip update intent check",
+    "file": "internal/dashboard/web.go",
+    "before": "if r.Header.Get(\"X-Dashboard-Request\") != \"1\" || !sameOrigin(r) {",
+    "after": "if !sameOrigin(r) {",
+    "package": "./internal/dashboard",
+    "run": "^TestRoutesAndContract$"
+  },
+  {
+    "name": "allow nonpublic feed addresses",
+    "file": "internal/dashboard/feeds.go",
+    "before": "err == nil && !publicIP(ip)",
+    "after": "err == nil && !ip.IsValid()",
+    "package": "./internal/dashboard",
+    "run": "^TestFeedAddress$"
+  }
+]

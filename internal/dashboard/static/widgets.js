@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { button, element, field, input, select } from './dom.js';
+
+const widgetTypes = {
+  links: 'Quick links', notes: 'Notes', clock: 'Clock', tasks: 'Checklist', feed: 'RSS or Atom feed',
+};
+const localDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
+const dateFormats = new Map();
+const feedCache = new Map();
+
+export function updateClocks(today) {
+  const now = new Date();
+  const date = localDate.format(now);
+  if (today.textContent !== date) {
+    today.textContent = date;
+    const parts = new Intl.DateTimeFormat('en', {
+      calendar: 'gregory', numberingSystem: 'latn', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(now);
+    const value = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+    today.dateTime = `${value.year}-${value.month}-${value.day}`;
+  }
+  for (const node of document.querySelectorAll('[data-clock]')) {
+    const zone = node.dataset.clock;
+    if (!dateFormats.has(zone)) {
+      let timeZone = zone || undefined;
+      try {
+        new Intl.DateTimeFormat(undefined, { timeZone });
+      } catch {
+        timeZone = undefined;
+      }
+      dateFormats.set(zone, {
+        time: new Intl.DateTimeFormat(undefined, { timeZone, timeStyle: 'short' }),
+        date: new Intl.DateTimeFormat(undefined, { timeZone, dateStyle: 'full' }),
+      });
+    }
+    const formatter = dateFormats.get(zone);
+    const time = formatter.time.format(now);
+    if (node.textContent !== time) {
+      node.dateTime = now.toISOString();
+      node.textContent = time;
+      node.nextElementSibling.textContent = formatter.date.format(now);
+    }
+  }
+}
+
+function editLinks(container, links) {
+  const rows = element('div', { class: 'links-edit' });
+  const group = element('fieldset', {}, element('legend', {}, 'Links'), rows);
+  const entries = new Map();
+  function add(link, focus = false) {
+    const label = input({ value: link.label, maxlength: '80', required: '' });
+    const address = input({ type: 'url', value: link.url, maxlength: '2048', required: '' });
+    const row = element('div', { class: 'link-row' }, field('Link name', label), field('Address', address));
+    row.append(button('Remove link', () => {
+      entries.delete(row);
+      row.remove();
+      addLink.disabled = false;
+      addLink.focus();
+    }));
+    entries.set(row, { label, address });
+    rows.append(row);
+    addLink.disabled = entries.size >= 30;
+    if (focus) label.focus();
+  }
+  const addLink = button('Add link', () => add({ label: '', url: '' }, true));
+  links.forEach((link) => add(link));
+  group.append(addLink);
+  container.append(group);
+  return () => ({ links: Array.from(entries.values(), ({ label, address }) => ({ label: label.value.trim(), url: address.value.trim() })) });
+}
+
+const editors = {
+  links(container, widget) { return editLinks(container, widget.links ?? []); },
+  notes(container, widget) {
+    const text = element('textarea', { maxlength: '5000', rows: '6' }, widget.text ?? '');
+    text.value = widget.text ?? '';
+    container.append(field('Note', text));
+    return () => ({ text: text.value });
+  },
+  clock(container, widget) {
+    const zone = input({ maxlength: '80', value: widget.timeZone ?? '', spellcheck: 'false' });
+    container.append(field('Time zone', zone, 'Leave blank for your browser’s time zone, or enter a name such as Asia/Tokyo.'));
+    return () => ({ timeZone: zone.value.trim() });
+  },
+  tasks(container, widget) {
+    const previous = widget.tasks ?? [];
+    const tasks = element('textarea', { rows: '6', maxlength: '6440' });
+    tasks.value = previous.map((item) => item.text).join('\n');
+    container.append(field('Items', tasks, 'Enter one item per line.'));
+    return () => {
+      const remaining = previous.slice();
+      return {
+        tasks: tasks.value.split('\n').map((text) => text.trim()).filter(Boolean).map((text) => {
+          const index = remaining.findIndex((task) => task.text === text);
+          const [existing] = index < 0 ? [] : remaining.splice(index, 1);
+          return { text, done: existing?.done ?? false };
+        }),
+      };
+    };
+  },
+  feed(container, widget) {
+    const url = input({ type: 'url', maxlength: '2048', value: widget.feedUrl ?? '', required: '' });
+    container.append(field('Feed address', url, 'Use the public RSS or Atom address from the publisher.'));
+    return () => ({ feedUrl: url.value.trim() });
+  },
+};
+
+export function widgetEditor(container, widget) {
+  const kind = select(Object.entries(widgetTypes), widget?.kind ?? 'links');
+  const title = input({ required: '', maxlength: '60', value: widget?.title ?? widgetTypes[kind.value] });
+  const wide = input({ type: 'checkbox', ...(widget?.wide ? { checked: '' } : {}) });
+  const details = element('div', { class: 'fields' });
+  const type = field('Widget type', kind);
+  kind.disabled = Boolean(widget);
+  container.append(type, field('Title', title), element('label', { class: 'wide-toggle' }, wide, ' Span two columns'), details);
+  let read;
+  let lastKind = kind.value;
+  function showFields() {
+    if (title.value === widgetTypes[lastKind]) title.value = widgetTypes[kind.value];
+    lastKind = kind.value;
+    details.replaceChildren();
+    read = editors[kind.value](details, widget ?? {});
+  }
+  showFields();
+  kind.addEventListener('change', showFields);
+  return () => ({ kind: kind.value, title: title.value.trim(), wide: wide.checked, ...read() });
+}
+
+function empty(text) {
+  return element('p', { class: 'empty' }, text);
+}
+
+function link(text, url) {
+  return element('a', { href: url, rel: 'noreferrer' }, text);
+}
+
+function checklist(container, widget, save) {
+  const tasks = widget.tasks ?? [];
+  const list = element('ul', { class: 'tasks' });
+  tasks.forEach((task, index) => {
+    const check = input({ type: 'checkbox', ...(task.done ? { checked: '' } : {}) });
+    check.addEventListener('change', async () => {
+      check.disabled = true;
+      const updated = await save((next) => { next.tasks[index].done = check.checked; });
+      if (!updated) check.checked = task.done;
+      if (updated) document.querySelector(`[data-id="${widget.id}"] .tasks li:nth-child(${index + 1}) input`)?.focus();
+      check.disabled = false;
+    });
+    list.append(element('li', {}, element('label', {}, check, element('span', {}, task.text))));
+  });
+  container.append(tasks.length ? list : empty('No items yet.'));
+  if (tasks.length >= 40) return;
+  const text = input({ required: '', maxlength: '160', placeholder: 'New item', 'aria-label': 'New checklist item' });
+  const add = element('button', { class: 'button quiet', type: 'submit' }, 'Add');
+  const form = element('form', { class: 'add-task' }, text, add);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const value = text.value.trim();
+    if (!value) return;
+    add.disabled = true;
+    const updated = await save((next) => {
+      next.tasks ??= [];
+      next.tasks.push({ text: value, done: false });
+    });
+    add.disabled = false;
+    if (updated) document.querySelector(`[data-id="${widget.id}"] .add-task input`)?.focus();
+  });
+  container.append(form);
+}
+
+function headlines(container, widget) {
+  const list = element('div', { 'aria-live': 'polite' });
+  const key = `${widget.id}\n${widget.feedUrl}`;
+  const reload = button('Reload feed', () => load(true));
+  container.append(list, reload);
+
+  async function load(refresh = false) {
+    let cached = feedCache.get(key);
+    if (refresh || !cached || cached.until < Date.now()) {
+      const promise = fetch(`/api/feeds/${encodeURIComponent(widget.id)}`).then(async (response) => {
+        if (!response.ok) throw new Error('Feed request failed.');
+        return response.json();
+      }).catch(() => ({ error: 'Could not load this feed. Try again.' }));
+      cached = { promise, until: Date.now() + 60000 };
+      if (feedCache.size >= 64 && !feedCache.has(key)) feedCache.delete(feedCache.keys().next().value);
+      feedCache.set(key, cached);
+    }
+    list.replaceChildren(empty('Loading headlines…'));
+    reload.disabled = true;
+    const data = await cached.promise;
+    if (!list.isConnected) return;
+    reload.disabled = false;
+    if (data.error) list.replaceChildren(empty(data.error));
+    else if (!data.headlines?.length) list.replaceChildren(empty('No headlines found.'));
+    else list.replaceChildren(element('ul', { class: 'headlines' }, ...data.headlines.map(({ title, url }) => element('li', {}, link(title, url)))));
+  }
+  void load();
+}
+
+const renderers = {
+  links(container, widget) {
+    const links = widget.links ?? [];
+    if (!links.length) container.append(empty('No links yet. Use Edit to add some.'));
+    else container.append(element('ul', { class: 'links' }, ...links.map(({ label, url }) => element('li', {}, link(label, url)))));
+  },
+  notes(container, widget) {
+    container.append(widget.text ? element('p', { class: 'note' }, widget.text) : empty('No note yet.'));
+  },
+  clock(container, widget) {
+    const zone = widget.timeZone ?? '';
+    container.append(element('time', { class: 'clock', 'data-clock': zone }), element('p', { class: 'clock-date' }));
+    if (zone) container.append(element('span', { class: 'clock-zone' }, zone));
+  },
+  tasks: checklist,
+  feed: headlines,
+};
+
+export function widgetBody(container, widget, save) {
+  renderers[widget.kind](container, widget, save);
+}
