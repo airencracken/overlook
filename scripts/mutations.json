@@ -22,5 +22,21 @@
     "after": "err == nil && !ip.IsValid()",
     "package": "./internal/dashboard",
     "run": "^TestFeedAddress$"
+  },
+  {
+    "name": "allow a named user to see the owner dashboard",
+    "file": "internal/dashboard/accounts.go",
+    "before": "Store: a.users[session.user].store,",
+    "after": "Store: a.users[\"owner\"].store,",
+    "package": "./internal/dashboard",
+    "run": "^TestNamedAccountsKeepDashboardsSeparate$"
+  },
+  {
+    "name": "accept invalid forecast coordinates",
+    "file": "internal/dashboard/connectors.go",
+    "before": "p.Latitude >= -90 && p.Latitude <= 90 && p.Longitude >= -180 && p.Longitude <= 180",
+    "after": "true",
+    "package": "./internal/dashboard",
+    "run": "^TestPlaceAndConnectorValidation$"
   }
 ]

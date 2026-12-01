@@ -1,5 +1,5 @@
 {
-  "name": "hearthstead-browser-tests",
+  "name": "overlook-browser-tests",
   "private": true,
   "type": "module",
   "devDependencies": {

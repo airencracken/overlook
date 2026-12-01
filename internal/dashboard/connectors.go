@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package dashboard
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+type Place struct {
+	Label     string  `json:"label"`
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+}
+
+func (p *Place) UnmarshalJSON(data []byte) error {
+	var position struct {
+		Label     string   `json:"label"`
+		Latitude  *float64 `json:"latitude"`
+		Longitude *float64 `json:"longitude"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&position); err != nil {
+		return err
+	}
+	if position.Latitude == nil || position.Longitude == nil {
+		return errors.New("place coordinates are required")
+	}
+	*p = Place{position.Label, *position.Latitude, *position.Longitude}
+	return nil
+}
+
+func (p *Place) valid() bool {
+	return p != nil && textOK(p.Label, 140, false, false) &&
+		p.Latitude >= -90 && p.Latitude <= 90 && p.Longitude >= -180 && p.Longitude <= 180
+}
+
+func validateConnector(w Widget) error {
+	if !w.Place.valid() {
+		return errors.New("choose or enter valid coordinates for this place")
+	}
+	switch w.Kind {
+	case "weather":
+		if w.Units != "celsius" && w.Units != "fahrenheit" {
+			return errors.New("choose Celsius or Fahrenheit")
+		}
+	case "map":
+		if math.Abs(w.Place.Latitude) > 85 {
+			return errors.New("choose a latitude between -85 and 85 for the map")
+		}
+	case "route":
+		if !w.Origin.valid() {
+			return errors.New("choose or enter valid coordinates for the start of the route")
+		}
+		if w.Provider != "osm" && w.Provider != "google" {
+			return errors.New("choose a directions provider")
+		}
+		if w.Mode != "driving" && w.Mode != "walking" && w.Mode != "bicycling" && !(w.Mode == "transit" && w.Provider == "google") {
+			return errors.New("choose a supported travel mode")
+		}
+	}
+	return nil
+}
+
+const (
+	geocodingURL = "https://geocoding-api.open-meteo.com/v1/search"
+	forecastURL  = "https://api.open-meteo.com/v1/forecast"
+	forecastTTL  = 15 * time.Minute
+)
+
+type forecast struct {
+	Temperature float64       `json:"temperature"`
+	Code        int           `json:"code"`
+	Days        []forecastDay `json:"days"`
+}
+
+type forecastDay struct {
+	Date string  `json:"date"`
+	High float64 `json:"high"`
+	Low  float64 `json:"low"`
+	Code int     `json:"code"`
+}
+
+type forecastKey struct {
+	Latitude  float64
+	Longitude float64
+	Units     string
+}
+
+type cachedForecast struct {
+	Value forecast
+	Until time.Time
+}
+
+type connectorService struct {
+	client *http.Client
+	mu     sync.Mutex
+	cache  map[forecastKey]cachedForecast
+}
+
+func newConnectorService() *connectorService {
+	return &connectorService{
+		cache: make(map[forecastKey]cachedForecast),
+		client: &http.Client{
+			Timeout: 8 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
+	}
+}
+
+func (c *connectorService) fetch(ctx context.Context, endpoint string, query url.Values, result any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"?"+query.Encode(), nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", "Overlook")
+	req.Header.Set("Accept", "application/json")
+	res, err := c.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("connector returned HTTP %d", res.StatusCode)
+	}
+	const limit = 128 << 10
+	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if err != nil || len(data) > limit {
+		return errors.New("connector response could not be read within size limit")
+	}
+	return json.Unmarshal(data, result)
+}
+
+func (c *connectorService) places(ctx context.Context, query string) ([]Place, error) {
+	var results struct {
+		Places []struct {
+			Name      string   `json:"name"`
+			Region    string   `json:"admin1"`
+			Country   string   `json:"country"`
+			Latitude  *float64 `json:"latitude"`
+			Longitude *float64 `json:"longitude"`
+		} `json:"results"`
+	}
+	if err := c.fetch(ctx, geocodingURL, url.Values{"name": {query}, "count": {"6"}}, &results); err != nil {
+		return nil, err
+	}
+	places := make([]Place, 0, 6)
+	seen := make(map[Place]bool)
+	for _, raw := range results.Places {
+		if raw.Latitude == nil || raw.Longitude == nil || !textOK(raw.Name, 100, false, false) {
+			continue
+		}
+		parts := []string{raw.Name}
+		for _, part := range []string{raw.Region, raw.Country} {
+			if part != "" && !strings.EqualFold(part, parts[len(parts)-1]) {
+				parts = append(parts, part)
+			}
+		}
+		place := Place{strings.Join(parts, ", "), *raw.Latitude, *raw.Longitude}
+		if place.valid() && !seen[place] {
+			seen[place] = true
+			places = append(places, place)
+		}
+		if len(places) == cap(places) {
+			break
+		}
+	}
+	return places, nil
+}
+
+func (c *connectorService) weather(ctx context.Context, place Place, units string) (forecast, error) {
+	key := forecastKey{place.Latitude, place.Longitude, units}
+	c.mu.Lock()
+	cached, exists := c.cache[key]
+	c.mu.Unlock()
+	if exists && time.Now().Before(cached.Until) {
+		return cached.Value, nil
+	}
+	data, err := c.fetchForecast(ctx, key)
+	if err != nil {
+		return forecast{}, err
+	}
+	c.mu.Lock()
+	if len(c.cache) >= 96 && !exists {
+		for previous := range c.cache {
+			delete(c.cache, previous)
+			break
+		}
+	}
+	c.cache[key] = cachedForecast{Value: data, Until: time.Now().Add(forecastTTL)}
+	c.mu.Unlock()
+	return data, nil
+}
+
+func (c *connectorService) fetchForecast(ctx context.Context, key forecastKey) (forecast, error) {
+	var data struct {
+		Current struct {
+			Temperature *float64 `json:"temperature_2m"`
+			Code        *int     `json:"weather_code"`
+		} `json:"current"`
+		Daily struct {
+			Dates []string   `json:"time"`
+			Highs []*float64 `json:"temperature_2m_max"`
+			Lows  []*float64 `json:"temperature_2m_min"`
+			Codes []*int     `json:"weather_code"`
+		} `json:"daily"`
+	}
+	query := url.Values{
+		"latitude":         {strconv.FormatFloat(key.Latitude, 'f', -1, 64)},
+		"longitude":        {strconv.FormatFloat(key.Longitude, 'f', -1, 64)},
+		"temperature_unit": {key.Units},
+		"timezone":         {"auto"},
+		"forecast_days":    {"3"},
+		"current":          {"temperature_2m,weather_code"},
+		"daily":            {"temperature_2m_max,temperature_2m_min,weather_code"},
+	}
+	if err := c.fetch(ctx, forecastURL, query, &data); err != nil {
+		return forecast{}, err
+	}
+	if data.Current.Temperature == nil || data.Current.Code == nil {
+		return forecast{}, errors.New("connector returned incomplete current conditions")
+	}
+	current := forecast{Temperature: *data.Current.Temperature, Code: *data.Current.Code, Days: make([]forecastDay, 0, 3)}
+	d := data.Daily
+	for i := range min(len(d.Dates), len(d.Highs), len(d.Lows), len(d.Codes), 3) {
+		if _, err := time.Parse(time.DateOnly, d.Dates[i]); err == nil && d.Highs[i] != nil && d.Lows[i] != nil && d.Codes[i] != nil {
+			current.Days = append(current.Days, forecastDay{d.Dates[i], *d.Highs[i], *d.Lows[i], *d.Codes[i]})
+		}
+	}
+	return current, nil
+}

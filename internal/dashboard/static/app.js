@@ -2,6 +2,7 @@
 
 import { button, element, field, input, select } from './dom.js';
 import { widgetEditor, widgetBody, updateClocks } from './widgets.js';
+import { refreshWeather } from './place-widgets.js';
 
 const $ = (id) => document.getElementById(id);
 const grid = $('widgets');
@@ -149,6 +150,8 @@ function editWidget(page, widget) {
 function settings() {
   openEditor('Settings', (container) => {
     const theme = select([['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], dashboard.theme);
+    const palettes = document.documentElement.dataset.palettes.split(' ').filter(Boolean);
+    const palette = select(palettes.map((name) => [name, name[0].toUpperCase() + name.slice(1)]), dashboard.palette ?? 'sage');
     const provider = select([
       ['duckduckgo', 'DuckDuckGo'], ['google', 'Google'], ['brave', 'Brave Search'],
       ['kagi', 'Kagi'], ['custom', 'Custom'],
@@ -161,29 +164,30 @@ function settings() {
     }
     provider.addEventListener('change', showCustom);
     showCustom();
-    const backup = element('a', { class: 'button quiet', href: '/api/export', download: 'hearthstead.json' }, 'Download backup');
+    const backup = element('a', { class: 'button quiet', href: '/api/export', download: 'overlook.json' }, 'Download backup');
     const upload = input({ type: 'file', accept: '.json,application/json', hidden: '' });
     upload.addEventListener('change', async () => {
       const file = upload.files[0];
       upload.value = '';
       if (!file) return;
       try {
-        if (file.size > 256 * 1024) throw new Error('Choose a Hearthstead backup under 256 KiB.');
+        if (file.size > 256 * 1024) throw new Error('Choose a Overlook backup under 256 KiB.');
         const imported = JSON.parse(await file.text());
-        if (!imported || Array.isArray(imported) || typeof imported !== 'object') throw new Error('Choose a Hearthstead backup.');
+        if (!imported || Array.isArray(imported) || typeof imported !== 'object') throw new Error('Choose a Overlook backup.');
         if (!dialog.open || editor.submit !== submit || !confirm('Replace this dashboard with the backup?')) return;
         const updated = await save((data) => ({ ...imported, revision: data.revision }), $('editor-error'));
         if (updated) dialog.close();
       } catch (error) {
-        message($('editor-error'), error instanceof SyntaxError ? 'Choose a valid Hearthstead backup.' : error.message);
+        message($('editor-error'), error instanceof SyntaxError ? 'Choose a valid Overlook backup.' : error.message);
       }
     });
     const actions = element('div', { class: 'preferences-actions' }, backup,
       button('Restore backup', () => upload.click()), upload);
-    container.append(field('Theme', theme), field('Search provider', provider), custom, actions);
+    container.append(field('Theme', theme), field('Colors', palette), field('Search provider', provider), custom, actions);
     function submit() {
       return save((data) => {
         data.theme = theme.value;
+        data.palette = palette.value;
         data.search = provider.value;
         data.searchUrl = custom.hidden ? '' : url.value.trim();
       }, $('editor-error'));
@@ -257,7 +261,8 @@ function render() {
   const page = currentPage();
   const widgets = page.widgets ?? [];
   document.documentElement.dataset.theme = dashboard.theme;
-  document.title = `${page.name} | Hearthstead`;
+  document.documentElement.dataset.palette = dashboard.palette ?? 'sage';
+  document.title = `${page.name} | Overlook`;
   $('page-title').textContent = page.name;
   $('arrange').setAttribute('aria-pressed', String(arranging));
   $('arrange').textContent = arranging ? 'Done arranging' : 'Arrange';
@@ -304,6 +309,7 @@ try {
   $('edit-page').disabled = false;
   render();
   setInterval(() => updateClocks($('today')), 1000);
+  setInterval(refreshWeather, 5 * 60 * 1000);
 } catch {
   message($('status'), 'Could not load your dashboard. Reload the page to try again.');
 }

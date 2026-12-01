@@ -1,26 +1,41 @@
 <!doctype html>
-<html lang="en" data-theme="{{.Theme}}" data-comfy-app="hearthstead">
+<html lang="en" data-theme="{{.Theme}}" data-comfy-app="overlook" {{.PaletteAttrs}}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="description" content="A private, customizable start page from Comfyware.">
-  <title>Hearthstead</title>
+  <title>Overlook</title>
+  <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="stylesheet" href="/static/comfyware/components.css">
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/comfyware/palettes.css">
+  <script src="/static/comfyware/suite.js" defer></script>
   <script type="module" src="/static/app.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to dashboard</a>
   <header class="header">
     <div class="shell header-content">
-      <a class="brand" href="/"><span class="mark" aria-hidden="true"></span> Hearthstead</a>
+      <a class="brand" href="/"><img class="mark" src="/static/lookout.webp" width="40" height="40" alt=""> Overlook</a>
       <div class="header-actions">
         {{if .Apps}}
-        <details class="apps-menu">
+        <details class="comfy-menu" data-comfy-menu>
           <summary>Apps</summary>
-          <nav aria-label="Comfyware apps">
+          <nav class="comfy-menu-panel" aria-label="Comfyware apps">
             {{range .Apps}}<a href="{{.URL}}" rel="noreferrer">{{.Name}}</a>{{end}}
           </nav>
+        </details>
+        {{end}}
+        {{if .User.Name}}
+        <details class="comfy-menu">
+          <summary>{{.User.Name}}</summary>
+          <div class="comfy-menu-panel">
+            <form action="/logout" method="post">
+              <input type="hidden" name="csrf" value="{{.User.Logout}}">
+              <button class="button" type="submit">Sign out</button>
+            </form>
+          </div>
         </details>
         {{end}}
         <button id="settings" class="button quiet" type="button" disabled>Settings</button>

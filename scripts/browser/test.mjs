@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,16 +11,21 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const require = createRequire(import.meta.url);
-const dependencies = process.env.HEARTHSTEAD_BROWSER_MODULES;
+const dependencies = process.env.OVERLOOK_BROWSER_MODULES;
 const { chromium } = require(dependencies ? join(dependencies, 'playwright') : 'playwright');
 const { AxeBuilder } = require(dependencies ? join(dependencies, '@axe-core/playwright') : '@axe-core/playwright');
-const data = await mkdtemp(join(tmpdir(), 'hearthstead-test-'));
-const binary = fileURLToPath(new URL('../../bin/hearthstead', import.meta.url));
+const data = await mkdtemp(join(tmpdir(), 'overlook-test-'));
+const binary = fileURLToPath(new URL('../../bin/overlook', import.meta.url));
+const users = join(data, 'users.txt');
+const passwords = { owner: 'fixture-owner-password', guest: 'fixture-guest-password' };
+await writeFile(users, Object.entries(passwords).map(([name, password]) => execFileSync(binary,
+  ['user-hash', '--password-stdin', name], { input: `${password}\n`, encoding: 'utf8' })).join(''), { mode: 0o600 });
 const server = spawn(binary, ['-addr', '127.0.0.1:0', '-data-dir', data], {
   env: {
     ...process.env,
-    HEARTHSTEAD_PASSWORD_FILE: '',
-    HEARTHSTEAD_APPS: '[{"id":"tidings","url":"https://tidings.example.com"}]',
+    OVERLOOK_PASSWORD_FILE: '',
+    OVERLOOK_USERS_FILE: users,
+    OVERLOOK_APPS: '[{"id":"tidings","url":"https://tidings.example.com"}]',
   },
   stdio: ['ignore', 'ignore', 'pipe'],
 });
@@ -30,27 +35,45 @@ server.stderr.setEncoding('utf8').on('data', (chunk) => { log += chunk; });
 
 async function waitForOrigin() {
   for (let attempt = 0; attempt < 100; attempt++) {
-    if (server.exitCode !== null) break;
+    if (server.exitCode !== null || server.signalCode !== null) break;
     const url = log.match(/url=(http:\/\/127\.0\.0\.1:\d+)/)?.[1];
     if (url && (await fetch(`${url}/healthz`)).ok) return url;
     await delay(50);
   }
-  throw new Error(`Hearthstead did not start. ${log}`);
+  throw new Error(`Overlook did not start. ${log}`);
 }
 
 try {
   const origin = await waitForOrigin();
-  browser = await chromium.launch({ executablePath: process.env.HEARTHSTEAD_CHROMIUM || undefined });
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  browser = await chromium.launch({ executablePath: process.env.OVERLOOK_CHROMIUM || undefined });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US', timezoneId: 'UTC' });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await page.clock.setFixedTime(new Date('2026-12-01T22:30:00Z'));
   await page.goto(origin);
+  async function signIn(user) {
+    await page.getByRole('heading', { name: 'Sign in' }).waitFor();
+    await page.getByLabel('Username').fill(user);
+    await page.getByLabel('Password').fill(passwords[user]);
+    const login = page.waitForResponse((response) => response.url() === `${origin}/login` && response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    const response = await login;
+    assert.equal(response.status(), 303, await page.locator('body').innerText());
+    await page.getByRole('heading', { name: 'Quick links' }).waitFor();
+  }
+  await signIn('owner');
   await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
   await page.getByRole('heading', { name: 'Quick links' }).waitFor();
   await page.getByRole('link', { name: 'Tidings', exact: true }).filter({ visible: true }).waitFor();
   assert.match(await page.locator('.clock').textContent(), /\d/);
+  await page.getByRole('button', { name: 'Edit Clock', exact: true }).click();
+  await page.getByLabel('Time zones').fill('UTC\nAsia/Tokyo');
+  await page.getByLabel('Time format').selectOption('24');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('22:30', { exact: true }).waitFor();
+  await page.getByText('07:30', { exact: true }).waitFor();
 
   const task = page.getByRole('textbox', { name: 'New checklist item' });
   await task.fill('Read Tidings');
@@ -92,9 +115,89 @@ try {
   ] } }));
   await page.getByRole('button', { name: 'Add widget' }).click();
   await page.getByLabel('Widget type').selectOption('feed');
-  await page.getByLabel('Feed address').fill('https://example.net/atom.xml');
+  await page.getByText('Choose from an OPML file').click();
+  await page.getByLabel('OPML file').setInputFiles({ name: 'tidings.opml', mimeType: 'application/xml', buffer: Buffer.from(
+    '<opml version="2.0"><body><outline text="A group"><outline text="Radio news" xmlUrl="https://example.net/atom.xml"/><outline text="Other news" xmlUrl="https://example.net/other.xml"/></outline></body></opml>') });
+  await page.getByLabel('Filter imported feeds').fill('adio');
+  assert.equal(await page.getByRole('button', { name: 'Other news' }).count(), 0);
+  await page.getByRole('button', { name: 'Radio news' }).click();
+  assert.equal(await page.getByLabel('Feed address').inputValue(), 'https://example.net/atom.xml');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByRole('link', { name: 'A new reading list' }).waitFor();
+
+  const sg = { label: 'Singapore', latitude: 1.2897, longitude: 103.8501 };
+  await page.route('**/api/places?*', (route) => {
+    assert.equal(new URL(route.request().url()).searchParams.get('q'), 'Singapore');
+    return route.fulfill({ json: [sg] });
+  });
+  await page.route('**/api/weather/*', (route) => route.fulfill({ json: {
+    temperature: 27, code: 2, days: [{ date: '2026-12-01', low: 22, high: 30, code: 61 }],
+  } }));
+  async function addWidget(kind) {
+    await page.getByRole('button', { name: 'Add widget' }).click();
+    await page.getByLabel('Widget type').selectOption(kind);
+  }
+  async function saveWidget(name) {
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    const card = page.getByRole('article', { name });
+    await card.waitFor();
+    return card;
+  }
+  async function enterPlace(group, place) {
+    const form = page.getByRole('group', { name: group, exact: true });
+    await form.getByLabel('Place name').fill(place.label);
+    await form.getByLabel('Latitude').fill(String(place.latitude));
+    await form.getByLabel('Longitude').fill(String(place.longitude));
+  }
+  await addWidget('weather');
+  await page.getByLabel('City or postal code').fill('Singapore');
+  await page.getByRole('button', { name: 'Find places' }).click();
+  await page.getByRole('button', { name: 'Singapore', exact: true }).click();
+  const weather = await saveWidget('Weather');
+  await weather.getByText('27°C', { exact: true }).waitFor();
+  await weather.getByText('Rain', { exact: true }).waitFor();
+
+  let mapContacts = 0;
+  await page.route('https://www.openstreetmap.org/export/embed.html?*', (route) => {
+    mapContacts++;
+    assert.equal(new URL(route.request().url()).searchParams.get('marker'), '1.2897,103.8501');
+    return route.fulfill({ contentType: 'text/html', body: '<title>Sample map preview</title>' });
+  });
+  await addWidget('map');
+  await enterPlace('Map location', sg);
+  const map = await saveWidget('Map');
+  assert.equal(mapContacts, 0);
+  assert.equal(await map.locator('iframe').count(), 0);
+  const mapRequest = page.waitForRequest('https://www.openstreetmap.org/export/embed.html?*');
+  await map.getByRole('button', { name: 'Show map' }).click();
+  await mapRequest;
+  assert.equal(await map.locator('iframe').getAttribute('title'), 'Map of Singapore');
+  await map.getByRole('button', { name: 'Hide map' }).click();
+  assert.equal(await map.locator('iframe').count(), 0);
+
+  await addWidget('route');
+  await enterPlace('Start', sg);
+  await enterPlace('Destination', { label: 'Botanic Gardens', latitude: 1.315, longitude: 103.816 });
+  await page.getByLabel('Directions provider').selectOption('google');
+  await page.getByLabel('Travel mode').selectOption('transit');
+  const directions = await saveWidget('Directions');
+  const trip = new URL(await directions.getByRole('link', { name: /Google Maps/ }).getAttribute('href'));
+  assert.equal(trip.searchParams.get('origin'), '1.2897,103.8501');
+  assert.equal(trip.searchParams.get('destination'), '1.315,103.816');
+  assert.equal(trip.searchParams.get('travelmode'), 'transit');
+
+  await addWidget('apps');
+  const apps = await saveWidget('Comfyware apps');
+  await apps.getByRole('link', { name: 'Tidings' }).waitFor();
+  await addWidget('calendar');
+  const calendar = await saveWidget('Calendar');
+  await calendar.getByRole('table', { name: 'December 2026' }).waitFor();
+  await calendar.getByRole('button', { name: 'Next month' }).click();
+  await calendar.getByRole('table', { name: 'January 2027' }).waitFor();
+  await addWidget('countdown');
+  await page.getByLabel('Target date').fill('2026-12-05');
+  const countdown = await saveWidget('Countdown');
+  await countdown.getByText('4 days', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Reload feed' }).click();
   await page.getByRole('link', { name: 'A new reading list' }).waitFor();
 
@@ -106,22 +209,25 @@ try {
 
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Theme').selectOption('dark');
+  await page.getByLabel('Colors').selectOption('slate');
   await page.getByLabel('Search provider').selectOption('custom');
   await page.getByLabel('Search address').fill('https://search.example.net/?q={query}');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+  assert.equal(await page.locator('html').getAttribute('data-palette'), 'slate');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const exportEvent = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Download backup' }).click();
   const download = await exportEvent;
   const backup = JSON.parse(await readFile(await download.path(), 'utf8'));
   assert.equal(backup.searchUrl, 'https://search.example.net/?q={query}');
+  assert.equal(backup.palette, 'slate');
   assert.equal(backup.pages.length, 2);
   const invalidBackup = { ...backup, schema: 99 };
   for (const [payload, accepted] of [[invalidBackup, false], [{ ...backup, theme: 'light' }, true]]) {
     page.once('dialog', (modal) => modal.accept());
     await page.locator('input[type=file]').setInputFiles({
-      name: 'hearthstead.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(payload)),
+      name: 'overlook.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(payload)),
     });
     if (!accepted) await page.getByRole('alert').filter({ hasText: 'unsupported dashboard schema' }).waitFor();
   }
@@ -136,7 +242,7 @@ try {
   assert.deepEqual(await titles.allTextContents(), ['Checklist', 'Quick links', 'Clock', 'Notes']);
   const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   assert.deepEqual(accessibility.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) })), []);
-  if (process.env.HEARTHSTEAD_SCREENSHOT) await page.screenshot({ path: process.env.HEARTHSTEAD_SCREENSHOT });
+  if (process.env.OVERLOOK_SCREENSHOT) await page.screenshot({ path: process.env.OVERLOOK_SCREENSHOT });
 
   await page.setViewportSize({ width: 320, height: 750 });
   await page.waitForFunction(() => matchMedia('(width: 320px)').matches);
@@ -162,11 +268,19 @@ try {
   const link = page.getByRole('link', { name: 'Radio notes' });
   await link.waitFor();
   assert.equal(await link.getAttribute('href'), 'http://localhost:8000/notes');
+  await page.locator('summary').filter({ hasText: 'owner' }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  const anonymous = await page.request.get(`${origin}/api/dashboard`);
+  assert.equal(anonymous.status(), 401);
+  await signIn('guest');
+  assert.equal(await page.getByRole('link', { name: 'Reading' }).count(), 0);
+  assert.equal(await page.getByRole('link', { name: 'Radio notes' }).count(), 0);
+  assert.equal(await page.locator('html').getAttribute('data-palette'), 'sage');
   assert.deepEqual(errors, []);
-  console.log('Hearthstead browser and accessibility checks passed.');
+  console.log('Overlook browser and accessibility checks passed.');
 } finally {
   await browser?.close();
-  if (server.exitCode === null) {
+  if (server.exitCode === null && server.signalCode === null) {
     const exited = once(server, 'exit');
     server.kill();
     await exited;

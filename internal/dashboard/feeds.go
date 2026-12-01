@@ -163,7 +163,7 @@ func (f *feeds) fetch(ctx context.Context, raw string) ([]Headline, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "Hearthstead RSS")
+	req.Header.Set("User-Agent", "Overlook RSS")
 	res, err := f.client.Do(req)
 	if err != nil {
 		return nil, err

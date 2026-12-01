@@ -16,6 +16,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/airencracken/comfylib/ui"
 )
 
 const (
@@ -34,6 +36,7 @@ type Dashboard struct {
 	Schema    int    `json:"schema"`
 	Revision  uint64 `json:"revision"`
 	Theme     string `json:"theme"`
+	Palette   string `json:"palette,omitempty"`
 	Search    string `json:"search"`
 	SearchURL string `json:"searchUrl,omitempty"`
 	Pages     []Page `json:"pages"`
@@ -47,15 +50,23 @@ type Page struct {
 }
 
 type Widget struct {
-	ID       string `json:"id"`
-	Kind     string `json:"kind"`
-	Title    string `json:"title"`
-	Wide     bool   `json:"wide,omitempty"`
-	Links    []Link `json:"links,omitempty"`
-	Text     string `json:"text,omitempty"`
-	TimeZone string `json:"timeZone,omitempty"`
-	FeedURL  string `json:"feedUrl,omitempty"`
-	Tasks    []Task `json:"tasks,omitempty"`
+	ID         string   `json:"id"`
+	Kind       string   `json:"kind"`
+	Title      string   `json:"title"`
+	Wide       bool     `json:"wide,omitempty"`
+	Links      []Link   `json:"links,omitempty"`
+	Text       string   `json:"text,omitempty"`
+	TimeZone   string   `json:"timeZone,omitempty"`
+	Zones      []string `json:"zones,omitempty"`
+	TimeFormat string   `json:"timeFormat,omitempty"`
+	FeedURL    string   `json:"feedUrl,omitempty"`
+	Tasks      []Task   `json:"tasks,omitempty"`
+	Place      *Place   `json:"place,omitempty"`
+	Origin     *Place   `json:"origin,omitempty"`
+	Units      string   `json:"units,omitempty"`
+	Provider   string   `json:"provider,omitempty"`
+	Mode       string   `json:"mode,omitempty"`
+	Date       string   `json:"date,omitempty"`
 }
 
 type Link struct {
@@ -212,6 +223,11 @@ func validate(d Dashboard) error {
 	if d.Theme != "system" && d.Theme != "light" && d.Theme != "dark" {
 		return errors.New("choose a valid theme")
 	}
+	if d.Palette != "" {
+		if _, err := ui.ParsePalette(d.Palette); err != nil {
+			return errors.New("choose a shared color palette")
+		}
+	}
 	switch d.Search {
 	case "duckduckgo", "google", "brave", "kagi":
 		if d.SearchURL != "" {
@@ -278,19 +294,50 @@ func validateWidget(w Widget) error {
 			}
 		}
 	case "clock":
-		if w.TimeZone != "" {
-			if !textOK(w.TimeZone, 80, false, false) || w.TimeZone == "Local" {
-				return errors.New("choose a time zone such as America/Los_Angeles")
-			}
-			if _, err := time.LoadLocation(w.TimeZone); err != nil {
-				return errors.New("choose a time zone such as America/Los_Angeles")
-			}
-		}
+		return validateClock(w)
 	case "feed":
 		_, err := feedAddress(w.FeedURL)
 		return err
+	case "weather", "map", "route":
+		return validateConnector(w)
+	case "calendar", "apps":
+		return nil
+	case "countdown":
+		if _, err := time.Parse(time.DateOnly, w.Date); err != nil || len(w.Date) != 10 || w.Date < "0001-01-01" {
+			return errors.New("choose a date for the countdown")
+		}
 	default:
 		return errors.New("unknown widget type")
+	}
+	return nil
+}
+
+func validateClock(w Widget) error {
+	if w.TimeFormat != "" && w.TimeFormat != "system" && w.TimeFormat != "12" && w.TimeFormat != "24" {
+		return errors.New("choose system, 12-hour, or 24-hour time")
+	}
+	if len(w.Zones) > 8 || (len(w.Zones) != 0 && w.TimeZone != "") {
+		return errors.New("choose up to eight clock time zones")
+	}
+	zones := w.Zones
+	if w.TimeZone != "" {
+		zones = []string{w.TimeZone}
+	}
+	seen := make(map[string]bool)
+	for _, zone := range zones {
+		if seen[zone] {
+			return errors.New("use each clock time zone once")
+		}
+		seen[zone] = true
+		if zone == "local" {
+			continue
+		}
+		if !textOK(zone, 80, false, false) || zone == "Local" {
+			return errors.New("choose a time zone such as America/Los_Angeles")
+		}
+		if _, err := time.LoadLocation(zone); err != nil {
+			return errors.New("choose a time zone such as America/Los_Angeles")
+		}
 	}
 	return nil
 }

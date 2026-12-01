@@ -5,13 +5,51 @@ package dashboard
 import (
 	"bytes"
 	"encoding/json"
+	"image/png"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/airencracken/comfylib/suite"
+	"github.com/airencracken/comfylib/ui"
 )
+
+func TestSharedPalettesAndLookoutAssets(t *testing.T) {
+	store, err := Open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := NewHandler(store, Config{})
+	get := func(path string) *httptest.ResponseRecorder {
+		t.Helper()
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://localhost"+path, nil))
+		if w.Code != 200 {
+			t.Fatalf("%s status %d", path, w.Code)
+		}
+		return w
+	}
+	for _, filename := range []string{"components.css", "palettes.css", "suite.js"} {
+		want, err := fs.ReadFile(ui.Assets(), filename)
+		if err != nil || !bytes.Equal(get("/static/comfyware/"+filename).Body.Bytes(), want) {
+			t.Fatalf("%s does not match Comfylib: %v", filename, err)
+		}
+	}
+	icon := get("/static/favicon-32.png")
+	image, err := png.Decode(icon.Body)
+	if err != nil || image.Bounds().Dx() != 32 || image.Bounds().Dy() != 32 {
+		t.Fatalf("invalid favicon: %v", err)
+	}
+	if _, _, _, opacity := image.At(0, 0).RGBA(); opacity != 0 {
+		t.Fatal("mascot favicon should have a transparent background")
+	}
+	mascot := get("/static/lookout.webp")
+	if mascot.Header().Get("Content-Type") != "image/webp" || mascot.Body.Len() > 25000 {
+		t.Fatal("mascot is missing its WebP media type or exceeds the download budget")
+	}
+}
 
 func TestRoutesAndContract(t *testing.T) {
 	store, err := Open(t.TempDir(), nil)
@@ -44,7 +82,7 @@ func TestRoutesAndContract(t *testing.T) {
 			if w.Header().Get("Cache-Control") != "no-store" {
 				t.Fatal("dashboard response can be cached")
 			}
-			if route.path == "/api/export" && w.Header().Get("Content-Disposition") != `attachment; filename="hearthstead.json"` {
+			if route.path == "/api/export" && w.Header().Get("Content-Disposition") != `attachment; filename="overlook.json"` {
 				t.Fatal("export should be a downloadable JSON file")
 			}
 		})

@@ -3,6 +3,7 @@
 package dashboard
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
@@ -19,27 +20,33 @@ import (
 	"strings"
 
 	"github.com/airencracken/comfylib/suite"
+	"github.com/airencracken/comfylib/ui"
 )
 
-//go:embed index.html static/*
+//go:embed index.html login.html static/*
 var assets embed.FS
 
 type Config struct {
 	Password string
 	Apps     []suite.App
+	Accounts *Accounts
 }
 
 type site struct {
-	store     *Store
-	feeds     *feeds
-	apps      []suite.App
-	password  [sha256.Size]byte
-	protected bool
+	feeds      *feeds
+	connectors *connectorService
+	apps       []suite.App
+	password   [sha256.Size]byte
+	protected  bool
 }
 
 func NewHandler(store *Store, config Config) http.Handler {
+	return newHandler(store, config, newConnectorService())
+}
+
+func newHandler(store *Store, config Config, connectors *connectorService) http.Handler {
 	s := &site{
-		store: store, feeds: newFeeds(), apps: config.Apps,
+		feeds: newFeeds(), apps: config.Apps, connectors: connectors,
 		password: sha256.Sum256([]byte(config.Password)), protected: config.Password != "",
 	}
 	mux := http.NewServeMux()
@@ -48,13 +55,21 @@ func NewHandler(store *Store, config Config) http.Handler {
 	mux.HandleFunc("PUT /api/dashboard", s.save)
 	mux.HandleFunc("GET /api/export", s.export)
 	mux.HandleFunc("GET /api/feeds/{id}", s.feed)
+	mux.HandleFunc("GET /api/weather/{id}", s.weather)
+	mux.HandleFunc("GET /api/places", s.places)
+	if config.Accounts != nil {
+		mux.HandleFunc("GET /login", config.Accounts.login)
+		mux.HandleFunc("POST /login", config.Accounts.login)
+		mux.HandleFunc("POST /logout", config.Accounts.logout)
+	}
 	static, _ := fs.Sub(assets, "static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	mux.Handle("GET /static/comfyware/", http.StripPrefix("/static/comfyware/", http.FileServerFS(ui.Assets())))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self' https:; frame-src https://www.openstreetmap.org; frame-ancestors 'none'; base-uri 'none'")
 		if r.Method == http.MethodGet && r.URL.Path == "/healthz" {
 			w.Write([]byte("ok\n"))
 			return
@@ -63,8 +78,23 @@ func NewHandler(store *Store, config Config) http.Handler {
 			http.Error(w, "Cross-site request blocked", http.StatusForbidden)
 			return
 		}
+		if config.Accounts != nil {
+			switch {
+			case r.URL.Path == "/login", r.URL.Path == "/logout", strings.HasPrefix(r.URL.Path, "/static/"):
+				mux.ServeHTTP(w, r)
+			default:
+				if signedIn, ok := config.Accounts.lookup(r); ok {
+					mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), viewerKey{}, signedIn)))
+				} else if strings.HasPrefix(r.URL.Path, "/api/") {
+					sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "Sign in to Overlook to continue."})
+				} else {
+					http.Redirect(w, r, "/login", http.StatusSeeOther)
+				}
+			}
+			return
+		}
 		if s.protected && !s.authorized(r) {
-			w.Header().Set("WWW-Authenticate", `Basic realm="Hearthstead", charset="UTF-8"`)
+			w.Header().Set("WWW-Authenticate", `Basic realm="Overlook", charset="UTF-8"`)
 			http.Error(w, "Sign in to your start page", http.StatusUnauthorized)
 			return
 		}
@@ -72,7 +102,7 @@ func NewHandler(store *Store, config Config) http.Handler {
 			http.Error(w, "Configure a password for remote access", http.StatusForbidden)
 			return
 		}
-		mux.ServeHTTP(w, r)
+		mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), viewerKey{}, viewer{Store: store})))
 	})
 }
 
@@ -99,10 +129,14 @@ var index = template.Must(template.ParseFS(assets, "index.html"))
 
 func (s *site) home(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	user := currentViewer(r)
+	dashboard := user.Store.Snapshot()
 	data := struct {
-		Theme string
-		Apps  []suite.App
-	}{s.store.Snapshot().Theme, s.apps}
+		Theme        string
+		Apps         []suite.App
+		PaletteAttrs template.HTMLAttr
+		User         viewer
+	}{dashboard.Theme, s.apps, ui.PaletteAttrs(ui.SiteDefault(dashboard.Palette, ui.Sage)), user}
 	if err := index.Execute(w, data); err != nil {
 		slog.Warn("could not render dashboard", "error", err)
 	}
@@ -115,11 +149,11 @@ func sendJSON(w http.ResponseWriter, code int, payload any) {
 }
 
 func (s *site) dashboard(w http.ResponseWriter, r *http.Request) {
-	sendJSON(w, http.StatusOK, s.store.Snapshot())
+	sendJSON(w, http.StatusOK, currentViewer(r).Store.Snapshot())
 }
 
 func (s *site) export(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Disposition", `attachment; filename="hearthstead.json"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="overlook.json"`)
 	s.dashboard(w, r)
 }
 
@@ -142,7 +176,7 @@ func (s *site) save(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	updated, err := s.store.Save(next)
+	updated, err := currentViewer(r).Store.Save(next)
 	if errors.Is(err, errTooLarge) {
 		sendJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": err.Error()})
 		return
@@ -169,14 +203,50 @@ func sameOrigin(r *http.Request) bool {
 		u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == ""
 }
 
-func (s *site) feed(w http.ResponseWriter, r *http.Request) {
-	for _, page := range s.store.Snapshot().Pages {
+func findWidget(store *Store, id, kind string) (Widget, bool) {
+	for _, page := range store.Snapshot().Pages {
 		for _, widget := range page.Widgets {
-			if widget.Kind == "feed" && widget.ID == r.PathValue("id") {
-				sendJSON(w, http.StatusOK, s.feeds.read(r.Context(), widget.FeedURL))
-				return
+			if widget.Kind == kind && widget.ID == id {
+				return widget, true
 			}
 		}
 	}
-	sendJSON(w, http.StatusNotFound, map[string]string{"error": "Feed widget not found"})
+	return Widget{}, false
+}
+
+func (s *site) feed(w http.ResponseWriter, r *http.Request) {
+	widget, ok := findWidget(currentViewer(r).Store, r.PathValue("id"), "feed")
+	if !ok {
+		sendJSON(w, http.StatusNotFound, map[string]string{"error": "Feed widget not found"})
+		return
+	}
+	sendJSON(w, http.StatusOK, s.feeds.read(r.Context(), widget.FeedURL))
+}
+
+func (s *site) weather(w http.ResponseWriter, r *http.Request) {
+	widget, ok := findWidget(currentViewer(r).Store, r.PathValue("id"), "weather")
+	if !ok {
+		sendJSON(w, http.StatusNotFound, map[string]string{"error": "Weather widget not found"})
+		return
+	}
+	data, err := s.connectors.weather(r.Context(), *widget.Place, widget.Units)
+	if err != nil {
+		sendJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not load the forecast. Try again shortly."})
+		return
+	}
+	sendJSON(w, http.StatusOK, data)
+}
+
+func (s *site) places(w http.ResponseWriter, r *http.Request) {
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if !textOK(query, 100, false, false) || len([]rune(query)) < 2 {
+		sendJSON(w, http.StatusBadRequest, map[string]string{"error": "Enter a city or postal code with at least two characters."})
+		return
+	}
+	matches, err := s.connectors.places(r.Context(), query)
+	if err != nil {
+		sendJSON(w, http.StatusBadGateway, map[string]string{"error": "Place search is unavailable. You can enter coordinates instead."})
+		return
+	}
+	sendJSON(w, http.StatusOK, matches)
 }

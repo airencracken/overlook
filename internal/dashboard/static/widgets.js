@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { button, element, field, input, select } from './dom.js';
+import { placeEditors, placeRenderers } from './place-widgets.js';
+import { countdownEditor, dateRenderers, refreshDateWidgets } from './date-widgets.js';
+import { importFeedOptions } from './opml.js';
 
 const widgetTypes = {
   links: 'Quick links', notes: 'Notes', clock: 'Clock', tasks: 'Checklist', feed: 'RSS or Atom feed',
+  weather: 'Weather', map: 'Map', route: 'Directions', apps: 'Comfyware apps', calendar: 'Calendar', countdown: 'Countdown',
 };
 const localDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
 const dateFormats = new Map();
@@ -19,22 +23,27 @@ export function updateClocks(today) {
     }).formatToParts(now);
     const value = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
     today.dateTime = `${value.year}-${value.month}-${value.day}`;
+    refreshDateWidgets();
   }
   for (const node of document.querySelectorAll('[data-clock]')) {
     const zone = node.dataset.clock;
-    if (!dateFormats.has(zone)) {
-      let timeZone = zone || undefined;
+    const format = node.dataset.clockFormat;
+    const key = `${zone}:${format}`;
+    if (!dateFormats.has(key)) {
+      const timeZone = zone === 'local' ? undefined : zone;
+      const hourCycle = format === '24' ? 'h23' : format === '12' ? 'h12' : undefined;
       try {
-        new Intl.DateTimeFormat(undefined, { timeZone });
+        if (dateFormats.size >= 96) dateFormats.delete(dateFormats.keys().next().value);
+        dateFormats.set(key, {
+          time: new Intl.DateTimeFormat(undefined, { timeZone, hourCycle, timeStyle: 'short' }),
+          date: new Intl.DateTimeFormat(undefined, { timeZone, dateStyle: 'full' }),
+        });
       } catch {
-        timeZone = undefined;
+        node.textContent = 'Time zone unavailable';
+        continue;
       }
-      dateFormats.set(zone, {
-        time: new Intl.DateTimeFormat(undefined, { timeZone, timeStyle: 'short' }),
-        date: new Intl.DateTimeFormat(undefined, { timeZone, dateStyle: 'full' }),
-      });
     }
-    const formatter = dateFormats.get(zone);
+    const formatter = dateFormats.get(key);
     const time = formatter.time.format(now);
     if (node.textContent !== time) {
       node.dateTime = now.toISOString();
@@ -79,9 +88,11 @@ const editors = {
     return () => ({ text: text.value });
   },
   clock(container, widget) {
-    const zone = input({ maxlength: '80', value: widget.timeZone ?? '', spellcheck: 'false' });
-    container.append(field('Time zone', zone, 'Leave blank for your browser’s time zone, or enter a name such as Asia/Tokyo.'));
-    return () => ({ timeZone: zone.value.trim() });
+    const zones = element('textarea', { rows: '4', maxlength: '647', spellcheck: 'false' });
+    zones.value = (widget.zones ?? (widget.timeZone ? [widget.timeZone] : [])).join('\n');
+    const format = select([['system', 'Browser default'], ['12', '12-hour'], ['24', '24-hour']], widget.timeFormat ?? 'system');
+    container.append(field('Time zones', zones, 'Enter one per line, such as Europe/London or Asia/Tokyo. Use Local for your browser’s time zone, or leave the list blank for a single local clock.'), field('Time format', format));
+    return () => ({ zones: zones.value.split('\n').map((zone) => zone.trim()).filter(Boolean).map((zone) => /^local$/i.test(zone) ? 'local' : zone), timeFormat: format.value });
   },
   tasks(container, widget) {
     const previous = widget.tasks ?? [];
@@ -99,11 +110,23 @@ const editors = {
       };
     };
   },
-  feed(container, widget) {
+  feed(container, widget, nameFeed) {
     const url = input({ type: 'url', maxlength: '2048', value: widget.feedUrl ?? '', required: '' });
     container.append(field('Feed address', url, 'Use the public RSS or Atom address from the publisher.'));
+    importFeedOptions(container, (label, address) => {
+      nameFeed(label);
+      url.value = address;
+      url.focus();
+    });
     return () => ({ feedUrl: url.value.trim() });
   },
+  calendar: () => () => ({}),
+  countdown: countdownEditor,
+  apps(container) {
+    container.append(element('p', { class: 'help' }, 'Shows the Comfyware apps configured for this Overlook instance.'));
+    return () => ({});
+  },
+  ...placeEditors,
 };
 
 export function widgetEditor(container, widget) {
@@ -120,7 +143,9 @@ export function widgetEditor(container, widget) {
     if (title.value === widgetTypes[lastKind]) title.value = widgetTypes[kind.value];
     lastKind = kind.value;
     details.replaceChildren();
-    read = editors[kind.value](details, widget ?? {});
+    read = editors[kind.value](details, widget ?? {}, (label) => {
+      if (!widget && title.value === widgetTypes[kind.value]) title.value = label.trim().slice(0, 60) || title.value;
+    });
   }
   showFields();
   kind.addEventListener('change', showFields);
@@ -208,12 +233,26 @@ const renderers = {
     container.append(widget.text ? element('p', { class: 'note' }, widget.text) : empty('No note yet.'));
   },
   clock(container, widget) {
-    const zone = widget.timeZone ?? '';
-    container.append(element('time', { class: 'clock', 'data-clock': zone }), element('p', { class: 'clock-date' }));
-    if (zone) container.append(element('span', { class: 'clock-zone' }, zone));
+    const zones = widget.zones?.length ? widget.zones : [widget.timeZone ?? 'local'];
+    for (const zone of zones) {
+      const clock = element('div', { class: 'clock-row' });
+      if (zones.length > 1 || zone !== 'local') {
+        const label = zone === 'local' ? 'Local time' : zone.replaceAll('_', ' ');
+        clock.append(element('span', { class: 'clock-zone' }, label));
+      }
+      clock.append(element('time', { class: 'clock', 'data-clock': zone, 'data-clock-format': widget.timeFormat ?? 'system' }), element('p', { class: 'clock-date' }));
+      container.append(clock);
+    }
   },
   tasks: checklist,
   feed: headlines,
+  apps(container) {
+    const configured = [...document.querySelectorAll('nav[aria-label="Comfyware apps"] a')];
+    if (configured.length === 0) container.append(empty('Configure app addresses with OVERLOOK_APPS.'));
+    else container.append(element('ul', { class: 'links' }, ...configured.map((app) => element('li', {}, link(app.textContent, app.href)))));
+  },
+  ...placeRenderers,
+  ...dateRenderers,
 };
 
 export function widgetBody(container, widget, save) {

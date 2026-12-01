@@ -1,0 +1,7 @@
+# Overlook’s fire lookout tower
+
+The original transparent artwork was made with the built-in image generation tool. The embedded 256px WebP and 32px PNG favicon are derived from `lookout-original.png`.
+
+## Generation prompt
+
+> Use case: illustration-story. Asset type: isolated original fire lookout tower mascot for the Overlook self-hosted Comfyware dashboard header, favicon, and project art. A friendly everyday wooden forest fire lookout tower as one little character. Compact broad square lookout cabin in muted sage siding on four short warm wooden stilts, a low terracotta hipped roof, two big cream front windows with open dark oval eyes, and a tiny curved smile below the windows. Make the legs simple and clearly separated and use just one small diagonal brace so the shape reads as a tower at 32 pixels. A neatly rounded slightly three-quarter view with comfortably generous transparent margins. Style brief: simple rounded forms, one consistent dark ink outline about 2.5 percent of canvas, broad flat sage #355746, rust #984629 and cream #fffef9 with dark #273c32 outlining, subtle gentle light areas, a quiet friendly expression. No eyebrows, eyelashes, blush, arms, hat, letters, text, symbols, extra characters, flames, smoke, scenery, ground, extraneous objects, checkerboard or ground shadow. Fully isolated on genuinely transparent square alpha canvas. Original illustration with no visual references to existing games or their artwork.

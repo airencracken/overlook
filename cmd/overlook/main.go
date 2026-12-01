@@ -17,10 +17,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/airencracken/comfylib/password"
 	"github.com/airencracken/comfylib/suite"
 	"github.com/gofrs/flock"
+	"golang.org/x/crypto/bcrypt"
 
-	"github.com/airencracken/hearthstead/internal/dashboard"
+	"github.com/airencracken/overlook/internal/dashboard"
 )
 
 var version = "0.1.0-dev"
@@ -32,9 +34,37 @@ func option(key, fallback string) string {
 	return fallback
 }
 
+func setting(suffix, fallback string) string {
+	return option("OVERLOOK_"+suffix, option("HEARTHSTEAD_"+suffix, fallback))
+}
+
+func userHash(args []string) error {
+	flags := flag.NewFlagSet("user-hash", flag.ContinueOnError)
+	source := password.Flags(flags)
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 1 || !dashboard.ValidUsername(flags.Arg(0)) {
+		return errors.New("usage: overlook user-hash [password flags] USERNAME (lowercase letters, numbers, hyphens, or underscores)")
+	}
+	secret, err := source.Read(os.Stdin, os.Stderr)
+	if err != nil {
+		return err
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(secret), 12)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Printf("%s:%s\n", flags.Arg(0), hash)
+	return err
+}
+
 func run() error {
-	address := flag.String("addr", option("HEARTHSTEAD_ADDR", "127.0.0.1:8086"), "listen address")
-	data := flag.String("data-dir", option("HEARTHSTEAD_DATA_DIR", "./data"), "dashboard data directory")
+	if len(os.Args) > 1 && os.Args[1] == "user-hash" {
+		return userHash(os.Args[2:])
+	}
+	address := flag.String("addr", setting("ADDR", "127.0.0.1:8086"), "listen address")
+	data := flag.String("data-dir", setting("DATA_DIR", "./data"), "dashboard data directory")
 	showVersion := flag.Bool("version", false, "print the program version")
 	flag.Parse()
 	if *showVersion {
@@ -42,8 +72,9 @@ func run() error {
 		return nil
 	}
 
-	var password string
-	if file := os.Getenv("HEARTHSTEAD_PASSWORD_FILE"); file != "" {
+	userFile := option("OVERLOOK_USERS_FILE", "")
+	var secret string
+	if file := setting("PASSWORD_FILE", ""); file != "" && userFile == "" {
 		info, err := os.Stat(file)
 		if err != nil {
 			return fmt.Errorf("read the password file: %w", err)
@@ -55,17 +86,17 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("read the password file: %w", err)
 		}
-		password = strings.TrimRight(string(raw), "\r\n")
-		if len(password) < 12 || strings.ContainsAny(password, "\r\n\x00") {
+		secret = strings.TrimRight(string(raw), "\r\n")
+		if len(secret) < 12 || strings.ContainsAny(secret, "\r\n\x00") {
 			return errors.New("use a password of at least 12 bytes on one line")
 		}
 	}
-	if password == "" && !dashboard.Loopback(*address) {
-		return errors.New("set HEARTHSTEAD_PASSWORD_FILE to listen outside loopback")
+	if secret == "" && userFile == "" && !dashboard.Loopback(*address) {
+		return errors.New("set OVERLOOK_USERS_FILE or OVERLOOK_PASSWORD_FILE to listen outside loopback")
 	}
-	apps, err := suite.ParseApps(os.Getenv("HEARTHSTEAD_APPS"))
+	apps, err := suite.ParseApps(setting("APPS", ""))
 	if err != nil {
-		return fmt.Errorf("HEARTHSTEAD_APPS: %w", err)
+		return fmt.Errorf("OVERLOOK_APPS: %w", err)
 	}
 	var links []dashboard.Link
 	for _, app := range apps {
@@ -88,16 +119,23 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	config := dashboard.Config{Password: secret, Apps: apps}
+	if userFile != "" {
+		config.Accounts, err = dashboard.OpenAccounts(userFile, *data, store, links)
+		if err != nil {
+			return fmt.Errorf("OVERLOOK_USERS_FILE: %w", err)
+		}
+	}
 	listener, err := net.Listen("tcp", *address)
 	if err != nil {
 		return err
 	}
 	server := &http.Server{
-		Handler:           dashboard.NewHandler(store, dashboard.Config{Password: password, Apps: apps}),
+		Handler:           dashboard.NewHandler(store, config),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second,
 	}
-	slog.Info("Hearthstead is ready", "url", "http://"+listener.Addr().String(), "version", version)
+	slog.Info("Overlook is ready", "url", "http://"+listener.Addr().String(), "version", version)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	done := make(chan error, 1)
@@ -114,7 +152,7 @@ func run() error {
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("hearthstead", "error", err)
+		slog.Error("overlook", "error", err)
 		os.Exit(1)
 	}
 }

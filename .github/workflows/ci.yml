@@ -40,5 +40,5 @@ jobs:
         run: |
           browser=$(command -v google-chrome) || exit 1
           "$browser" --version || exit 1
-          go build -o bin/hearthstead ./cmd/hearthstead || exit 1
-          HEARTHSTEAD_CHROMIUM="$browser" node scripts/browser/test.mjs
+          go build -o bin/overlook ./cmd/overlook || exit 1
+          OVERLOOK_CHROMIUM="$browser" node scripts/browser/test.mjs
