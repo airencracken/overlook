@@ -157,7 +157,7 @@ h1 {
   min-width: 0;
 }
 .search:focus-within { border-color: var(--focus); }
-.search input { color: var(--ink); min-width: 0; width: 100%; border: 0; padding: .45rem 0; background: none; }
+.search input { color: var(--ink); min-width: 0; flex: 1 1 0; border: 0; padding: .45rem 0; background: none; }
 .search input:focus-visible { outline: none; }
 .search-icon { flex: 0 0 .75rem; width: .75rem; height: .75rem; margin-left: .6rem; margin-right: .15rem; border: 1.7px solid var(--muted); border-radius: 50%; position: relative; }
 .search-icon::after { content: ""; position: absolute; width: .36rem; height: 1.5px; background: var(--muted); bottom: -.17rem; right: -.25rem; transform: rotate(46deg); }
@@ -170,6 +170,7 @@ h1 {
   border-bottom: 1px solid var(--line);
   padding-bottom: .65rem;
 }
+.toolbar > * { min-width: 0; max-width: 100%; }
 .pages { flex-wrap: wrap; gap: .3rem; }
 .pages .page { border-color: transparent; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pages [aria-current="page"], #arrange[aria-pressed="true"] { background: var(--soft); color: var(--ink); }
@@ -236,7 +237,7 @@ input:not([type="checkbox"]), select, textarea { min-width: 0; }
   color: var(--ink);
   padding: .48rem .65rem;
 }
-.add-task input { width: auto; flex: 1; }
+.add-task input { width: 0; flex: 1; }
 .arranging .card-heading { cursor: grab; }
 .card.drop { outline: 2px dashed var(--focus); outline-offset: 3px; }
 .order-controls { display: flex; gap: .25rem; border-top: 1px solid var(--line); padding: .35rem .65rem; flex-wrap: wrap; }
@@ -276,7 +277,7 @@ dialog::backdrop { background: #0c172aaa; }
 }
 @media (max-width: 48rem) {
   .shell { width: calc(100% - 2rem); }
-  .hero { grid-template-columns: 1fr; gap: 1rem; padding-block: 2rem 1.35rem; }
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 1rem; padding-block: 2rem 1.35rem; }
   .widgets:not([data-columns="1"]) { --columns: 2; }
 }
 @media (max-width: 31rem) {

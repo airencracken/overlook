@@ -35,6 +35,6 @@ jobs:
       - name: Browser checks
         run: |
           npm ci --prefix scripts/browser || exit 1
-          npm exec --prefix scripts/browser -- playwright install --with-deps chromium || exit 1
+          npm exec --prefix scripts/browser -- playwright install --with-deps --only-shell chromium || exit 1
           go build -o bin/hearthstead ./cmd/hearthstead || exit 1
           node scripts/browser/test.mjs
