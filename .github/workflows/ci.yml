@@ -32,9 +32,13 @@ jobs:
           go vet ./... || exit 1
           runner=$(go list -m -f '{{.Dir}}' github.com/airencracken/comfylib) || exit 1
           python3 "$runner/tools/mutate.py" scripts/mutations.json
+      - name: Install locked browser test dependencies
+        timeout-minutes: 2
+        run: npm ci --prefix scripts/browser --no-audit --no-fund
       - name: Browser checks
+        timeout-minutes: 2
         run: |
-          npm ci --prefix scripts/browser || exit 1
-          npm exec --prefix scripts/browser -- playwright install --with-deps --only-shell chromium || exit 1
+          browser=$(command -v google-chrome) || exit 1
+          "$browser" --version || exit 1
           go build -o bin/hearthstead ./cmd/hearthstead || exit 1
-          node scripts/browser/test.mjs
+          HEARTHSTEAD_CHROMIUM="$browser" node scripts/browser/test.mjs
