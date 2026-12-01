@@ -165,7 +165,7 @@ func TestForecastProviderFailures(t *testing.T) {
 		connectors.client.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
 			return &http.Response{StatusCode: data.status, Body: io.NopCloser(strings.NewReader(data.body)), Request: r}, nil
 		})
-		if _, err := connectors.weather(context.Background(), Place{"Town", 0, 0}, "celsius"); err == nil {
+		if _, err := connectors.weather(context.Background(), connectors.provider(""), Place{"Town", 0, 0}, "celsius"); err == nil {
 			t.Fatalf("expected provider failure for status %d, body size %d", data.status, len(data.body))
 		}
 	}

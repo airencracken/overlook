@@ -27,9 +27,10 @@ import (
 var assets embed.FS
 
 type Config struct {
-	Password string
-	Apps     []suite.App
-	Accounts *Accounts
+	Password  string
+	Apps      []suite.App
+	Accounts  *Accounts
+	Providers []ProviderProfile
 }
 
 type site struct {
@@ -41,7 +42,7 @@ type site struct {
 }
 
 func NewHandler(store *Store, config Config) http.Handler {
-	return newHandler(store, config, newConnectorService())
+	return newHandler(store, config, newConnectorService(config.Providers...))
 }
 
 func newHandler(store *Store, config Config, connectors *connectorService) http.Handler {
@@ -57,6 +58,7 @@ func newHandler(store *Store, config Config, connectors *connectorService) http.
 	mux.HandleFunc("GET /api/feeds/{id}", s.feed)
 	mux.HandleFunc("GET /api/weather/{id}", s.weather)
 	mux.HandleFunc("GET /api/places", s.places)
+	mux.HandleFunc("GET /api/providers", s.providers)
 	if config.Accounts != nil {
 		mux.HandleFunc("GET /login", config.Accounts.login)
 		mux.HandleFunc("POST /login", config.Accounts.login)
@@ -203,8 +205,8 @@ func sameOrigin(r *http.Request) bool {
 		u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == ""
 }
 
-func findWidget(store *Store, id, kind string) (Widget, bool) {
-	for _, page := range store.Snapshot().Pages {
+func findWidget(dashboard Dashboard, id, kind string) (Widget, bool) {
+	for _, page := range dashboard.Pages {
 		for _, widget := range page.Widgets {
 			if widget.Kind == kind && widget.ID == id {
 				return widget, true
@@ -215,7 +217,7 @@ func findWidget(store *Store, id, kind string) (Widget, bool) {
 }
 
 func (s *site) feed(w http.ResponseWriter, r *http.Request) {
-	widget, ok := findWidget(currentViewer(r).Store, r.PathValue("id"), "feed")
+	widget, ok := findWidget(currentViewer(r).Store.Snapshot(), r.PathValue("id"), "feed")
 	if !ok {
 		sendJSON(w, http.StatusNotFound, map[string]string{"error": "Feed widget not found"})
 		return
@@ -224,12 +226,18 @@ func (s *site) feed(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *site) weather(w http.ResponseWriter, r *http.Request) {
-	widget, ok := findWidget(currentViewer(r).Store, r.PathValue("id"), "weather")
+	dashboard := currentViewer(r).Store.Snapshot()
+	widget, ok := findWidget(dashboard, r.PathValue("id"), "weather")
 	if !ok {
 		sendJSON(w, http.StatusNotFound, map[string]string{"error": "Weather widget not found"})
 		return
 	}
-	data, err := s.connectors.weather(r.Context(), *widget.Place, widget.Units)
+	provider := s.connectors.provider(dashboard.Providers.Weather)
+	if provider.ForecastURL == "" {
+		sendJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Choose an available weather provider in Settings."})
+		return
+	}
+	data, err := s.connectors.weather(r.Context(), provider, *widget.Place, widget.Units)
 	if err != nil {
 		sendJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not load the forecast. Try again shortly."})
 		return
@@ -243,10 +251,19 @@ func (s *site) places(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, http.StatusBadRequest, map[string]string{"error": "Enter a city or postal code with at least two characters."})
 		return
 	}
-	matches, err := s.connectors.places(r.Context(), query)
+	provider := s.connectors.provider(currentViewer(r).Store.Snapshot().Providers.Places)
+	if provider.PlacesURL == "" {
+		sendJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Place search is off or unavailable. You can enter coordinates instead."})
+		return
+	}
+	matches, err := s.connectors.places(r.Context(), provider, query)
 	if err != nil {
 		sendJSON(w, http.StatusBadGateway, map[string]string{"error": "Place search is unavailable. You can enter coordinates instead."})
 		return
 	}
 	sendJSON(w, http.StatusOK, matches)
+}
+
+func (s *site) providers(w http.ResponseWriter, r *http.Request) {
+	sendJSON(w, http.StatusOK, s.connectors.publicChoices())
 }

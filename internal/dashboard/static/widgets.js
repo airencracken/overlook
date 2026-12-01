@@ -110,7 +110,7 @@ const editors = {
       };
     };
   },
-  feed(container, widget, nameFeed) {
+  feed(container, widget, { nameFeed }) {
     const url = input({ type: 'url', maxlength: '2048', value: widget.feedUrl ?? '', required: '' });
     container.append(field('Feed address', url, 'Use the public RSS or Atom address from the publisher.'));
     importFeedOptions(container, (label, address) => {
@@ -129,7 +129,7 @@ const editors = {
   ...placeEditors,
 };
 
-export function widgetEditor(container, widget) {
+export function widgetEditor(container, widget, connectors) {
   const kind = select(Object.entries(widgetTypes), widget?.kind ?? 'links');
   const title = input({ required: '', maxlength: '60', value: widget?.title ?? widgetTypes[kind.value] });
   const wide = input({ type: 'checkbox', ...(widget?.wide ? { checked: '' } : {}) });
@@ -143,8 +143,11 @@ export function widgetEditor(container, widget) {
     if (title.value === widgetTypes[lastKind]) title.value = widgetTypes[kind.value];
     lastKind = kind.value;
     details.replaceChildren();
-    read = editors[kind.value](details, widget ?? {}, (label) => {
-      if (!widget && title.value === widgetTypes[kind.value]) title.value = label.trim().slice(0, 60) || title.value;
+    read = editors[kind.value](details, widget ?? {}, {
+      connectors,
+      nameFeed(label) {
+        if (!widget && title.value === widgetTypes[kind.value]) title.value = label.trim().slice(0, 60) || title.value;
+      },
     });
   }
   showFields();
@@ -255,6 +258,6 @@ const renderers = {
   ...dateRenderers,
 };
 
-export function widgetBody(container, widget, save) {
-  renderers[widget.kind](container, widget, save);
+export function widgetBody(container, widget, save, connectors) {
+  renderers[widget.kind](container, widget, save, connectors);
 }

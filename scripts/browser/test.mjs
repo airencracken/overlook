@@ -17,6 +17,10 @@ const { AxeBuilder } = require(dependencies ? join(dependencies, '@axe-core/play
 const data = await mkdtemp(join(tmpdir(), 'overlook-test-'));
 const binary = fileURLToPath(new URL('../../bin/overlook', import.meta.url));
 const users = join(data, 'users.txt');
+const profiles = join(data, 'providers.json');
+await writeFile(profiles, JSON.stringify([{
+  id: 'office-weather', name: 'Office weather', forecastUrl: 'http://127.0.0.1:9876/forecast',
+}]), { mode: 0o600 });
 const passwords = { owner: 'fixture-owner-password', guest: 'fixture-guest-password' };
 await writeFile(users, Object.entries(passwords).map(([name, password]) => execFileSync(binary,
   ['user-hash', '--password-stdin', name], { input: `${password}\n`, encoding: 'utf8' })).join(''), { mode: 0o600 });
@@ -25,6 +29,7 @@ const server = spawn(binary, ['-addr', '127.0.0.1:0', '-data-dir', data], {
     ...process.env,
     OVERLOOK_PASSWORD_FILE: '',
     OVERLOOK_USERS_FILE: users,
+    OVERLOOK_PROVIDERS_FILE: profiles,
     OVERLOOK_APPS: '[{"id":"tidings","url":"https://tidings.example.com"}]',
   },
   stdio: ['ignore', 'ignore', 'pipe'],
@@ -130,16 +135,20 @@ try {
     assert.equal(new URL(route.request().url()).searchParams.get('q'), 'Singapore');
     return route.fulfill({ json: [sg] });
   });
-  await page.route('**/api/weather/*', (route) => route.fulfill({ json: {
-    temperature: 27, code: 2, days: [{ date: '2026-12-01', low: 22, high: 30, code: 61 }],
-  } }));
+  let forecastRequests = 0;
+  await page.route('**/api/weather/*', (route) => {
+    forecastRequests++;
+    return route.fulfill({ json: {
+      temperature: 27, code: 2, days: [{ date: '2026-12-01', low: 22, high: 30, code: 61 }],
+    } });
+  });
   async function addWidget(kind) {
     await page.getByRole('button', { name: 'Add widget' }).click();
     await page.getByLabel('Widget type').selectOption(kind);
   }
   async function saveWidget(name) {
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    const card = page.getByRole('article', { name });
+    const card = page.getByRole('article', { name, exact: true });
     await card.waitFor();
     return card;
   }
@@ -156,6 +165,14 @@ try {
   const weather = await saveWidget('Weather');
   await weather.getByText('27°C', { exact: true }).waitFor();
   await weather.getByText('Rain', { exact: true }).waitFor();
+  await addWidget('weather');
+  await page.getByLabel('Title', { exact: true }).fill('Helsinki weather');
+  await enterPlace('Forecast location', { label: 'Helsinki', latitude: 60.17, longitude: 24.94 });
+  await page.getByLabel('Temperature units').selectOption('fahrenheit');
+  const helsinki = await saveWidget('Helsinki weather');
+  await helsinki.getByText('Helsinki', { exact: true }).waitFor();
+  await helsinki.getByText('27°F', { exact: true }).waitFor();
+  await weather.getByText('Singapore', { exact: true }).waitFor();
 
   let mapContacts = 0;
   await page.route('https://www.openstreetmap.org/export/embed.html?*', (route) => {
@@ -198,6 +215,43 @@ try {
   await page.getByLabel('Target date').fill('2026-12-05');
   const countdown = await saveWidget('Countdown');
   await countdown.getByText('4 days', { exact: true }).waitFor();
+
+  async function editProviders() {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByText('Connector providers', { exact: true }).click();
+  }
+  await editProviders();
+  await page.getByLabel('Weather provider', { exact: true }).selectOption('office-weather');
+  await page.getByLabel('Place search provider', { exact: true }).selectOption('off');
+  await page.getByLabel('Map provider', { exact: true }).selectOption('custom');
+  const mapTemplate = 'https://maps.example.net/?lat={latitude}&lon={longitude}';
+  await page.getByLabel('Map URL', { exact: true }).fill(mapTemplate);
+  await page.getByLabel('Directions provider', { exact: true }).selectOption('custom');
+  await page.getByLabel('Directions URL', { exact: true }).fill('https://routes.example.net/?a={origin}&b={destination}&travel={mode}');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await weather.getByText('Weather by Office weather', { exact: true }).waitFor();
+  await helsinki.getByText('27°F', { exact: true }).waitFor();
+  assert.equal(await map.getByRole('link', { name: 'Open custom map' }).getAttribute('href'), 'https://maps.example.net/?lat=1.2897&lon=103.8501');
+  await directions.getByRole('link', { name: 'Open directions in Google Maps' }).waitFor();
+  await directions.getByRole('button', { name: 'Edit Directions' }).click();
+  assert.equal(await page.getByRole('button', { name: 'Find places' }).count(), 0);
+  await page.getByLabel('Directions provider', { exact: true }).selectOption('default');
+  await saveWidget('Directions');
+  const customDirections = new URL(await directions.getByRole('link', { name: 'Open custom directions' }).getAttribute('href'));
+  assert.equal(customDirections.searchParams.get('a'), '1.2897,103.8501');
+  assert.equal(customDirections.searchParams.get('b'), '1.315,103.816');
+  assert.equal(customDirections.searchParams.get('travel'), 'transit');
+
+  await editProviders();
+  await page.getByLabel('Map provider', { exact: true }).selectOption('off');
+  await page.getByLabel('Directions provider', { exact: true }).selectOption('off');
+  await page.getByLabel('Weather provider', { exact: true }).selectOption('off');
+  const requestsBeforeOff = forecastRequests;
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await map.getByText(/Maps are off/).waitFor();
+  await directions.getByText(/Directions are off/).waitFor();
+  await weather.getByText(/Choose an available weather provider/).waitFor();
+  assert.equal(forecastRequests, requestsBeforeOff);
   await page.getByRole('button', { name: 'Reload feed' }).click();
   await page.getByRole('link', { name: 'A new reading list' }).waitFor();
 
@@ -210,7 +264,7 @@ try {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Theme').selectOption('dark');
   await page.getByLabel('Colors').selectOption('slate');
-  await page.getByLabel('Search provider').selectOption('custom');
+  await page.getByLabel('Search provider', { exact: true }).selectOption('custom');
   await page.getByLabel('Search address').fill('https://search.example.net/?q={query}');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
@@ -222,6 +276,7 @@ try {
   const backup = JSON.parse(await readFile(await download.path(), 'utf8'));
   assert.equal(backup.searchUrl, 'https://search.example.net/?q={query}');
   assert.equal(backup.palette, 'slate');
+  assert.equal(backup.providers.mapUrl, mapTemplate);
   assert.equal(backup.pages.length, 2);
   const invalidBackup = { ...backup, schema: 99 };
   for (const [payload, accepted] of [[invalidBackup, false], [{ ...backup, theme: 'light' }, true]]) {

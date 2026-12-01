@@ -38,5 +38,21 @@
     "after": "true",
     "package": "./internal/dashboard",
     "run": "^TestPlaceAndConnectorValidation$"
+  },
+  {
+    "name": "ignore the saved forecast provider",
+    "file": "internal/dashboard/web.go",
+    "before": "provider := s.connectors.provider(dashboard.Providers.Weather)",
+    "after": "provider := s.connectors.provider(\"\")",
+    "package": "./internal/dashboard",
+    "run": "^TestProviderSelectionAndSecrets$"
+  },
+  {
+    "name": "allow provider URL substitutions in the hostname",
+    "file": "internal/dashboard/providers.go",
+    "before": "if endOfAuthority < 1 || strings.ContainsAny(address[:endOfAuthority], \"{}\") {",
+    "after": "if endOfAuthority < 1 {",
+    "package": "./internal/dashboard",
+    "run": "^TestProviderTemplatesAndPreferences$"
   }
 ]

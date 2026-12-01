@@ -28,11 +28,15 @@ Add the cards you want from **Add widget**.
 | --- | --- | --- |
 | Comfyware apps | Launches your configured Tidings, Folkweave, Imvault, Witmoot, or Songstead instance. | The browser opens an instance when you choose its link. |
 | RSS or Atom feed | Shows headlines from a public feed. Pick a subscription from a Tidings or other OPML export, or paste an address. | The server fetches the selected feed and caches it for five minutes. OPML is read in your browser. |
-| Weather | Shows current conditions and a three-day forecast in Celsius or Fahrenheit. | The server sends the saved coordinates to Open-Meteo and caches forecasts for 15 minutes. The city or postal code search contacts Open-Meteo when you submit it. |
-| Map | Keeps a place handy with an interactive OpenStreetMap preview. | The browser loads OpenStreetMap when you select **Show map** or follow the link. |
-| Directions | Saves the start, destination, and travel mode for a regular trip. It supports walking, cycling, and driving through OpenStreetMap or Google Maps, with transit through Google Maps. | The browser sends the endpoints to the selected provider when you open directions. The provider calculates the route. |
+| Weather | Shows current conditions and a three-day forecast in Celsius or Fahrenheit. | The server sends the saved coordinates to your weather provider and caches forecasts for 15 minutes. Place search contacts its own provider when you submit a city or postal code. |
+| Map | Keeps a place handy with an interactive OpenStreetMap preview or a link to Google Maps or a custom map. | The browser loads the chosen provider when you select **Show map** or follow the link. |
+| Directions | Saves the start, destination, and travel mode for a regular trip. Choose OpenStreetMap, Google Maps, or a custom directions URL. | The browser sends the endpoints to the selected provider when you open directions. The provider calculates the route. |
 
-Map and Directions can use the same place search as Weather. You can enter coordinates directly for an exact location. The bundled [Open-Meteo public API](https://open-meteo.com/en/terms) is available for noncommercial use.
+Each user can change or turn off these providers in **Settings → Connector providers**. Existing locations and routes stay saved. A directions widget can follow your default provider or pick OpenStreetMap or Google Maps for that trip. You can enter coordinates directly even when place search is off. The default [Open-Meteo public API](https://open-meteo.com/en/terms) is available for noncommercial use.
+
+Add one Weather widget per place to see several forecasts on the same page. Each card has its own location and temperature units.
+
+Custom map URLs use `{latitude}` and `{longitude}`. Custom directions URLs use `{origin}` and `{destination}` as `latitude,longitude` pairs, plus an optional `{mode}`. Overlook URL-encodes the values and opens the link in the browser.
 
 ## Configuration
 
@@ -43,6 +47,7 @@ Map and Directions can use the same place search as Weather. You can enter coord
 | `OVERLOOK_USERS_FILE` | Unset | Path to a private file of named accounts, one `username:bcrypt-hash` per line. |
 | `OVERLOOK_PASSWORD_FILE` | Unset | Path to a private one-line password for the single `owner` account when named accounts are disabled. |
 | `OVERLOOK_APPS` | Unset | Comfylib suite links, for example `[{"id":"tidings","url":"https://tidings.example.com"}]`. These are always listed in Apps when configured and seed Quick links on first run. |
+| `OVERLOOK_PROVIDERS_FILE` | Unset | Private JSON file with additional weather or place search providers. |
 
 To use Overlook from other devices, leave it listening on loopback and proxy it over HTTPS with the public Host header preserved. Configure named accounts or a single `owner` password before exposing it.
 
@@ -62,6 +67,28 @@ Usernames begin with a lowercase letter and can include lowercase letters, digit
 Each user has separate pages, preferences, widgets, and JSON backups. The `owner` account uses `data/dashboard.json`, including the existing dashboard if you are adding named accounts to an instance. Other dashboards live under `data/users/<username>/dashboard.json`. With `OVERLOOK_USERS_FILE` set, the accounts file controls access.
 
 The prototype was called Hearthstead. Overlook opens its existing dashboard data and JSON backups. The old `HEARTHSTEAD_` environment variables are accepted when the matching `OVERLOOK_` setting is empty.
+
+### Weather and place search backends
+
+Set `OVERLOOK_PROVIDERS_FILE` to a private JSON file with permissions `0600` to offer additional Open-Meteo-compatible endpoints. A profile can supply a weather endpoint, a place search endpoint, or both. Use `siteUrl` to link the provider’s attribution.
+
+```json
+[
+  {
+    "id": "home-weather",
+    "name": "Home weather",
+    "forecastUrl": "http://127.0.0.1:8000/v1/forecast",
+    "siteUrl": "https://weather.example/"
+  },
+  {
+    "id": "my-places",
+    "name": "My place search",
+    "placesUrl": "http://127.0.0.1:8001/v1/search"
+  }
+]
+```
+
+Users select these profiles by name. The server keeps the API addresses and any fixed query parameters, such as API keys, in the operator file. Dashboards and exports store only the profile ID. The endpoints receive the [Open-Meteo forecast](https://open-meteo.com/en/docs) or [geocoding](https://open-meteo.com/en/docs/geocoding-api) query parameters and must return the corresponding JSON.
 
 ## Development
 

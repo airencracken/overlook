@@ -64,10 +64,10 @@ func validateConnector(w Widget) error {
 		if !w.Origin.valid() {
 			return errors.New("choose or enter valid coordinates for the start of the route")
 		}
-		if w.Provider != "osm" && w.Provider != "google" {
+		if w.Provider != "default" && w.Provider != "osm" && w.Provider != "google" {
 			return errors.New("choose a directions provider")
 		}
-		if w.Mode != "driving" && w.Mode != "walking" && w.Mode != "bicycling" && !(w.Mode == "transit" && w.Provider == "google") {
+		if w.Mode != "driving" && w.Mode != "walking" && w.Mode != "bicycling" && !(w.Mode == "transit" && w.Provider != "osm") {
 			return errors.New("choose a supported travel mode")
 		}
 	}
@@ -94,6 +94,7 @@ type forecastDay struct {
 }
 
 type forecastKey struct {
+	Provider  string
 	Latitude  float64
 	Longitude float64
 	Units     string
@@ -105,14 +106,24 @@ type cachedForecast struct {
 }
 
 type connectorService struct {
-	client *http.Client
-	mu     sync.Mutex
-	cache  map[forecastKey]cachedForecast
+	client   *http.Client
+	profiles map[string]ProviderProfile
+	order    []string
+	mu       sync.Mutex
+	cache    map[forecastKey]cachedForecast
 }
 
-func newConnectorService() *connectorService {
+func newConnectorService(additional ...ProviderProfile) *connectorService {
+	defaultProfile := ProviderProfile{openMeteo, "Open-Meteo", forecastURL, geocodingURL, "https://open-meteo.com/"}
+	profiles := map[string]ProviderProfile{openMeteo: defaultProfile}
+	order := []string{openMeteo}
+	for _, profile := range additional {
+		profiles[profile.ID] = profile
+		order = append(order, profile.ID)
+	}
 	return &connectorService{
-		cache: make(map[forecastKey]cachedForecast),
+		cache:    make(map[forecastKey]cachedForecast),
+		profiles: profiles, order: order,
 		client: &http.Client{
 			Timeout: 8 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -123,7 +134,16 @@ func newConnectorService() *connectorService {
 }
 
 func (c *connectorService) fetch(ctx context.Context, endpoint string, query url.Values, result any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"?"+query.Encode(), nil)
+	target, err := url.Parse(endpoint)
+	if err != nil {
+		return err
+	}
+	params := target.Query()
+	for key, values := range query {
+		params[key] = values
+	}
+	target.RawQuery = params.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
 	if err != nil {
 		return err
 	}
@@ -145,7 +165,7 @@ func (c *connectorService) fetch(ctx context.Context, endpoint string, query url
 	return json.Unmarshal(data, result)
 }
 
-func (c *connectorService) places(ctx context.Context, query string) ([]Place, error) {
+func (c *connectorService) places(ctx context.Context, provider ProviderProfile, query string) ([]Place, error) {
 	var results struct {
 		Places []struct {
 			Name      string   `json:"name"`
@@ -155,7 +175,7 @@ func (c *connectorService) places(ctx context.Context, query string) ([]Place, e
 			Longitude *float64 `json:"longitude"`
 		} `json:"results"`
 	}
-	if err := c.fetch(ctx, geocodingURL, url.Values{"name": {query}, "count": {"6"}}, &results); err != nil {
+	if err := c.fetch(ctx, provider.PlacesURL, url.Values{"name": {query}, "count": {"6"}}, &results); err != nil {
 		return nil, err
 	}
 	places := make([]Place, 0, 6)
@@ -182,15 +202,15 @@ func (c *connectorService) places(ctx context.Context, query string) ([]Place, e
 	return places, nil
 }
 
-func (c *connectorService) weather(ctx context.Context, place Place, units string) (forecast, error) {
-	key := forecastKey{place.Latitude, place.Longitude, units}
+func (c *connectorService) weather(ctx context.Context, provider ProviderProfile, place Place, units string) (forecast, error) {
+	key := forecastKey{provider.ID, place.Latitude, place.Longitude, units}
 	c.mu.Lock()
 	cached, exists := c.cache[key]
 	c.mu.Unlock()
 	if exists && time.Now().Before(cached.Until) {
 		return cached.Value, nil
 	}
-	data, err := c.fetchForecast(ctx, key)
+	data, err := c.fetchForecast(ctx, provider.ForecastURL, key)
 	if err != nil {
 		return forecast{}, err
 	}
@@ -206,7 +226,7 @@ func (c *connectorService) weather(ctx context.Context, place Place, units strin
 	return data, nil
 }
 
-func (c *connectorService) fetchForecast(ctx context.Context, key forecastKey) (forecast, error) {
+func (c *connectorService) fetchForecast(ctx context.Context, endpoint string, key forecastKey) (forecast, error) {
 	var data struct {
 		Current struct {
 			Temperature *float64 `json:"temperature_2m"`
@@ -228,7 +248,7 @@ func (c *connectorService) fetchForecast(ctx context.Context, key forecastKey) (
 		"current":          {"temperature_2m,weather_code"},
 		"daily":            {"temperature_2m_max,temperature_2m_min,weather_code"},
 	}
-	if err := c.fetch(ctx, forecastURL, query, &data); err != nil {
+	if err := c.fetch(ctx, endpoint, query, &data); err != nil {
 		return forecast{}, err
 	}
 	if data.Current.Temperature == nil || data.Current.Code == nil {

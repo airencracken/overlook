@@ -253,3 +253,6 @@ dialog::backdrop { background: #0c172aaa; }
 .sign-in { width: min(27rem, calc(100% - 2rem)); margin: 10vh auto 1rem; padding: 1.4rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--comfy-radius); }
 .sign-in .fields { margin-top: 1.2rem; }
 .sign-in .fields button { justify-self: start; }
+
+.provider-editor > summary { cursor: pointer; font-size: .92rem; font-weight: 650; }
+.provider-editor > .fields { margin-block: .65rem .15rem; }

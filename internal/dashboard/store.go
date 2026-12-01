@@ -33,13 +33,14 @@ var (
 )
 
 type Dashboard struct {
-	Schema    int    `json:"schema"`
-	Revision  uint64 `json:"revision"`
-	Theme     string `json:"theme"`
-	Palette   string `json:"palette,omitempty"`
-	Search    string `json:"search"`
-	SearchURL string `json:"searchUrl,omitempty"`
-	Pages     []Page `json:"pages"`
+	Schema    int                 `json:"schema"`
+	Revision  uint64              `json:"revision"`
+	Theme     string              `json:"theme"`
+	Palette   string              `json:"palette,omitempty"`
+	Search    string              `json:"search"`
+	SearchURL string              `json:"searchUrl,omitempty"`
+	Providers ProviderPreferences `json:"providers,omitzero"`
+	Pages     []Page              `json:"pages"`
 }
 
 type Page struct {
@@ -227,6 +228,9 @@ func validate(d Dashboard) error {
 		if _, err := ui.ParsePalette(d.Palette); err != nil {
 			return errors.New("choose a shared color palette")
 		}
+	}
+	if err := d.Providers.validate(); err != nil {
+		return err
 	}
 	switch d.Search {
 	case "duckduckgo", "google", "brave", "kagi":

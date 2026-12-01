@@ -98,6 +98,10 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("OVERLOOK_APPS: %w", err)
 	}
+	providers, err := dashboard.ReadProviderProfiles(option("OVERLOOK_PROVIDERS_FILE", ""))
+	if err != nil {
+		return fmt.Errorf("OVERLOOK_PROVIDERS_FILE: %w", err)
+	}
 	var links []dashboard.Link
 	for _, app := range apps {
 		links = append(links, dashboard.Link{Label: app.Name(), URL: app.URL})
@@ -119,7 +123,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	config := dashboard.Config{Password: secret, Apps: apps}
+	config := dashboard.Config{Password: secret, Apps: apps, Providers: providers}
 	if userFile != "" {
 		config.Accounts, err = dashboard.OpenAccounts(userFile, *data, store, links)
 		if err != nil {

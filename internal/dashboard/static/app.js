@@ -3,6 +3,7 @@
 import { button, element, field, input, select } from './dom.js';
 import { widgetEditor, widgetBody, updateClocks } from './widgets.js';
 import { refreshWeather } from './place-widgets.js';
+import { providerEditor } from './provider-settings.js';
 
 const $ = (id) => document.getElementById(id);
 const grid = $('widgets');
@@ -17,10 +18,15 @@ const searchURLs = {
   kagi: 'https://kagi.com/search?q={query}',
 };
 let dashboard;
+let connectorChoices;
 let arranging = false;
 let saving = false;
 let dragged = null;
 let editor = null;
+
+function connectors() {
+  return { preferences: dashboard.providers ?? {}, choices: connectorChoices };
+}
 
 function currentPage(data = dashboard) {
   const id = location.hash.slice('#page-'.length);
@@ -137,7 +143,7 @@ function editWidget(page, widget) {
     },
   } : null;
   openEditor(widget ? 'Edit widget' : 'Add widget', (container) => {
-    const read = widgetEditor(container, widget);
+    const read = widgetEditor(container, widget, connectors());
     return () => save((data) => {
       const target = data.pages.find((item) => item.id === page.id);
       const next = { id: widget?.id ?? newID('w-'), ...read() };
@@ -171,9 +177,9 @@ function settings() {
       upload.value = '';
       if (!file) return;
       try {
-        if (file.size > 256 * 1024) throw new Error('Choose a Overlook backup under 256 KiB.');
+        if (file.size > 256 * 1024) throw new Error('Choose an Overlook backup under 256 KiB.');
         const imported = JSON.parse(await file.text());
-        if (!imported || Array.isArray(imported) || typeof imported !== 'object') throw new Error('Choose a Overlook backup.');
+        if (!imported || Array.isArray(imported) || typeof imported !== 'object') throw new Error('Choose an Overlook backup.');
         if (!dialog.open || editor.submit !== submit || !confirm('Replace this dashboard with the backup?')) return;
         const updated = await save((data) => ({ ...imported, revision: data.revision }), $('editor-error'));
         if (updated) dialog.close();
@@ -183,13 +189,16 @@ function settings() {
     });
     const actions = element('div', { class: 'preferences-actions' }, backup,
       button('Restore backup', () => upload.click()), upload);
-    container.append(field('Theme', theme), field('Colors', palette), field('Search provider', provider), custom, actions);
+    container.append(field('Theme', theme), field('Colors', palette), field('Search provider', provider), custom);
+    const readProviders = providerEditor(container, connectors());
+    container.append(actions);
     function submit() {
       return save((data) => {
         data.theme = theme.value;
         data.palette = palette.value;
         data.search = provider.value;
         data.searchUrl = custom.hidden ? '' : url.value.trim();
+        data.providers = readProviders();
       }, $('editor-error'));
     }
     return submit;
@@ -220,7 +229,7 @@ function cardFor(page, widget, position) {
   }, header, body);
   widgetBody(body, widget, async (update) => save((data) => {
     update(data.pages.find((item) => item.id === page.id).widgets.find((item) => item.id === widget.id));
-  }));
+  }), connectors());
   if (!arranging) return card;
 
   header.draggable = true;
@@ -304,7 +313,7 @@ window.addEventListener('hashchange', () => {
 });
 
 try {
-  dashboard = await request('/api/dashboard');
+  [dashboard, connectorChoices] = await Promise.all([request('/api/dashboard'), request('/api/providers')]);
   $('settings').disabled = false;
   $('edit-page').disabled = false;
   render();

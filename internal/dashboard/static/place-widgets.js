@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { button, element, field, input, select } from './dom.js';
+import { expandProviderURL, preference, serviceChoice } from './provider-settings.js';
 
 const modes = [['driving', 'Drive'], ['walking', 'Walk'], ['bicycling', 'Bike'], ['transit', 'Transit']];
 const osm = 'https://www.openstreetmap.org';
@@ -8,16 +9,18 @@ const weatherCache = new Map();
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' });
 const temperature = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 
-function placeFields(container, title, saved, maxLatitude = 90) {
+function placeFields(container, title, saved, connectors, maxLatitude = 90) {
   const name = input({ value: saved?.label ?? '', maxlength: '140', required: '' });
   const latitude = input({ type: 'number', min: String(-maxLatitude), max: String(maxLatitude), step: 'any', required: '', value: saved?.latitude ?? '' });
   const longitude = input({ type: 'number', min: '-180', max: '180', step: 'any', required: '', value: saved?.longitude ?? '' });
   const query = input({ maxlength: '100', autocomplete: 'off' });
   const results = element('div', { class: 'place-matches', 'aria-live': 'polite' });
   const search = button('Find places', findPlaces);
-  const group = element('fieldset', { class: 'place-fields' }, element('legend', {}, title),
-    element('div', { class: 'place-search' }, field('City or postal code', query, 'Search uses Open-Meteo. You can also enter coordinates directly.'), search),
-    results, field('Place name', name), element('div', { class: 'coordinates' }, field('Latitude', latitude), field('Longitude', longitude)));
+  const provider = serviceChoice(connectors, 'places');
+  const group = element('fieldset', { class: 'place-fields' }, element('legend', {}, title));
+  if (provider) group.append(element('div', { class: 'place-search' }, field('City or postal code', query, `Search uses ${provider.name}. You can also enter coordinates directly.`), search), results);
+  else group.append(element('p', { class: 'help' }, 'Enter coordinates directly, or enable place search in Settings.'));
+  group.append(field('Place name', name), element('div', { class: 'coordinates' }, field('Latitude', latitude), field('Longitude', longitude)));
   container.append(group);
   query.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.isComposing) {
@@ -59,25 +62,26 @@ function placeFields(container, title, saved, maxLatitude = 90) {
 }
 
 export const placeEditors = {
-  weather(container, widget) {
-    const read = placeFields(container, 'Forecast location', widget.place);
+  weather(container, widget, { connectors }) {
+    const read = placeFields(container, 'Forecast location', widget.place, connectors);
     const units = select([['celsius', 'Celsius'], ['fahrenheit', 'Fahrenheit']], widget.units ?? 'celsius');
     container.append(field('Temperature units', units));
     return () => ({ place: read(), units: units.value });
   },
-  map(container, widget) {
-    const read = placeFields(container, 'Map location', widget.place, 85);
+  map(container, widget, { connectors }) {
+    const read = placeFields(container, 'Map location', widget.place, connectors, 85);
     return () => ({ place: read() });
   },
-  route(container, widget) {
-    const origin = placeFields(container, 'Start', widget.origin);
-    const destination = placeFields(container, 'Destination', widget.place);
-    const provider = select([['osm', 'OpenStreetMap'], ['google', 'Google Maps']], widget.provider ?? 'osm');
+  route(container, widget, { connectors }) {
+    const origin = placeFields(container, 'Start', widget.origin, connectors);
+    const destination = placeFields(container, 'Destination', widget.place, connectors);
+    const provider = select([['default', 'Use Settings'], ['osm', 'OpenStreetMap'], ['google', 'Google Maps']], widget.provider ?? 'default');
     const mode = select(modes, widget.mode ?? 'driving');
     const transit = mode.querySelector('option[value="transit"]');
     function syncModes() {
-      transit.disabled = provider.value !== 'google';
-      if (provider.value !== 'google' && mode.value === 'transit') mode.value = 'driving';
+      const effective = routeProvider(connectors, provider.value);
+      transit.disabled = effective === 'osm';
+      if (transit.disabled && mode.value === 'transit') mode.value = 'driving';
     }
     provider.addEventListener('change', syncModes);
     syncModes();
@@ -94,9 +98,26 @@ function coords(place) {
   return `${place.latitude},${place.longitude}`;
 }
 
-function map(container, widget) {
+function map(container, widget, _save, connectors) {
   const { place } = widget;
   const { latitude, longitude } = place;
+  container.append(element('p', {}, place.label));
+  const provider = preference(connectors, 'map');
+  if (provider === 'off') {
+    container.append(element('p', { class: 'empty' }, 'Maps are off. Choose a provider in Settings.'));
+    return;
+  }
+  if (provider === 'custom') {
+    const target = expandProviderURL(connectors.preferences.mapUrl, { latitude, longitude });
+    container.append(element('div', { class: 'connector-actions' }, externalLink('Open custom map', target)));
+    return;
+  }
+  if (provider === 'google') {
+    const target = new URL('https://www.google.com/maps/search/');
+    target.search = new URLSearchParams({ api: '1', query: coords(place) });
+    container.append(element('div', { class: 'connector-actions' }, externalLink('Open Google Maps', target)));
+    return;
+  }
   const bbox = [Math.max(-180, longitude - .04), latitude - .025, Math.min(180, longitude + .04), latitude + .025];
   const embed = new URL(`${osm}/export/embed.html`);
   embed.search = new URLSearchParams({ bbox: bbox.join(','), layer: 'mapnik', marker: coords(place) });
@@ -117,12 +138,33 @@ function map(container, widget) {
     }
     toggle.setAttribute('aria-expanded', String(Boolean(frame)));
   }, { 'aria-expanded': 'false', title: 'Load map from OpenStreetMap' });
-  container.append(element('p', {}, place.label), element('div', { class: 'connector-actions' }, toggle,
+  container.append(element('div', { class: 'connector-actions' }, toggle,
     externalLink('OpenStreetMap', full)));
 }
 
-function route(container, widget) {
-  const { place, origin, mode, provider } = widget;
+function routeProvider(connectors, selected) {
+  const configured = preference(connectors, 'route');
+  return configured === 'off' || selected === 'default' ? configured : selected;
+}
+
+function route(container, widget, _save, connectors) {
+  const { place, origin, mode } = widget;
+  const provider = routeProvider(connectors, widget.provider);
+  container.append(element('dl', { class: 'route-points' },
+    element('dt', {}, 'From'), element('dd', {}, origin.label), element('dt', {}, 'To'), element('dd', {}, place.label)));
+  if (provider === 'off') {
+    container.append(element('p', { class: 'empty' }, 'Directions are off. Choose a provider in Settings.'));
+    return;
+  }
+  if (provider === 'custom') {
+    const url = expandProviderURL(connectors.preferences.routeUrl, { origin: coords(origin), destination: coords(place), mode });
+    container.append(externalLink('Open custom directions', url));
+    return;
+  }
+  if (provider === 'osm' && mode === 'transit') {
+    container.append(element('p', { class: 'empty' }, 'Choose a different travel mode or a provider that supports transit.'));
+    return;
+  }
   let url;
   if (provider === 'google') {
     url = new URL('https://www.google.com/maps/dir/');
@@ -132,9 +174,7 @@ function route(container, widget) {
     url = new URL(`${osm}/directions`);
     url.search = new URLSearchParams({ engine: engines[mode], route: `${coords(origin)};${coords(place)}` });
   }
-  container.append(element('dl', { class: 'route-points' },
-    element('dt', {}, 'From'), element('dd', {}, origin.label), element('dt', {}, 'To'), element('dd', {}, place.label)),
-  externalLink(`Open ${modes.find(([value]) => value === mode)[1].toLowerCase()} directions in ${provider === 'google' ? 'Google Maps' : 'OpenStreetMap'}`, url));
+  container.append(externalLink(`Open directions in ${provider === 'google' ? 'Google Maps' : 'OpenStreetMap'}`, url));
 }
 
 function conditions(code) {
@@ -151,15 +191,22 @@ function conditions(code) {
   return 'Conditions unavailable';
 }
 
-function weather(container, widget) {
+function weather(container, widget, _save, connectors) {
+  container.append(element('p', { class: 'clock-date' }, widget.place.label));
+  const provider = serviceChoice(connectors, 'weather');
+  if (!provider) {
+    container.append(element('p', { class: 'empty' }, 'Choose an available weather provider in Settings.'));
+    return;
+  }
   const result = element('div', { 'data-weather': '' });
   const status = element('p', { class: 'empty', role: 'status' });
   const refresh = button('Refresh weather', () => load(true));
-  const key = `${widget.id}:${coords(widget.place)}:${widget.units}`;
+  const key = `${provider.id}:${widget.id}:${coords(widget.place)}:${widget.units}`;
   const scale = widget.units === 'fahrenheit' ? 'F' : 'C';
   let last;
-  container.append(element('p', { class: 'clock-date' }, widget.place.label), result, status,
-    element('div', { class: 'connector-actions forecast-attribution' }, refresh, externalLink('Weather by Open-Meteo', 'https://open-meteo.com/')));
+  const credit = `Weather by ${provider.name}`;
+  const attribution = provider.siteUrl ? externalLink(credit, provider.siteUrl) : element('span', {}, credit);
+  container.append(result, status, element('div', { class: 'connector-actions forecast-attribution' }, refresh, attribution));
   result.addEventListener('refresh-weather', () => load(true));
   void load();
 
