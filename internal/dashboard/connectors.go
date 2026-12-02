@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -75,15 +76,19 @@ func validateConnector(w Widget) error {
 }
 
 const (
-	geocodingURL = "https://geocoding-api.open-meteo.com/v1/search"
-	forecastURL  = "https://api.open-meteo.com/v1/forecast"
-	forecastTTL  = 15 * time.Minute
+	geocodingURL    = "https://geocoding-api.open-meteo.com/v1/search"
+	forecastURL     = "https://api.open-meteo.com/v1/forecast"
+	forecastTTL     = 15 * time.Minute
+	forecastMaxAge  = 6 * time.Hour
+	forecastTimeout = 15 * time.Second
 )
 
 type forecast struct {
 	Temperature float64       `json:"temperature"`
 	Code        int           `json:"code"`
 	Days        []forecastDay `json:"days"`
+	UpdatedAt   time.Time     `json:"updatedAt"`
+	Warning     string        `json:"warning,omitempty"`
 }
 
 type forecastDay struct {
@@ -103,6 +108,12 @@ type forecastKey struct {
 type cachedForecast struct {
 	Value forecast
 	Until time.Time
+}
+
+type connectorStatusError int
+
+func (status connectorStatusError) Error() string {
+	return fmt.Sprintf("connector returned HTTP %d", status)
 }
 
 type connectorService struct {
@@ -155,12 +166,15 @@ func (c *connectorService) fetch(ctx context.Context, endpoint string, query url
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("connector returned HTTP %d", res.StatusCode)
+		return connectorStatusError(res.StatusCode)
 	}
 	const limit = 128 << 10
 	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
-	if err != nil || len(data) > limit {
-		return errors.New("connector response could not be read within size limit")
+	if err != nil {
+		return fmt.Errorf("read connector response: %w", err)
+	}
+	if len(data) > limit {
+		return errors.New("connector response exceeded size limit")
 	}
 	return json.Unmarshal(data, result)
 }
@@ -210,20 +224,72 @@ func (c *connectorService) weather(ctx context.Context, provider ProviderProfile
 	if exists && time.Now().Before(cached.Until) {
 		return cached.Value, nil
 	}
-	data, err := c.fetchForecast(ctx, provider.ForecastURL, key)
+	request, cancel := context.WithTimeout(ctx, forecastTimeout)
+	defer cancel()
+	data, err := c.fetchForecast(request, provider.ForecastURL, key)
+	if request.Err() == nil && retryForecast(err) {
+		data, err = c.fetchForecast(request, provider.ForecastURL, key)
+	}
+	now := time.Now()
 	if err != nil {
+		if ctx.Err() == nil && exists && now.Before(cached.Value.UpdatedAt.Add(forecastMaxAge)) {
+			_, cached.Value.Warning = forecastFailure(provider.Name, err)
+			return cached.Value, nil
+		}
 		return forecast{}, err
 	}
+	data.UpdatedAt = now
 	c.mu.Lock()
-	if len(c.cache) >= 96 && !exists {
+	if _, alreadyCached := c.cache[key]; len(c.cache) >= 96 && !alreadyCached {
 		for previous := range c.cache {
 			delete(c.cache, previous)
 			break
 		}
 	}
-	c.cache[key] = cachedForecast{Value: data, Until: time.Now().Add(forecastTTL)}
+	c.cache[key] = cachedForecast{Value: data, Until: now.Add(forecastTTL)}
 	c.mu.Unlock()
 	return data, nil
+}
+
+func retryForecast(err error) bool {
+	var status connectorStatusError
+	if errors.As(err, &status) {
+		switch int(status) {
+		case http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+			return true
+		}
+	}
+	var network *net.OpError
+	var dns *net.DNSError
+	return forecastTimedOut(err) || errors.As(err, &network) || errors.As(err, &dns) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+func forecastTimedOut(err error) bool {
+	var timeout net.Error
+	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout())
+}
+
+func forecastFailure(provider string, err error) (int, string) {
+	var status connectorStatusError
+	var request *url.Error
+	switch {
+	case forecastTimedOut(err):
+		return http.StatusGatewayTimeout, provider + " took too long to respond."
+	case errors.As(err, &status):
+		switch int(status) {
+		case http.StatusTooManyRequests:
+			return http.StatusServiceUnavailable, provider + " is limiting forecast requests. Try again later."
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return http.StatusBadGateway, provider + " denied the forecast request. Check the weather provider in Settings."
+		default:
+			return http.StatusBadGateway, fmt.Sprintf("%s returned HTTP %d for the forecast.", provider, status)
+		}
+	case errors.As(err, &request) || retryForecast(err):
+		return http.StatusBadGateway, "Could not reach " + provider + "."
+	default:
+		return http.StatusBadGateway, provider + " returned an invalid forecast."
+	}
 }
 
 func (c *connectorService) fetchForecast(ctx context.Context, endpoint string, key forecastKey) (forecast, error) {

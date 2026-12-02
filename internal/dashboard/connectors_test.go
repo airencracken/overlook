@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 const exampleForecast = `{"current":{"temperature_2m":12.5,"weather_code":2},"daily":{"time":["2026-12-01","2026-12-02","2026-12-03"],"temperature_2m_max":[18,19,null],"temperature_2m_min":[10,12,8],"weather_code":[2,61,3]}}`
@@ -167,6 +168,128 @@ func TestForecastProviderFailures(t *testing.T) {
 		})
 		if _, err := connectors.weather(context.Background(), connectors.provider(""), Place{"Town", 0, 0}, "celsius"); err == nil {
 			t.Fatalf("expected provider failure for status %d, body size %d", data.status, len(data.body))
+		}
+	}
+}
+
+func TestForecastRetries(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		status  int
+		failure error
+		retry   bool
+	}{
+		{"timeout", 0, context.DeadlineExceeded, true},
+		{"connection reset", 0, io.ErrUnexpectedEOF, true},
+		{"unavailable", http.StatusServiceUnavailable, nil, true},
+		{"rate limit", http.StatusTooManyRequests, nil, false},
+		{"access denied", http.StatusForbidden, nil, false},
+		{"invalid forecast", http.StatusOK, nil, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			connectors := newConnectorService()
+			requests := 0
+			connectors.client.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
+				requests++
+				if requests > 1 {
+					return forecastResponse(r, http.StatusOK, exampleForecast), nil
+				}
+				if test.failure != nil {
+					return nil, test.failure
+				}
+				return forecastResponse(r, test.status, `{}`), nil
+			})
+			data, err := connectors.weather(context.Background(), connectors.provider(""), Place{"Town", 0, 0}, "celsius")
+			if test.retry {
+				if err != nil || requests != 2 || data.Temperature != 12.5 || data.UpdatedAt.IsZero() || data.Warning != "" {
+					t.Fatalf("retry failed after %d requests: %+v, %v", requests, data, err)
+				}
+			} else if err == nil || requests != 1 {
+				t.Fatalf("expected failure without retry, got %d requests and %v", requests, err)
+			}
+		})
+	}
+}
+
+func forecastResponse(r *http.Request, status int, body string) *http.Response {
+	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Request: r}
+}
+
+func TestForecastFailureContract(t *testing.T) {
+	store, err := Open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dashboard := store.Snapshot()
+	place := Place{"Public fixture", 1.2897, 103.8501}
+	dashboard.Pages[0].Widgets = append(dashboard.Pages[0].Widgets, Widget{
+		ID: "weather", Kind: "weather", Title: "Forecast", Place: &place, Units: "fahrenheit",
+	})
+	if _, err := store.Save(dashboard); err != nil {
+		t.Fatal(err)
+	}
+	connectors := newConnectorService()
+	status := http.StatusOK
+	body := exampleForecast
+	timeout := false
+	connectors.client.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
+		if timeout {
+			return nil, context.DeadlineExceeded
+		}
+		return forecastResponse(r, status, body), nil
+	})
+	handler := newHandler(store, Config{Password: "test password"}, connectors)
+	request := func(wantStatus int) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "http://localhost/api/weather/weather", nil)
+		req.SetBasicAuth("owner", "test password")
+		result := httptest.NewRecorder()
+		handler.ServeHTTP(result, req)
+		if result.Code != wantStatus || result.Header().Get("Content-Type") != "application/json" {
+			t.Fatalf("forecast returned %d %q, expected %d JSON", result.Code, result.Body, wantStatus)
+		}
+		return result
+	}
+	var fresh forecast
+	if err := json.Unmarshal(request(http.StatusOK).Body.Bytes(), &fresh); err != nil || fresh.UpdatedAt.IsZero() || fresh.Warning != "" {
+		t.Fatalf("unexpected fresh forecast: %+v, %v", fresh, err)
+	}
+	key := forecastKey{openMeteo, place.Latitude, place.Longitude, "fahrenheit"}
+	expired := connectors.cache[key]
+	expired.Until = time.Now().Add(-time.Minute)
+	connectors.cache[key] = expired
+	status, body = http.StatusBadGateway, `{"reason":"private-key=secret; latitude=1.2897"}`
+	var stale forecast
+	result := request(http.StatusOK)
+	if err := json.Unmarshal(result.Body.Bytes(), &stale); err != nil || !stale.UpdatedAt.Equal(fresh.UpdatedAt) ||
+		stale.Temperature != fresh.Temperature || len(stale.Days) != len(fresh.Days) || stale.Warning != "Open-Meteo returned HTTP 502 for the forecast." {
+		t.Fatalf("unexpected stale forecast: %+v, %v", stale, err)
+	}
+	if strings.Contains(result.Body.String(), "secret") || connectors.cache[key].Value.Warning != "" {
+		t.Fatal("stale response exposed provider details or changed the cached forecast")
+	}
+	status, body = http.StatusOK, strings.Replace(exampleForecast, "12.5", "19.5", 1)
+	var refreshed forecast
+	if err := json.Unmarshal(request(http.StatusOK).Body.Bytes(), &refreshed); err != nil || refreshed.Warning != "" || refreshed.Temperature != 19.5 {
+		t.Fatalf("unexpected recovered forecast: %+v, %v", refreshed, err)
+	}
+	for _, test := range []struct {
+		status, responseStatus int
+		timeout                bool
+		message                string
+	}{
+		{0, http.StatusGatewayTimeout, true, "Open-Meteo took too long to respond."},
+		{429, http.StatusServiceUnavailable, false, "Open-Meteo is limiting forecast requests. Try again later."},
+		{403, http.StatusBadGateway, false, "Open-Meteo denied the forecast request. Check the weather provider in Settings."},
+		{200, http.StatusBadGateway, false, "Open-Meteo returned an invalid forecast."},
+	} {
+		expired.Value.UpdatedAt = time.Now().Add(-forecastMaxAge - time.Minute)
+		connectors.cache[key] = expired
+		status, timeout, body = test.status, test.timeout, `{"reason":"https://upstream.example/?key=secret"}`
+		var response map[string]string
+		result := request(test.responseStatus)
+		if err := json.Unmarshal(result.Body.Bytes(), &response); err != nil || len(response) != 1 || response["error"] != test.message {
+			t.Fatalf("unexpected failure response %s: %v", result.Body, err)
 		}
 	}
 }

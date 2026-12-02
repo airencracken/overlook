@@ -48,6 +48,22 @@
     "run": "^TestProviderSelectionAndSecrets$"
   },
   {
+    "name": "skip the retry for a transient forecast failure",
+    "file": "internal/dashboard/connectors.go",
+    "before": "request.Err() == nil && retryForecast(err)",
+    "after": "request.Err() != nil && retryForecast(err)",
+    "package": "./internal/dashboard",
+    "run": "^TestForecastRetries$"
+  },
+  {
+    "name": "return outdated forecasts indefinitely",
+    "file": "internal/dashboard/connectors.go",
+    "before": "now.Before(cached.Value.UpdatedAt.Add(forecastMaxAge))",
+    "after": "now.After(cached.Value.UpdatedAt)",
+    "package": "./internal/dashboard",
+    "run": "^TestForecastFailureContract$"
+  },
+  {
     "name": "allow provider URL substitutions in the hostname",
     "file": "internal/dashboard/providers.go",
     "before": "if endOfAuthority < 1 || strings.ContainsAny(address[:endOfAuthority], \"{}\") {",

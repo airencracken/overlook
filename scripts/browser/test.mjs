@@ -178,10 +178,14 @@ try {
     return route.fulfill({ json: [sg] });
   });
   let forecastRequests = 0;
+  let forecastStatus = 504;
+  let forecastWarning;
+  const forecastTime = '2026-12-01T22:30:00Z';
   await page.route('**/api/weather/*', (route) => {
     forecastRequests++;
+    if (forecastStatus === 504) return route.fulfill({ status: 504, json: { error: 'Open-Meteo took too long to respond.' } });
     return route.fulfill({ json: {
-      temperature: 27, code: 2, days: [{ date: '2026-12-01', low: 22, high: 30, code: 61 }],
+      temperature: 27, code: 2, days: [{ date: '2026-12-01', low: 22, high: 30, code: 61 }], updatedAt: forecastTime, warning: forecastWarning,
     } });
   });
   async function saveWidget(name) {
@@ -201,8 +205,24 @@ try {
   await page.getByRole('button', { name: 'Find places' }).click();
   await page.getByRole('button', { name: 'Singapore', exact: true }).click();
   const weather = await saveWidget('Weather');
+  const weatherStatus = weather.getByRole('status');
+  await weatherStatus.getByText('Open-Meteo took too long to respond.').waitFor();
+  forecastStatus = 200;
+  await weather.getByRole('button', { name: 'Refresh weather' }).click();
   await weather.getByText('27°C', { exact: true }).waitFor();
   await weather.getByText('Rain', { exact: true }).waitFor();
+  forecastWarning = 'Open-Meteo returned HTTP 503 for the forecast.';
+  await weather.getByRole('button', { name: 'Refresh weather' }).click();
+  await weatherStatus.getByText(/Open-Meteo returned HTTP 503 for the forecast\. Showing the forecast retrieved/).waitFor();
+  await weather.getByText('27°C', { exact: true }).waitFor();
+  forecastWarning = undefined;
+  forecastStatus = 504;
+  await weather.getByRole('button', { name: 'Refresh weather' }).click();
+  await weatherStatus.getByText(/Open-Meteo took too long to respond\. Showing the forecast retrieved/).waitFor();
+  await weather.getByText('27°C', { exact: true }).waitFor();
+  forecastStatus = 200;
+  await weather.getByRole('button', { name: 'Refresh weather' }).click();
+  await weatherStatus.getByText(/Showing the forecast retrieved/).waitFor({ state: 'hidden' });
   await addWidget('Weather');
   await page.getByLabel('Title', { exact: true }).fill('Helsinki weather');
   await enterPlace('Forecast location', { label: 'Helsinki', latitude: 60.17, longitude: 24.94 });

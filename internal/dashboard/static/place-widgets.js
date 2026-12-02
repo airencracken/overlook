@@ -8,6 +8,8 @@ const osm = 'https://www.openstreetmap.org';
 const weatherCache = new Map();
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' });
 const temperature = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
+const forecastTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const forecastMaxAge = 6 * 60 * 60 * 1000;
 
 function placeFields(container, title, saved, connectors, maxLatitude = 90) {
   const name = input({ value: saved?.label ?? '', maxlength: '140', required: '' });
@@ -214,10 +216,9 @@ function weather(container, widget, _save, connectors) {
     if (refresh.disabled) return;
     let entry = weatherCache.get(key);
     if (force || !entry || entry.until <= Date.now()) {
-      const promise = fetch(`/api/weather/${encodeURIComponent(widget.id)}`).then(async (response) => {
+      const promise = fetch(`/api/weather/${encodeURIComponent(widget.id)}`, { cache: 'no-store' }).then(async (response) => {
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error);
-        return data;
+        return response.ok ? { data } : { error: data.error };
       });
       entry = { promise, until: Date.now() + 60000 };
       if (weatherCache.size >= 64 && !weatherCache.has(key)) weatherCache.delete(weatherCache.keys().next().value);
@@ -225,8 +226,13 @@ function weather(container, widget, _save, connectors) {
     }
     refresh.disabled = true;
     if (!last) status.textContent = 'Loading forecast…';
+    const failure = 'Could not load the forecast from Overlook. Try again shortly.';
     try {
-      const data = await entry.promise;
+      const { data, error } = await entry.promise;
+      if (!data) {
+        showFailure(typeof error === 'string' && error ? error : failure);
+        return;
+      }
       const degrees = (value) => `${temperature.format(value)}°${scale}`;
       result.replaceChildren(element('p', { class: 'clock' }, degrees(data.temperature)), element('p', {}, conditions(data.code)),
         element('ul', { class: 'forecast', 'aria-label': 'Forecast' }, ...data.days.map((day) => element('li', {},
@@ -234,13 +240,29 @@ function weather(container, widget, _save, connectors) {
           element('span', { class: 'empty' }, conditions(day.code)),
           element('span', {}, `${degrees(day.low)} to ${degrees(day.high)}`)))));
       last = data;
-      status.textContent = '';
+      status.textContent = data.warning ? expiredMessage(data.warning) : '';
     } catch {
-      if (weatherCache.get(key) === entry) weatherCache.delete(key);
-      status.textContent = last ? 'Could not refresh. Showing the last forecast.' : 'Could not load the forecast. Try again shortly.';
+      showFailure(failure);
     } finally {
       refresh.disabled = false;
     }
+
+    function showFailure(reason) {
+      if (weatherCache.get(key) === entry) weatherCache.delete(key);
+      if (last && Date.now() - Date.parse(last.updatedAt) < forecastMaxAge) {
+        status.textContent = expiredMessage(reason);
+        return;
+      }
+      last = undefined;
+      result.replaceChildren();
+      status.textContent = reason;
+    }
+  }
+
+  function expiredMessage(reason) {
+    const updated = new Date(last.updatedAt);
+    if (!Number.isFinite(updated.getTime())) return `${reason} Showing the last forecast.`;
+    return `${reason} Showing the forecast retrieved ${forecastTime.format(updated)}.`;
   }
 }
 

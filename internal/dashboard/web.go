@@ -239,7 +239,8 @@ func (s *site) weather(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := s.connectors.weather(r.Context(), provider, *widget.Place, widget.Units)
 	if err != nil {
-		sendJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not load the forecast. Try again shortly."})
+		code, message := forecastFailure(provider.Name, err)
+		sendJSON(w, code, map[string]string{"error": message})
 		return
 	}
 	sendJSON(w, http.StatusOK, data)
