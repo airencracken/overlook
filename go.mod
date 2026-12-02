@@ -3,7 +3,7 @@ module github.com/airencracken/overlook
 go 1.26.11
 
 require (
-	github.com/airencracken/comfylib v0.10.2-0.20261202024525-e8b7bbd44d53
+	github.com/airencracken/comfylib v0.10.2-0.20261202025422-dc0f6f61097c
 	github.com/airencracken/comfylib/oidc v0.1.0
 	github.com/gofrs/flock v0.13.1
 	golang.org/x/crypto v0.59.0
