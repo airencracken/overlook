@@ -10,7 +10,7 @@ The packaged service runs as `overlook`, stores dashboards in `/var/lib/overlook
 
 Back up `/var/lib/overlook` and your private configuration. You can also export and restore an individual dashboard from Settings.
 
-For curl and SSH access, associate credentials with existing accounts and set the
-terminal options in the same service configuration file. The SSH address defaults
-to unset. Back up the host key and terminal access file with your instance.
+For curl and SSH access, sign in and enroll credentials under **Settings** →
+**Terminal access**. Enable the SSH listener in the service configuration.
+Back up the host key and `terminal-credentials.db` with your instance.
 See the [terminal guide](terminal.md) for configuration and commands.

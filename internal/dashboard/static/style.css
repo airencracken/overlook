@@ -210,6 +210,10 @@ dialog::backdrop { background: #0c172aaa; }
 .field label, .field span { font-size: .92rem; font-weight: 650; }
 .field > span, .help { color: var(--muted); }
 .fields textarea { min-height: 6.5rem; resize: vertical; }
+.credential-settings { max-width: 42rem; padding-block: 1.5rem; }
+.credential-settings section { margin-block: 1.75rem; }
+.credential-settings form { display: grid; gap: .5rem; }
+.credential-settings button { justify-self: start; }
 .fields fieldset { min-width: 0; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: .45rem; }
 .links-edit { display: grid; gap: .62rem; }
 .links-edit .link-row { display: grid; grid-template-columns: 1fr 1.4fr; gap: .45rem .7rem; align-items: end; }

@@ -74,6 +74,21 @@ try {
     await page.getByRole('heading', { name: 'Quick links' }).waitFor();
   }
   await signIn('owner');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('link', { name: 'Terminal access', exact: true }).click();
+  await page.getByRole('heading', { name: 'Terminal access', exact: true }).waitFor();
+  await page.getByLabel('Token name').fill('Test reader');
+  await page.getByRole('button', { name: 'Create token' }).click();
+  const issued = await page.getByLabel('New terminal token').inputValue();
+  assert.ok(/^[a-f0-9]{64}$/.test(issued), 'Generate a terminal token from Settings');
+  const terminal = () => context.request.get(`${origin}/terminal/widgets/notes?format=json`, {
+    headers: { Authorization: `Bearer ${issued}` },
+  });
+  assert.equal((await terminal()).status(), 200, 'New token works without restarting');
+  await page.getByRole('button', { name: 'Revoke Test reader' }).click();
+  await page.getByText('You have no terminal credentials.').waitFor();
+  assert.equal((await terminal()).status(), 401, 'Revoked token stops working immediately');
+  await page.getByRole('link', { name: 'Back to dashboard' }).click();
   await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
   await page.getByRole('heading', { name: 'Quick links' }).waitFor();
   await page.getByRole('link', { name: 'Tidings', exact: true }).filter({ visible: true }).waitFor();

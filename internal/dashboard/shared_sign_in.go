@@ -5,6 +5,7 @@ package dashboard
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -99,7 +100,11 @@ func validSharedBaseURL(raw string) bool {
 }
 
 func openIdentityDB(dataDir string) (*sql.DB, error) {
-	path, err := filepath.Abs(filepath.Join(dataDir, "shared-identities.db"))
+	return openDashboardDB(dataDir, "shared-identities.db")
+}
+
+func openDashboardDB(dataDir, name string) (*sql.DB, error) {
+	path, err := filepath.Abs(filepath.Join(dataDir, name))
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +121,7 @@ func openIdentityDB(dataDir string) (*sql.DB, error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
-		return nil, errors.New("shared-identities.db must be a private regular file")
+		return nil, fmt.Errorf("%s must be a private regular file", name)
 	}
 	fileURL := url.URL{Scheme: "file", Path: path, RawQuery: "_pragma=foreign_keys(1)"}
 	db, err := sql.Open("sqlite", fileURL.String())

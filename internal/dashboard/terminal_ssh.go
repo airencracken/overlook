@@ -20,12 +20,12 @@ import (
 )
 
 func (s *Service) NewSSHServer(hostKey string) (*ssh.Server, error) {
-	if s.terminal == nil || len(s.terminal.keys) == 0 {
-		return nil, errors.New("configure a public key for an existing account before enabling SSH")
+	if s.terminal == nil {
+		return nil, errors.New("configure protected accounts before enabling SSH")
 	}
 	options := []ssh.Option{
 		wish.WithPublicKeyAuth(func(ctx ssh.Context, key ssh.PublicKey) bool {
-			name := s.terminal.keys[cryptossh.FingerprintSHA256(key)]
+			name, _ := s.terminal.lookup(ctx, "key", cryptossh.FingerprintSHA256(key))
 			return name != "" && name == ctx.User()
 		}),
 		wish.WithIdleTimeout(15 * time.Minute),
@@ -53,6 +53,17 @@ func (s *Service) sshSession(next ssh.Handler) ssh.Handler {
 			wish.Fatalln(session, "Open an Overlook dashboard with ssh USER@HOST.")
 			return
 		}
+		conn, ok := session.Context().Value(ssh.ContextKeyConn).(io.Closer)
+		if !ok || session.PublicKey() == nil {
+			wish.Fatalln(session, "SSH authentication required.")
+			return
+		}
+		untrack, err := s.terminal.track(session.Context(), session.User(), cryptossh.FingerprintSHA256(session.PublicKey()), conn)
+		if err != nil {
+			wish.Fatalln(session, "This SSH key is no longer enrolled.")
+			return
+		}
+		defer untrack()
 		pty, _, hasTerminal := session.Pty()
 		if !hasTerminal || pty.Term == "" || pty.Term == "dumb" {
 			ctx, cancel := context.WithTimeout(session.Context(), 17*time.Second)

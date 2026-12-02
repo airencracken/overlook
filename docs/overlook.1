@@ -33,9 +33,8 @@ text in a pipe and ANSI on a capable terminal. The alias
 accepts the same options.
 .TP
 .B terminal-token
-Print a new read-only HTTP token to standard output and its digest to
-standard error. Store the token in a private client file and enroll its
-digest with the corresponding account on the server.
+Generate a token and digest for a legacy access-file import. For an
+existing installation, use Terminal access under browser Settings.
 .TP
 .B user-hash
 Generate the bcrypt entry for a named user in the Overlook users file.
@@ -48,7 +47,7 @@ Default HTTP or HTTPS URL for the local CLI command.
 Private client token file for the local CLI command.
 .TP
 .B OVERLOOK_TERMINAL_ACCESS_FILE
-Private server JSON file with public keys and read-only token digests.
+Optional legacy JSON file to import into the terminal credential database.
 .TP
 .B OVERLOOK_SSH_ADDR
 Optional SSH listen address.

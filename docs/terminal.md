@@ -54,52 +54,31 @@ directions show the saved places in the terminal.
 
 ## Enroll a token or an SSH key
 
-Set up a protected instance with a named account or the single-user
-`owner` password. You can add keys or read-only tokens to those accounts.
-For an account linked to an OpenID Connect provider, use the local
-Overlook account name.
+Sign in to a protected instance with a named account or the single-user
+`owner` password. Open **Settings**, then **Terminal access**. Create a
+token with a name you recognize, or paste an OpenSSH public key from a
+`.pub` file. Enroll the key under your local Overlook username when
+your account is linked to an OpenID Connect provider.
 
-On the client, create a token and save it in a private file:
+Copy the new token while the confirmation is open. It appears once.
+Save the token and the SSH private key on your computer. The server
+stores token digests and key fingerprints in `terminal-credentials.db`.
+Revoke a token or key from the same page. A revoked SSH key disconnects
+its active sessions.
+
+If you used `OVERLOOK_TERMINAL_ACCESS_FILE` in the earlier implementation,
+the first startup with that file imports its entries in one transaction.
+Afterward, manage them in Settings and remove the old configuration entry.
+The import runs once so the old file cannot restore a revoked credential.
+
+Use HTTPS for remote token requests. A reverse proxy can terminate TLS
+and connect to Overlook on loopback, as in the deployment guide.
+
+On the client, store the token in a private file at
+`$HOME/.config/overlook/token`, then create a private curl configuration.
 
 ```sh
 umask 077
-mkdir -p "$HOME/.config/overlook"
-overlook terminal-token > "$HOME/.config/overlook/token"
-```
-
-The command prints a digest to stderr. Give the server administrator the
-digest and, for SSH, the contents of your OpenSSH public key file. The token
-file and SSH private key stay on your computer.
-
-Set `OVERLOOK_TERMINAL_ACCESS_FILE` on the server to a private JSON file
-readable by the service account. Use mode `0600` or `0640`. Each username
-must exist in Overlook. Omit either credential array if you only need one
-interface. Replace the sample values with the digest and public key you
-want to associate with that account.
-
-```json
-{
-  "users": [
-    {
-      "username": "alice",
-      "tokenHashes": ["paste the 64-character token digest here"],
-      "sshKeys": ["paste one OpenSSH public key here"]
-    }
-  ]
-}
-```
-
-Restart after editing the access file. To revoke a credential, remove it
-and restart. Remove an account's entry from this file when removing the
-account from Overlook. Tokens authorize read-only terminal views for the
-associated account.
-
-Use HTTPS for a remote token request. A reverse proxy can terminate TLS
-and connect to Overlook on loopback, as in the deployment guide.
-
-For curl, put the authorization header in a private configuration file:
-
-```sh
 read -r overlook_token < "$HOME/.config/overlook/token"
 printf 'header = "Authorization: Bearer %s"\n' "$overlook_token" > "$HOME/.config/overlook/curl.conf"
 unset overlook_token
@@ -107,7 +86,7 @@ curl -fsS --config "$HOME/.config/overlook/curl.conf" \
   'https://overlook.example.org/terminal/widgets/notes?format=text'
 ```
 
-For the CLI, pass `--token-file` or set `OVERLOOK_TOKEN_FILE`:
+For the CLI, pass `--token-file` or set `OVERLOOK_TOKEN_FILE`.
 
 ```sh
 overlook once --url https://overlook.example.org \

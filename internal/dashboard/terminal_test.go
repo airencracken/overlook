@@ -67,10 +67,11 @@ func TestTerminalRepresentationsAndAccountIsolation(t *testing.T) {
 	if err := os.WriteFile(file, []byte(raw), 0600); err != nil {
 		t.Fatal(err)
 	}
-	access, err := ReadTerminalAccess(file, accounts, false)
+	access, err := OpenTerminalAccess(t.Context(), t.TempDir(), file, accounts, false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = access.Close() })
 	service := NewService(owner, Config{Accounts: accounts, Terminal: access})
 	for _, test := range []struct {
 		path, agent, credential, body, disallowed string
@@ -208,7 +209,17 @@ func TestTerminalTaskAuthorization(t *testing.T) {
 	values := &Accounts{users: map[string]account{"owner": {store: owner}, "alice": {store: alice}}}
 	ownerToken, ownerHash := token.New()
 	aliceToken, aliceHash := token.New()
-	service := NewService(owner, Config{Accounts: values, Terminal: &TerminalAccess{tokens: map[string]string{ownerHash: "owner", aliceHash: "alice"}},
+	access, err := OpenTerminalAccess(t.Context(), t.TempDir(), "", values, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = access.Close() })
+	for name, digest := range map[string]string{"owner": ownerHash, "alice": aliceHash} {
+		if ok, err := access.enroll(t.Context(), name, "token", "test", digest); err != nil || !ok {
+			t.Fatalf("could not enroll the test credential: %v", err)
+		}
+	}
+	service := NewService(owner, Config{Accounts: values, Terminal: access,
 		TaskSources: []TaskSource{{ID: "private", Format: "todo.txt", Path: file, Users: []string{"owner"}}}})
 	if res := terminalRequest(service, "GET", "/terminal/widgets/tasks-personal?format=text", "", ownerToken); res.Code != 200 ||
 		!strings.Contains(res.Body.String(), "owner-only task") {
@@ -347,10 +358,11 @@ func TestSSHAuthenticatesExistingAccountsAndServesPlainSnapshots(t *testing.T) {
 	if err := os.WriteFile(file, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	access, err := ReadTerminalAccess(file, accounts, false)
+	access, err := OpenTerminalAccess(t.Context(), t.TempDir(), file, accounts, false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = access.Close() })
 	service := NewService(owner, Config{Accounts: accounts, Terminal: access})
 	server, err := service.NewSSHServer(filepath.Join(t.TempDir(), "host-key"))
 	if err != nil {
@@ -408,6 +420,37 @@ func TestSSHAuthenticatesExistingAccountsAndServesPlainSnapshots(t *testing.T) {
 		t.Fatalf("unexpected SSH snapshot, err=%v", err)
 	}
 	checkSSHPTY(t, client)
+	live, err := client.NewSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer live.Close()
+	if err := live.RequestPty("xterm-256color", 20, 90, ssh.TerminalModes{}); err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := live.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := live.Shell(); err != nil {
+		t.Fatal(err)
+	}
+	waitForTerminal(t, stdout, "Quick links")
+	_, id := access.lookup(t.Context(), "key", ssh.FingerprintSHA256(signer.PublicKey()))
+	if found, err := access.revoke(t.Context(), "alice", id); err != nil || !found {
+		t.Fatalf("could not revoke live SSH key: %v", err)
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- live.Wait() }()
+	select {
+	case <-ended:
+	case <-time.After(3 * time.Second):
+		t.Fatal("revoking a key left its live session running")
+	}
+	if newClient, err := dial("alice"); err == nil {
+		newClient.Close()
+		t.Fatal("revoked key could reconnect")
+	}
 }
 
 func checkSSHPTY(t *testing.T, client *ssh.Client) {
@@ -494,7 +537,7 @@ func TestTerminalEnrollmentRejectsInvalidOrAmbiguousCredentials(t *testing.T) {
 		if err := os.WriteFile(file, []byte(raw), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if access, err := ReadTerminalAccess(file, accounts, false); err == nil || access != nil {
+		if access, err := OpenTerminalAccess(t.Context(), t.TempDir(), file, accounts, false); err == nil || access != nil {
 			t.Fatal("accepted invalid or ambiguous enrollment")
 		}
 	}
@@ -505,7 +548,7 @@ func TestTerminalEnrollmentRejectsInvalidOrAmbiguousCredentials(t *testing.T) {
 	if err := os.Chmod(file, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ReadTerminalAccess(file, accounts, false); err == nil {
+	if _, err := readLegacyTerminalAccess(file, accounts, false); err == nil {
 		t.Fatal("loaded credentials from a public file")
 	}
 }

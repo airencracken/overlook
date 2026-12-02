@@ -69,7 +69,7 @@ Custom map URLs use `{latitude}` and `{longitude}`. Custom directions URLs use `
 | `OVERLOOK_APPS` | Unset | Comfylib suite links, for example `[{"id":"tidings","url":"https://tidings.example.com"}]`. These are always listed in Apps when configured and seed Quick links on first run. |
 | `OVERLOOK_PROVIDERS_FILE` | Unset | Private JSON file with additional weather or place search providers. |
 | `OVERLOOK_TASK_SOURCES_FILE` | Unset | Private JSON file with Taskwarrior or todo.txt exports and their allowed accounts. |
-| `OVERLOOK_TERMINAL_ACCESS_FILE` | Unset | Private JSON file associating SSH public keys and read-only HTTP token digests with app accounts. |
+| `OVERLOOK_TERMINAL_ACCESS_FILE` | Unset | Optional one-time import of a legacy terminal access file. |
 | `OVERLOOK_SSH_ADDR` | Unset | Optional SSH listen address. Also available as `-ssh-addr`. |
 | `OVERLOOK_SSH_HOST_KEY` | `ssh-host-ed25519` in the data directory | Persistent SSH server identity. |
 

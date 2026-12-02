@@ -201,6 +201,9 @@ function settings() {
       button('Restore backup', () => upload.click()), upload);
     container.append(field('Theme', theme), field('Colors', palette), field('Search provider', provider), custom);
     const readProviders = providerEditor(container, connectors());
+    if ($('settings').hasAttribute('data-terminal-access')) {
+      actions.append(element('a', { class: 'button quiet', href: '/settings/terminal' }, 'Terminal access'));
+    }
     container.append(actions);
     function submit() {
       return save((data) => {

@@ -16,14 +16,12 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-type TerminalAccess struct {
+type legacyTerminalAccess struct {
 	tokens map[string]string
 	keys   map[string]string
 }
 
-// ReadTerminalAccess loads explicit associations with the existing account file.
-// Only token hashes and public SSH keys belong in this file.
-func ReadTerminalAccess(path string, accounts *Accounts, protected bool) (*TerminalAccess, error) {
+func readLegacyTerminalAccess(path string, accounts *Accounts, protected bool) (*legacyTerminalAccess, error) {
 	if path == "" {
 		return nil, nil
 	}
@@ -43,7 +41,7 @@ func ReadTerminalAccess(path string, accounts *Accounts, protected bool) (*Termi
 	if decoder.Decode(&config) != nil || decoder.Decode(new(any)) != io.EOF || len(config.Users) == 0 || len(config.Users) > 128 {
 		return nil, errors.New("invalid terminal access configuration")
 	}
-	access := &TerminalAccess{tokens: make(map[string]string), keys: make(map[string]string)}
+	access := &legacyTerminalAccess{tokens: make(map[string]string), keys: make(map[string]string)}
 	seen := make(map[string]bool)
 	for _, user := range config.Users {
 		name := user.Username
@@ -62,14 +60,10 @@ func ReadTerminalAccess(path string, accounts *Accounts, protected bool) (*Termi
 			access.tokens[hash] = name
 		}
 		for _, rawKey := range user.SSHKeys {
-			key, _, options, rest, err := ssh.ParseAuthorizedKey([]byte(rawKey))
-			if err != nil || len(options) != 0 || strings.ContainsAny(rawKey, "\r\n") || len(rest) != 0 {
-				return nil, errors.New("enter one SSH public key per string, without options")
+			fingerprint, err := parsePublicKey(rawKey)
+			if err != nil {
+				return nil, err
 			}
-			if _, certificate := key.(*ssh.Certificate); certificate {
-				return nil, errors.New("enter a raw public key for SSH access")
-			}
-			fingerprint := ssh.FingerprintSHA256(key)
 			if access.keys[fingerprint] != "" {
 				return nil, errors.New("repeated SSH public key")
 			}
@@ -77,6 +71,17 @@ func ReadTerminalAccess(path string, accounts *Accounts, protected bool) (*Termi
 		}
 	}
 	return access, nil
+}
+
+func parsePublicKey(raw string) (string, error) {
+	key, _, options, rest, err := ssh.ParseAuthorizedKey([]byte(raw))
+	if err != nil || len(options) != 0 || strings.ContainsAny(raw, "\r\n") || len(rest) != 0 {
+		return "", errors.New("enter one SSH public key without options")
+	}
+	if _, certificate := key.(*ssh.Certificate); certificate {
+		return "", errors.New("enter a raw SSH public key")
+	}
+	return ssh.FingerprintSHA256(key), nil
 }
 
 func tokenShape(value string) bool {
@@ -118,7 +123,8 @@ func (s *Service) tokenViewer(r *http.Request) (viewer, bool) {
 	if !tokenShape(value) {
 		return viewer{}, false
 	}
-	return s.accountViewer(s.terminal.tokens[token.Hash(value)])
+	name, _ := s.terminal.lookup(r.Context(), "token", token.Hash(value))
+	return s.accountViewer(name)
 }
 
 func terminalUnauthorized(w http.ResponseWriter) {

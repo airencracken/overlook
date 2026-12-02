@@ -106,8 +106,8 @@
   {
     "name": "terminal tokens always get the owner dashboard",
     "file": "internal/dashboard/terminal_access.go",
-    "before": "return s.accountViewer(s.terminal.tokens[token.Hash(value)])",
-    "after": "return s.accountViewer(\"owner\")",
+    "before": "return s.accountViewer(name)",
+    "after": "return s.accountViewer(map[bool]string{true: \"owner\"}[name != \"\"])",
     "package": "./internal/dashboard",
     "run": "^TestTerminalRepresentationsAndAccountIsolation$"
   },
@@ -118,5 +118,13 @@
     "after": "}, value)",
     "package": "./internal/dashboard",
     "run": "^TestTerminalTextAndResize$"
+  },
+  {
+    "name": "allow one account to revoke another account's credential",
+    "file": "internal/dashboard/credential_store.go",
+    "before": "DELETE FROM terminal_credentials WHERE username=? AND id=?",
+    "after": "DELETE FROM terminal_credentials WHERE ? IS NOT NULL AND id=?",
+    "package": "./internal/dashboard",
+    "run": "^TestCredentialSettingsEnrollAndRevokeWithoutRestart$"
   }
 ]

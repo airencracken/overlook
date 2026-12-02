@@ -24,7 +24,7 @@ import (
 	"github.com/airencracken/comfylib/websearch"
 )
 
-//go:embed index.html login.html static/*
+//go:embed index.html login.html credentials.html static/*
 var assets embed.FS
 
 type Config struct {
@@ -69,6 +69,8 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("GET /terminal", s.terminalHTTP)
+	mux.HandleFunc("GET /settings/terminal", s.credentialSettings)
+	mux.HandleFunc("POST /settings/terminal/{action}", s.credentialSettings)
 	mux.HandleFunc("GET /terminal/pages/{page}", s.terminalHTTP)
 	mux.HandleFunc("GET /terminal/widgets/{id}", s.terminalHTTP)
 	mux.HandleFunc("GET /api/dashboard", s.dashboard)
@@ -193,12 +195,13 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 	user := currentViewer(r)
 	dashboard := user.Store.Snapshot()
 	data := struct {
-		Theme        string
-		Apps         []suite.App
-		PaletteAttrs template.HTMLAttr
-		User         viewer
-		SharedSignIn bool
-	}{dashboard.Theme, s.apps, ui.PaletteAttrs(ui.SiteDefault(dashboard.Palette, ui.Sage)), user, s.sharedSignIn}
+		Theme          string
+		Apps           []suite.App
+		PaletteAttrs   template.HTMLAttr
+		User           viewer
+		SharedSignIn   bool
+		TerminalAccess bool
+	}{dashboard.Theme, s.apps, ui.PaletteAttrs(ui.SiteDefault(dashboard.Palette, ui.Sage)), user, s.sharedSignIn, s.terminal != nil}
 	if err := index.Execute(w, data); err != nil {
 		slog.Warn("could not render dashboard", "error", err)
 	}

@@ -142,9 +142,12 @@ func run() error {
 			return fmt.Errorf("OVERLOOK_USERS_FILE: %w", err)
 		}
 	}
-	config.Terminal, err = dashboard.ReadTerminalAccess(option("OVERLOOK_TERMINAL_ACCESS_FILE", ""), config.Accounts, secret != "")
+	config.Terminal, err = dashboard.OpenTerminalAccess(context.Background(), *data, option("OVERLOOK_TERMINAL_ACCESS_FILE", ""), config.Accounts, secret != "")
 	if err != nil {
-		return fmt.Errorf("OVERLOOK_TERMINAL_ACCESS_FILE: %w", err)
+		return fmt.Errorf("terminal credentials: %w", err)
+	}
+	if config.Terminal != nil {
+		defer config.Terminal.Close()
 	}
 	identityDB, err := dashboard.OpenSharedSignIn(*data, option("OVERLOOK_BASE_URL", ""), config.Accounts)
 	if err != nil {
