@@ -5,7 +5,7 @@
     "before": "user != \"\" && slices.Contains(source.Users, user)",
     "after": "user != \"\"",
     "package": "./internal/dashboard",
-    "run": "^TestTaskSourceAuthorizationAndReload$"
+    "run": "^Test(TaskSourceAuthorizationAndReload|TerminalTaskAuthorization)$"
   },
   {
     "name": "allow a stale write",
@@ -49,8 +49,8 @@
   },
   {
     "name": "ignore the saved forecast provider",
-    "file": "internal/dashboard/web.go",
-    "before": "provider := s.connectors.provider(dashboard.Providers.Weather)",
+    "file": "internal/dashboard/widget_data.go",
+    "before": "provider := s.connectors.provider(d.Providers.Weather)",
     "after": "provider := s.connectors.provider(\"\")",
     "package": "./internal/dashboard",
     "run": "^TestProviderSelectionAndSecrets$"
@@ -94,5 +94,29 @@
     "after": "websearch.BrowserAddress(d.Search, d.SearchURL); err != nil && false",
     "package": "./internal/dashboard",
     "run": "^TestValidation$"
+  },
+  {
+    "name": "terminal tokens are accepted by every HTTP route",
+    "file": "internal/dashboard/web.go",
+    "before": "if terminal && strings.HasPrefix(strings.ToLower(r.Header.Get(\"Authorization\")), \"bearer \") {",
+    "after": "if strings.HasPrefix(strings.ToLower(r.Header.Get(\"Authorization\")), \"bearer \") {",
+    "package": "./internal/dashboard",
+    "run": "^TestTerminalRepresentationsAndAccountIsolation$"
+  },
+  {
+    "name": "terminal tokens always get the owner dashboard",
+    "file": "internal/dashboard/terminal_access.go",
+    "before": "return s.accountViewer(s.terminal.tokens[token.Hash(value)])",
+    "after": "return s.accountViewer(\"owner\")",
+    "package": "./internal/dashboard",
+    "run": "^TestTerminalRepresentationsAndAccountIsolation$"
+  },
+  {
+    "name": "leave publisher ANSI payloads in terminal text",
+    "file": "internal/dashboard/terminal_render.go",
+    "before": "}, ansi.Strip(value))",
+    "after": "}, value)",
+    "package": "./internal/dashboard",
+    "run": "^TestTerminalTextAndResize$"
   }
 ]

@@ -60,12 +60,20 @@ func userHash(args []string) error {
 }
 
 func run() error {
-	if len(os.Args) > 1 && os.Args[1] == "user-hash" {
-		return userHash(os.Args[2:])
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "user-hash":
+			return userHash(os.Args[2:])
+		case "once", "--once":
+			return renderOnce(os.Args[2:], os.Stdout, os.Stderr)
+		case "terminal-token":
+			return terminalToken(os.Args[2:])
+		}
 	}
 	address := flag.String("addr", setting("ADDR", "127.0.0.1:8086"), "listen address")
 	data := flag.String("data-dir", setting("DATA_DIR", "./data"), "dashboard data directory")
 	showVersion := flag.Bool("version", false, "print the program version")
+	sshAddress := flag.String("ssh-addr", option("OVERLOOK_SSH_ADDR", ""), "optional SSH listen address")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version)
@@ -134,6 +142,10 @@ func run() error {
 			return fmt.Errorf("OVERLOOK_USERS_FILE: %w", err)
 		}
 	}
+	config.Terminal, err = dashboard.ReadTerminalAccess(option("OVERLOOK_TERMINAL_ACCESS_FILE", ""), config.Accounts, secret != "")
+	if err != nil {
+		return fmt.Errorf("OVERLOOK_TERMINAL_ACCESS_FILE: %w", err)
+	}
 	identityDB, err := dashboard.OpenSharedSignIn(*data, option("OVERLOOK_BASE_URL", ""), config.Accounts)
 	if err != nil {
 		return fmt.Errorf("shared sign-in: %w", err)
@@ -145,24 +157,41 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	defer listener.Close()
+	service := dashboard.NewService(store, config)
+	done := make(chan error, 2)
+	if *sshAddress != "" {
+		key := option("OVERLOOK_SSH_HOST_KEY", filepath.Join(*data, "ssh-host-ed25519"))
+		ssh, err := service.NewSSHServer(key)
+		if err != nil {
+			return fmt.Errorf("configure SSH: %w", err)
+		}
+		sshListener, err := net.Listen("tcp", *sshAddress)
+		if err != nil {
+			return fmt.Errorf("listen for SSH: %w", err)
+		}
+		defer sshListener.Close()
+		defer ssh.Close()
+		go func() { done <- ssh.Serve(sshListener) }()
+		slog.Info("Overlook SSH is ready", "address", sshListener.Addr().String())
+	}
 	server := &http.Server{
-		Handler:           dashboard.NewHandler(store, config),
+		Handler:           service,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second,
 	}
 	slog.Info("Overlook is ready", "url", "http://"+listener.Addr().String(), "version", version)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
+	var serveErr error
 	select {
-	case err := <-done:
-		return err
+	case serveErr = <-done:
 	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		return server.Shutdown(shutdown)
 	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return errors.Join(serveErr, server.Shutdown(shutdown))
 }
 
 func main() {

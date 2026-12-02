@@ -33,6 +33,8 @@ var (
 	idPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 )
 
+func ValidDashboardID(id string) bool { return idPattern.MatchString(id) }
+
 type Dashboard struct {
 	Schema    int                 `json:"schema"`
 	Revision  uint64              `json:"revision"`

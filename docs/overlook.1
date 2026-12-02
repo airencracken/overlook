@@ -1,0 +1,63 @@
+.\" SPDX-License-Identifier: AGPL-3.0-or-later
+.TH OVERLOOK 1
+.SH NAME
+overlook \- self-hosted start page and terminal dashboard
+.SH SYNOPSIS
+.B overlook
+.RI [ \-addr " address]"
+.RI [ \-data-dir " directory]"
+.RI [ \-ssh-addr " address]"
+.br
+.B overlook once
+.RI [ \-\-url " URL]"
+.RI [ \-\-page " ID | " \-\-widget " ID]"
+.RI [ \-\-format " text|ansi|json]"
+.RI [ \-\-width " columns]"
+.RI [ \-\-token-file " path]"
+.br
+.B overlook terminal-token
+.br
+.B overlook user-hash
+.I username
+.SH DESCRIPTION
+Overlook serves personalized pages of links, weather, feeds, clocks and tasks.
+The HTTP service defaults to 127.0.0.1:8086. SSH is enabled by setting an
+SSH listen address and enrolling a public key for an existing account.
+.SH COMMANDS
+.TP
+.B once
+Print a view from the running instance and exit.
+Select a configured page or widget by ID. The default output format is
+text in a pipe and ANSI on a capable terminal. The alias
+.B \-\-once
+accepts the same options.
+.TP
+.B terminal-token
+Print a new read-only HTTP token to standard output and its digest to
+standard error. Store the token in a private client file and enroll its
+digest with the corresponding account on the server.
+.TP
+.B user-hash
+Generate the bcrypt entry for a named user in the Overlook users file.
+.SH ENVIRONMENT
+.TP
+.B OVERLOOK_URL
+Default HTTP or HTTPS URL for the local CLI command.
+.TP
+.B OVERLOOK_TOKEN_FILE
+Private client token file for the local CLI command.
+.TP
+.B OVERLOOK_TERMINAL_ACCESS_FILE
+Private server JSON file with public keys and read-only token digests.
+.TP
+.B OVERLOOK_SSH_ADDR
+Optional SSH listen address.
+.TP
+.B OVERLOOK_SSH_HOST_KEY
+Private SSH host key file. The default is ssh-host-ed25519 in the
+instance's data directory.
+.SH EXIT STATUS
+Zero on success. A nonzero exit status indicates an invalid argument,
+request failure or other error.
+.SH SEE ALSO
+The terminal and deployment guides in the Overlook documentation.

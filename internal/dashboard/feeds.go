@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 )
 
 type Headline struct {
@@ -33,9 +35,10 @@ type cachedFeed struct {
 }
 
 type feeds struct {
-	client *http.Client
-	mu     sync.Mutex
-	cache  map[string]cachedFeed
+	client  *http.Client
+	mu      sync.Mutex
+	cache   map[string]cachedFeed
+	fetches singleflight.Group
 }
 
 var restricted = []netip.Prefix{
@@ -117,6 +120,16 @@ func newFeeds() *feeds {
 }
 
 func (f *feeds) read(ctx context.Context, raw string) feedResult {
+	result, err := joinFetch(ctx, &f.fetches, raw, func(ctx context.Context) (feedResult, error) {
+		return f.load(ctx, raw), nil
+	})
+	if err != nil {
+		return feedResult{Error: "Could not load this feed. Check its address and try again."}
+	}
+	return result
+}
+
+func (f *feeds) load(ctx context.Context, raw string) feedResult {
 	f.mu.Lock()
 	entry := f.cache[raw]
 	f.mu.Unlock()

@@ -9,3 +9,8 @@ The packaged service runs as `overlook`, stores dashboards in `/var/lib/overlook
 3. Use the [Caddy example](../deploy/caddy/Caddyfile) to put Overlook behind HTTPS. Preserve the original Host header.
 
 Back up `/var/lib/overlook` and your private configuration. You can also export and restore an individual dashboard from Settings.
+
+For curl and SSH access, associate credentials with existing accounts and set the
+terminal options in the same service configuration file. The SSH address defaults
+to unset. Back up the host key and terminal access file with your instance.
+See the [terminal guide](terminal.md) for configuration and commands.

@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 )
 
 type Place struct {
@@ -122,6 +124,7 @@ type connectorService struct {
 	order    []string
 	mu       sync.Mutex
 	cache    map[forecastKey]cachedForecast
+	fetches  singleflight.Group
 }
 
 func newConnectorService(additional ...ProviderProfile) *connectorService {
@@ -218,6 +221,12 @@ func (c *connectorService) places(ctx context.Context, provider ProviderProfile,
 
 func (c *connectorService) weather(ctx context.Context, provider ProviderProfile, place Place, units string) (forecast, error) {
 	key := forecastKey{provider.ID, place.Latitude, place.Longitude, units}
+	return joinFetch(ctx, &c.fetches, fmt.Sprint(key), func(ctx context.Context) (forecast, error) {
+		return c.loadWeather(ctx, provider, key)
+	})
+}
+
+func (c *connectorService) loadWeather(ctx context.Context, provider ProviderProfile, key forecastKey) (forecast, error) {
 	c.mu.Lock()
 	cached, exists := c.cache[key]
 	c.mu.Unlock()

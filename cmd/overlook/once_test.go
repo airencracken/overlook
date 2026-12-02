@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package main
+
+import (
+	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/airencracken/comfylib/token"
+)
+
+func TestOnceCommandOutputAndAuthentication(t *testing.T) {
+	secret, _ := token.New()
+	file := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(file, []byte(secret+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OVERLOOK_TOKEN_FILE", "")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+secret {
+			http.Error(w, "unauthorized", 401)
+			return
+		}
+		switch r.URL.Path {
+		case "/terminal":
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			if r.URL.Query().Get("format") != "text" {
+				t.Error("redirected output should default to text")
+			}
+			_, _ = w.Write([]byte("Home\n"))
+		case "/terminal/widgets/notes":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte("{\"data\":{\"text\":\"local note\"}}\n"))
+		case "/terminal/pages/redirect":
+			http.Redirect(w, r, "/terminal", http.StatusSeeOther)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	for _, test := range []struct {
+		flags []string
+		want  string
+	}{
+		{nil, "Home\n"},
+		{[]string{"--widget", "notes", "--format", "json"}, "{\"data\":{\"text\":\"local note\"}}\n"},
+		{[]string{"--page", "redirect"}, ""},
+		{[]string{"--page", "missing"}, ""},
+		{[]string{"--page", "../../api"}, ""},
+		{[]string{"--widget", "notes", "--page", "home"}, ""},
+	} {
+		var out, diagnostics bytes.Buffer
+		args := append([]string{"--url", server.URL, "--token-file", file}, test.flags...)
+		err := renderOnce(args, &out, &diagnostics)
+		if (err == nil) != (test.want != "") || out.String() != test.want || strings.Contains(diagnostics.String(), secret) {
+			t.Errorf("flags %v: unexpected stdout or exit status: %v", test.flags, err)
+		}
+	}
+}
+
+func TestOnceRejectsUnsafeTargets(t *testing.T) {
+	for _, raw := range []string{
+		"http://example.org", "https://root:secret@example.org", "https://example.org/?token=123",
+		"https://example.org/#key", "file:///tmp/sock", "https://",
+		"http://127.0.0.1.example.org", "http://192.168.0.1:8086",
+	} {
+		if _, err := onceURL(raw, "", "notes", "text", 80); err == nil {
+			t.Errorf("accepted unsafe target %q", raw)
+		}
+	}
+}

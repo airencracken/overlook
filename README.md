@@ -33,6 +33,13 @@ go build -o overlook ./cmd/overlook
 
 Open [Overlook on port 8086](http://127.0.0.1:8086) and set that address as your browser homepage. The binary includes the interface and saves dashboards under `./data`. Web searches go to your chosen provider on submit. Overlook uses no analytics.
 
+## Use Overlook from a terminal
+
+Run `overlook once` to print your first dashboard page from the local service.
+Use `--page` or `--widget` with a saved instance ID and `--format json` for scripts.
+The same views work over HTTP. You can also enable SSH for an interactive dashboard.
+See the [terminal guide](docs/terminal.md) for curl, account enrollment, and Wish.
+
 ## Connectors
 
 Open **Add widget** to browse previews and choose a card to configure.
@@ -62,6 +69,9 @@ Custom map URLs use `{latitude}` and `{longitude}`. Custom directions URLs use `
 | `OVERLOOK_APPS` | Unset | Comfylib suite links, for example `[{"id":"tidings","url":"https://tidings.example.com"}]`. These are always listed in Apps when configured and seed Quick links on first run. |
 | `OVERLOOK_PROVIDERS_FILE` | Unset | Private JSON file with additional weather or place search providers. |
 | `OVERLOOK_TASK_SOURCES_FILE` | Unset | Private JSON file with Taskwarrior or todo.txt exports and their allowed accounts. |
+| `OVERLOOK_TERMINAL_ACCESS_FILE` | Unset | Private JSON file associating SSH public keys and read-only HTTP token digests with app accounts. |
+| `OVERLOOK_SSH_ADDR` | Unset | Optional SSH listen address. Also available as `-ssh-addr`. |
+| `OVERLOOK_SSH_HOST_KEY` | `ssh-host-ed25519` in the data directory | Persistent SSH server identity. |
 
 To use Overlook from other devices, leave it listening on loopback and proxy it over HTTPS with the public Host header preserved. Configure named accounts or a single `owner` password before exposing it.
 

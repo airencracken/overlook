@@ -27,13 +27,13 @@ type TaskSource struct {
 
 const maxTaskFile = 512 << 10
 
-func readPrivateTaskFile(path string, max int) ([]byte, error) {
+func readPrivateFile(path string, max int) ([]byte, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0027 != 0 || info.Size() > int64(max) {
-		return nil, errors.New("task files must be regular and private")
+		return nil, errors.New("files must be regular and private")
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -45,14 +45,14 @@ func readPrivateTaskFile(path string, max int) ([]byte, error) {
 		return nil, err
 	}
 	if !os.SameFile(info, opened) || opened.Mode().Perm()&0027 != 0 {
-		return nil, errors.New("task file changed while opening")
+		return nil, errors.New("file changed while opening")
 	}
 	raw, err := io.ReadAll(io.LimitReader(f, int64(max)+1))
 	if err != nil {
 		return nil, err
 	}
 	if len(raw) > max {
-		return nil, errors.New("task file exceeds its size limit")
+		return nil, errors.New("file exceeds its size limit")
 	}
 	return raw, nil
 }
@@ -61,7 +61,7 @@ func ReadTaskSources(path string) ([]TaskSource, error) {
 	if path == "" {
 		return nil, nil
 	}
-	data, err := readPrivateTaskFile(path, 32<<10)
+	data, err := readPrivateFile(path, 32<<10)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +154,7 @@ func todoTextList(raw []byte) []externalTask {
 }
 
 func (source TaskSource) tasks() ([]externalTask, error) {
-	raw, err := readPrivateTaskFile(source.Path, maxTaskFile)
+	raw, err := readPrivateFile(source.Path, maxTaskFile)
 	if err != nil {
 		return nil, err
 	}
@@ -182,8 +182,8 @@ func (source TaskSource) tasks() ([]externalTask, error) {
 	return tasks[:min(len(tasks), 40)], nil
 }
 
-func (s *site) allowedTaskSources(r *http.Request) []TaskSource {
-	user := currentViewer(r).Name
+func (s *Service) allowedTaskSources(v viewer) []TaskSource {
+	user := v.Name
 	if user == "" && s.protected {
 		user = "owner"
 	}
@@ -196,33 +196,18 @@ func (s *site) allowedTaskSources(r *http.Request) []TaskSource {
 	return sources
 }
 
-func (s *site) taskSourceChoices(w http.ResponseWriter, r *http.Request) {
+func (s *Service) taskSourceChoices(w http.ResponseWriter, r *http.Request) {
 	type choice struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
 	}
 	choices := make([]choice, 0)
-	for _, source := range s.allowedTaskSources(r) {
+	for _, source := range s.allowedTaskSources(currentViewer(r)) {
 		choices = append(choices, choice{source.ID, source.Name})
 	}
 	sendJSON(w, http.StatusOK, choices)
 }
 
-func (s *site) taskList(w http.ResponseWriter, r *http.Request) {
-	widget, exists := findWidget(currentViewer(r).Store.Snapshot(), r.PathValue("id"), "task-list")
-	if exists {
-		for _, source := range s.allowedTaskSources(r) {
-			if source.ID != widget.Provider {
-				continue
-			}
-			tasks, err := source.tasks()
-			if err != nil {
-				sendJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "The task export is unavailable. Try refreshing after it updates."})
-				return
-			}
-			sendJSON(w, http.StatusOK, tasks)
-			return
-		}
-	}
-	sendJSON(w, http.StatusNotFound, map[string]string{"error": "This task list’s source is unavailable."})
+func (s *Service) taskList(w http.ResponseWriter, r *http.Request) {
+	s.widgetJSON(w, r, "task-list")
 }

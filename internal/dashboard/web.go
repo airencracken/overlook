@@ -33,9 +33,14 @@ type Config struct {
 	Accounts    *Accounts
 	Providers   []ProviderProfile
 	TaskSources []TaskSource
+	Terminal    *TerminalAccess
 }
 
-type site struct {
+type Service struct {
+	handler      http.Handler
+	owner        *Store
+	accounts     *Accounts
+	terminal     *TerminalAccess
 	feeds        *feeds
 	connectors   *connectorService
 	taskSources  []TaskSource
@@ -46,11 +51,16 @@ type site struct {
 }
 
 func NewHandler(store *Store, config Config) http.Handler {
+	return NewService(store, config)
+}
+
+func NewService(store *Store, config Config) *Service {
 	return newHandler(store, config, newConnectorService(config.Providers...))
 }
 
-func newHandler(store *Store, config Config, connectors *connectorService) http.Handler {
-	s := &site{
+func newHandler(store *Store, config Config, connectors *connectorService) *Service {
+	s := &Service{
+		owner: store, accounts: config.Accounts, terminal: config.Terminal,
 		feeds: newFeeds(), apps: config.Apps, connectors: connectors,
 		password: sha256.Sum256([]byte(config.Password)), protected: config.Password != "",
 		sharedSignIn: config.Accounts != nil && config.Accounts.sharedSignInEnabled(),
@@ -58,6 +68,9 @@ func newHandler(store *Store, config Config, connectors *connectorService) http.
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.home)
+	mux.HandleFunc("GET /terminal", s.terminalHTTP)
+	mux.HandleFunc("GET /terminal/pages/{page}", s.terminalHTTP)
+	mux.HandleFunc("GET /terminal/widgets/{id}", s.terminalHTTP)
 	mux.HandleFunc("GET /api/dashboard", s.dashboard)
 	mux.HandleFunc("PUT /api/dashboard", s.save)
 	mux.HandleFunc("GET /api/export", s.export)
@@ -81,13 +94,31 @@ func newHandler(store *Store, config Config, connectors *connectorService) http.
 	static, _ := fs.Sub(assets, "static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	mux.Handle("GET /static/comfyware/", http.StripPrefix("/static/comfyware/", http.FileServerFS(ui.Assets())))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	s.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self' https:; frame-src https://www.openstreetmap.org; frame-ancestors 'none'; base-uri 'none'")
 		if r.Method == http.MethodGet && r.URL.Path == "/healthz" {
 			w.Write([]byte("ok\n"))
+			return
+		}
+		terminal := isTerminalRequest(r)
+		if terminal && r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+			http.Error(w, "Cross-site request blocked", http.StatusForbidden)
+			return
+		}
+		if terminal && strings.HasPrefix(strings.ToLower(r.Header.Get("Authorization")), "bearer ") {
+			if r.TLS == nil && !Loopback(r.RemoteAddr) {
+				http.Error(w, "Use HTTPS for terminal token access.", http.StatusForbidden)
+				return
+			}
+			v, ok := s.tokenViewer(r)
+			if !ok {
+				terminalUnauthorized(w)
+				return
+			}
+			mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), viewerKey{}, v)))
 			return
 		}
 		if r.Header.Get("Sec-Fetch-Site") == "cross-site" && strings.HasPrefix(r.URL.Path, "/api/") {
@@ -103,6 +134,8 @@ func newHandler(store *Store, config Config, connectors *connectorService) http.
 			default:
 				if signedIn, ok := config.Accounts.lookup(r); ok {
 					mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), viewerKey{}, signedIn)))
+				} else if terminal {
+					terminalUnauthorized(w)
 				} else if strings.HasPrefix(r.URL.Path, "/api/") {
 					sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "Sign in to Overlook to continue."})
 				} else {
@@ -122,9 +155,14 @@ func newHandler(store *Store, config Config, connectors *connectorService) http.
 		}
 		mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), viewerKey{}, viewer{Store: store})))
 	})
+	return s
 }
 
-func (s *site) authorized(r *http.Request) bool {
+func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.handler.ServeHTTP(w, r)
+}
+
+func (s *Service) authorized(r *http.Request) bool {
 	username, password, ok := r.BasicAuth()
 	sum := sha256.Sum256([]byte(password))
 	valid := subtle.ConstantTimeCompare(sum[:], s.password[:]) == 1
@@ -145,7 +183,12 @@ func Loopback(address string) bool {
 
 var index = template.Must(template.ParseFS(assets, "index.html"))
 
-func (s *site) home(w http.ResponseWriter, r *http.Request) {
+func (s *Service) home(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Vary", "User-Agent")
+	if isTerminalRequest(r) {
+		s.terminalHTTP(w, r)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	user := currentViewer(r)
 	dashboard := user.Store.Snapshot()
@@ -167,16 +210,16 @@ func sendJSON(w http.ResponseWriter, code int, payload any) {
 	json.NewEncoder(w).Encode(payload)
 }
 
-func (s *site) dashboard(w http.ResponseWriter, r *http.Request) {
+func (s *Service) dashboard(w http.ResponseWriter, r *http.Request) {
 	sendJSON(w, http.StatusOK, currentViewer(r).Store.Snapshot())
 }
 
-func (s *site) export(w http.ResponseWriter, r *http.Request) {
+func (s *Service) export(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="overlook.json"`)
 	s.dashboard(w, r)
 }
 
-func (s *site) save(w http.ResponseWriter, r *http.Request) {
+func (s *Service) save(w http.ResponseWriter, r *http.Request) {
 	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || contentType != "application/json" {
 		sendJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "Send dashboard JSON"})
@@ -225,7 +268,7 @@ func sameOrigin(r *http.Request) bool {
 func findWidget(dashboard Dashboard, id, kind string) (Widget, bool) {
 	for _, page := range dashboard.Pages {
 		for _, widget := range page.Widgets {
-			if widget.Kind == kind && widget.ID == id {
+			if (kind == "" || widget.Kind == kind) && widget.ID == id {
 				return widget, true
 			}
 		}
@@ -233,37 +276,15 @@ func findWidget(dashboard Dashboard, id, kind string) (Widget, bool) {
 	return Widget{}, false
 }
 
-func (s *site) feed(w http.ResponseWriter, r *http.Request) {
-	widget, ok := findWidget(currentViewer(r).Store.Snapshot(), r.PathValue("id"), "feed")
-	if !ok {
-		sendJSON(w, http.StatusNotFound, map[string]string{"error": "Feed widget not found"})
-		return
-	}
-	sendJSON(w, http.StatusOK, s.feeds.read(r.Context(), widget.FeedURL))
+func (s *Service) feed(w http.ResponseWriter, r *http.Request) {
+	s.widgetJSON(w, r, "feed")
 }
 
-func (s *site) weather(w http.ResponseWriter, r *http.Request) {
-	dashboard := currentViewer(r).Store.Snapshot()
-	widget, ok := findWidget(dashboard, r.PathValue("id"), "weather")
-	if !ok {
-		sendJSON(w, http.StatusNotFound, map[string]string{"error": "Weather widget not found"})
-		return
-	}
-	provider := s.connectors.provider(dashboard.Providers.Weather)
-	if provider.ForecastURL == "" {
-		sendJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Choose an available weather provider in Settings."})
-		return
-	}
-	data, err := s.connectors.weather(r.Context(), provider, *widget.Place, widget.Units)
-	if err != nil {
-		code, message := forecastFailure(provider.Name, err)
-		sendJSON(w, code, map[string]string{"error": message})
-		return
-	}
-	sendJSON(w, http.StatusOK, data)
+func (s *Service) weather(w http.ResponseWriter, r *http.Request) {
+	s.widgetJSON(w, r, "weather")
 }
 
-func (s *site) places(w http.ResponseWriter, r *http.Request) {
+func (s *Service) places(w http.ResponseWriter, r *http.Request) {
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	if !textOK(query, 100, false, false) || len([]rune(query)) < 2 {
 		sendJSON(w, http.StatusBadRequest, map[string]string{"error": "Enter a city or postal code with at least two characters."})
@@ -282,6 +303,6 @@ func (s *site) places(w http.ResponseWriter, r *http.Request) {
 	sendJSON(w, http.StatusOK, matches)
 }
 
-func (s *site) providers(w http.ResponseWriter, r *http.Request) {
+func (s *Service) providers(w http.ResponseWriter, r *http.Request) {
 	sendJSON(w, http.StatusOK, s.connectors.publicChoices())
 }

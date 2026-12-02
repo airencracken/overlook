@@ -54,6 +54,20 @@ class DistributionTests(unittest.TestCase):
             for name in re.findall(r"^#? ?(OVERLOOK_\w+)=", env.read_text(), re.M):
                 self.assertRegex(openrc, rf"(?m)^export .*\b{name}\b")
 
+    def test_terminal_options_are_disabled_by_default_and_documented(self):
+        if APP != "overlook":
+            return
+        defaults = (ROOT / "deploy/systemd/overlook.env").read_text()
+        guide = (ROOT / "docs/terminal.md").read_text()
+        manual = (ROOT / "docs/overlook.1").read_text()
+        self.assertIn(".TH OVERLOOK 1", manual)
+        for option in ("OVERLOOK_SSH_ADDR", "OVERLOOK_SSH_HOST_KEY", "OVERLOOK_TERMINAL_ACCESS_FILE"):
+            with self.subTest(option=option):
+                self.assertRegex(defaults, rf"(?m)^# {option}=")
+                self.assertNotRegex(defaults, rf"(?m)^{option}=")
+                self.assertIn(option, guide)
+                self.assertIn(option, manual)
+
 
 if __name__ == "__main__":
     unittest.main()
