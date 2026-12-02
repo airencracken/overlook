@@ -1,0 +1,24 @@
+#!/sbin/openrc-run
+
+description="Overlook personal start page"
+command="/usr/local/bin/overlook"
+command_user="overlook:overlook"
+directory="${OVERLOOK_DATA_DIR:-/var/lib/overlook}"
+command_background="yes"
+pidfile="/run/overlook.pid"
+output_log="/var/log/overlook.log"
+error_log="/var/log/overlook.log"
+umask 0077
+
+export OVERLOOK_ADDR OVERLOOK_DATA_DIR OVERLOOK_USERS_FILE OVERLOOK_PASSWORD_FILE
+export OVERLOOK_APPS OVERLOOK_PROVIDERS_FILE OVERLOOK_TASK_SOURCES_FILE
+export OVERLOOK_SHARED_ISSUER OVERLOOK_SHARED_CLIENT_ID OVERLOOK_SHARED_CLIENT_SECRET
+
+depend() {
+	need net
+}
+
+start_pre() {
+	checkpath --directory --mode 0700 --owner "$command_user" "$directory" || return 1
+	checkpath --file --mode 0600 --owner "$command_user" "$output_log" || return 1
+}

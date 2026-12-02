@@ -26,6 +26,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
+      - name: Verify service files and funding
+        run: python3 scripts/test_distribution.py
       - name: Go checks
         run: |
           go test -race ./... || exit 1

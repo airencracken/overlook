@@ -1,0 +1,8 @@
+/var/log/overlook.log {
+    weekly
+    rotate 8
+    missingok
+    notifempty
+    compress
+    copytruncate
+}

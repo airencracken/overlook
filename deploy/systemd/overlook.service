@@ -1,0 +1,26 @@
+[Unit]
+Description=Overlook personal start page
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=overlook
+Group=overlook
+StateDirectory=overlook
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/overlook
+EnvironmentFile=-/etc/overlook/overlook.env
+ExecStart=/usr/local/bin/overlook
+Restart=on-failure
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=overlook
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

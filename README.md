@@ -1,6 +1,15 @@
 # Overlook
 
+<img src="internal/dashboard/static/lookout.webp" alt="Overlook’s fire lookout tower" width="144" height="144" align="right">
+
 Overlook is a self-hosted home page from Comfyware to check throughout the day. Give work, hobbies, and everyday links their own pages. Each user can choose a layout and use their dashboard from every browser that can reach the instance.
+
+
+<br clear="right">
+
+[Comfyware](https://comfyware.org/) · [Project page](https://comfyware.org/overlook/) · [Help and bugs](https://github.com/airencracken/overlook/issues) · [Sponsor on Ko-fi](https://ko-fi.com/airencracken)
+
+Current release **[0.1.0](https://github.com/airencracken/overlook/releases/tag/v0.1.0)** · [Release notes](docs/release-notes.md)
 
 iGoogle inspired the personal widget page. [Glance](https://github.com/glanceapp/glance) is an inspiration for gathering feeds, weather, and other information you check throughout the day.
 
@@ -8,6 +17,10 @@ iGoogle inspired the personal widget page. [Glance](https://github.com/glanceapp
 - **Widgets**. Save bookmarks, notes, and checklists. Add clocks with up to eight time zones and 12-hour or 24-hour time, month calendars, and countdowns alongside your connectors.
 - **Search and appearance**. Choose DuckDuckGo, Google, Brave Search, Bing, Kagi, Startpage, your SearXNG instance, or a custom HTTPS search address. Comfylib supplies the search choices and the Sage and Slate color palettes, each with light, dark, and system appearance.
 - **Backups**. Download your dashboard as JSON and restore it from Settings.
+
+## Install
+
+Use the [hosting guide](docs/deployment.md) for Linux archives, Gentoo packages, OpenRC, and systemd.
 
 ## Run locally
 
