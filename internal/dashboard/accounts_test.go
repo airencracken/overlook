@@ -102,7 +102,7 @@ func TestNamedAccountsKeepDashboardsSeparate(t *testing.T) {
 		code int
 	}{
 		{"/", 303}, {"/api/dashboard", 401}, {"/api/export", 401}, {"/api/places?q=Paris", 401},
-		{"/api/weather/weather", 401}, {"/api/providers", 401}, {"/static/comfyware/palettes.css", 200},
+		{"/api/weather/weather", 401}, {"/api/providers", 401}, {"/api/search-providers", 401}, {"/static/comfyware/palettes.css", 200},
 	} {
 		if response := request(http.MethodGet, tc.path, ""); response.Code != tc.code {
 			t.Errorf("anonymous %s status %d, want %d", tc.path, response.Code, tc.code)

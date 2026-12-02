@@ -21,6 +21,7 @@ import (
 
 	"github.com/airencracken/comfylib/suite"
 	"github.com/airencracken/comfylib/ui"
+	"github.com/airencracken/comfylib/websearch"
 )
 
 //go:embed index.html login.html static/*
@@ -64,6 +65,9 @@ func newHandler(store *Store, config Config, connectors *connectorService) http.
 	mux.HandleFunc("GET /api/weather/{id}", s.weather)
 	mux.HandleFunc("GET /api/places", s.places)
 	mux.HandleFunc("GET /api/providers", s.providers)
+	mux.HandleFunc("GET /api/search-providers", func(w http.ResponseWriter, r *http.Request) {
+		sendJSON(w, http.StatusOK, websearch.BrowserProviders())
+	})
 	mux.HandleFunc("GET /api/task-sources", s.taskSourceChoices)
 	mux.HandleFunc("GET /api/tasks/{id}", s.taskList)
 	if config.Accounts != nil {

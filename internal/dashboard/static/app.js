@@ -13,15 +13,10 @@ const fields = $('editor-fields');
 const saveButton = $('save-item');
 const removeButton = $('delete-item');
 const backButton = $('editor-back');
-const searchURLs = {
-  duckduckgo: 'https://duckduckgo.com/?q={query}',
-  google: 'https://www.google.com/search?q={query}',
-  brave: 'https://search.brave.com/search?q={query}',
-  kagi: 'https://kagi.com/search?q={query}',
-};
 let dashboard;
 let connectorChoices;
 let taskSources;
+let searchProviders;
 let arranging = false;
 let saving = false;
 let dragged = null;
@@ -176,14 +171,11 @@ function settings() {
     const theme = select([['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], dashboard.theme);
     const palettes = document.documentElement.dataset.palettes.split(' ').filter(Boolean);
     const palette = select(palettes.map((name) => [name, name[0].toUpperCase() + name.slice(1)]), dashboard.palette ?? 'sage');
-    const provider = select([
-      ['duckduckgo', 'DuckDuckGo'], ['google', 'Google'], ['brave', 'Brave Search'],
-      ['kagi', 'Kagi'], ['custom', 'Custom'],
-    ], dashboard.search);
+    const provider = select(searchProviders.map(({ id, name }) => [id, name]), dashboard.search);
     const url = input({ value: dashboard.searchUrl ?? '', maxlength: '2048', spellcheck: 'false' });
     const custom = field('Search address', url, 'Add {query} where the search terms go, for example https://search.example/?q={query}.');
     function showCustom() {
-      custom.hidden = provider.value !== 'custom';
+      custom.hidden = Boolean(searchProviders.find(({ id }) => id === provider.value).address);
       url.required = !custom.hidden;
     }
     provider.addEventListener('change', showCustom);
@@ -318,7 +310,8 @@ $('search').addEventListener('submit', (event) => {
   event.preventDefault();
   const query = $('query').value.trim();
   if (!query) return;
-  const template = dashboard.search === 'custom' ? dashboard.searchUrl : searchURLs[dashboard.search];
+  const template = searchProviders.find(({ id }) => id === dashboard.search)?.address ?? dashboard.searchUrl;
+  if (!template) return;
   location.assign(template.replace('{query}', encodeURIComponent(query)));
 });
 window.addEventListener('hashchange', () => {
@@ -331,7 +324,9 @@ window.addEventListener('hashchange', () => {
 });
 
 try {
-  [dashboard, connectorChoices, taskSources] = await Promise.all([request('/api/dashboard'), request('/api/providers'), request('/api/task-sources')]);
+  [dashboard, connectorChoices, taskSources, searchProviders] = await Promise.all([
+    request('/api/dashboard'), request('/api/providers'), request('/api/task-sources'), request('/api/search-providers'),
+  ]);
   $('settings').disabled = false;
   $('edit-page').disabled = false;
   render();

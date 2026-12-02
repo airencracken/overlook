@@ -349,6 +349,9 @@ try {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Theme').selectOption('dark');
   await page.getByLabel('Colors').selectOption('slate');
+  assert.ok(await page.getByLabel('Search provider', { exact: true }).locator('option[value="bing"]').count());
+  await page.getByLabel('Search provider', { exact: true }).selectOption('searxng');
+  assert.ok(await page.getByLabel('Search address').isVisible());
   await page.getByLabel('Search provider', { exact: true }).selectOption('custom');
   await page.getByLabel('Search address').fill('https://search.example.net/?q={query}');
   await page.getByRole('button', { name: 'Save', exact: true }).click();

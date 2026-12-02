@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/airencracken/comfylib/ui"
+	"github.com/airencracken/comfylib/websearch"
 )
 
 const (
@@ -232,20 +233,8 @@ func validate(d Dashboard) error {
 	if err := d.Providers.validate(); err != nil {
 		return err
 	}
-	switch d.Search {
-	case "duckduckgo", "google", "brave", "kagi":
-		if d.SearchURL != "" {
-			return errors.New("custom search address requires Custom search")
-		}
-	case "custom":
-		u, err := webURL(strings.ReplaceAll(d.SearchURL, "{query}", "placeholder"))
-		parsed, _ := url.Parse(d.SearchURL)
-		if err != nil || u.Scheme != "https" || parsed == nil || strings.Count(d.SearchURL, "{query}") != 1 ||
-			!strings.Contains(parsed.RawQuery, "{query}") {
-			return errors.New("add an HTTPS search address with {query} in the query parameters")
-		}
-	default:
-		return errors.New("choose a search provider")
+	if _, err := websearch.BrowserAddress(d.Search, d.SearchURL); err != nil {
+		return err
 	}
 	if len(d.Pages) < 1 || len(d.Pages) > 8 {
 		return errors.New("keep between one and eight pages")

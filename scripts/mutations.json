@@ -86,5 +86,13 @@
     "after": "if endOfAuthority < 1 {",
     "package": "./internal/dashboard",
     "run": "^TestProviderTemplatesAndPreferences$"
+  },
+  {
+    "name": "dashboard saves validate browser search settings",
+    "file": "internal/dashboard/store.go",
+    "before": "websearch.BrowserAddress(d.Search, d.SearchURL); err != nil",
+    "after": "websearch.BrowserAddress(d.Search, d.SearchURL); err != nil && false",
+    "package": "./internal/dashboard",
+    "run": "^TestValidation$"
   }
 ]

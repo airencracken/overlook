@@ -6,7 +6,7 @@ iGoogle inspired the personal widget page. [Glance](https://github.com/glanceapp
 
 - **Pages and layout**. Add up to eight pages, choose one to four columns, and make individual widgets span two columns. Use Arrange to drag widgets or move them with Earlier and Later.
 - **Widgets**. Save bookmarks, notes, and checklists. Add clocks with up to eight time zones and 12-hour or 24-hour time, month calendars, and countdowns alongside your connectors.
-- **Search and appearance**. Choose DuckDuckGo, Google, Brave Search, Kagi, or your own HTTPS search address. Comfylib supplies the Sage and Slate color palettes, each with light, dark, and system appearance.
+- **Search and appearance**. Choose DuckDuckGo, Google, Brave Search, Bing, Kagi, Startpage, your SearXNG instance, or a custom HTTPS search address. Comfylib supplies the search choices and the Sage and Slate color palettes, each with light, dark, and system appearance.
 - **Backups**. Download your dashboard as JSON and restore it from Settings.
 
 ## Run locally
