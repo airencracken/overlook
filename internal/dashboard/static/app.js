@@ -21,13 +21,14 @@ const searchURLs = {
 };
 let dashboard;
 let connectorChoices;
+let taskSources;
 let arranging = false;
 let saving = false;
 let dragged = null;
 let editor = null;
 
 function connectors() {
-  return { preferences: dashboard.providers ?? {}, choices: connectorChoices };
+  return { preferences: dashboard.providers ?? {}, choices: connectorChoices, taskSources };
 }
 
 function currentPage(data = dashboard) {
@@ -330,7 +331,7 @@ window.addEventListener('hashchange', () => {
 });
 
 try {
-  [dashboard, connectorChoices] = await Promise.all([request('/api/dashboard'), request('/api/providers')]);
+  [dashboard, connectorChoices, taskSources] = await Promise.all([request('/api/dashboard'), request('/api/providers'), request('/api/task-sources')]);
   $('settings').disabled = false;
   $('edit-page').disabled = false;
   render();

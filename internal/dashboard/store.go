@@ -304,6 +304,10 @@ func validateWidget(w Widget) error {
 		return err
 	case "weather", "map", "route":
 		return validateConnector(w)
+	case "task-list":
+		if !idPattern.MatchString(w.Provider) {
+			return errors.New("choose a task source")
+		}
 	case "calendar", "apps":
 		return nil
 	case "countdown":

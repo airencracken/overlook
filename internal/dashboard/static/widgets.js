@@ -5,6 +5,7 @@ import { placeEditors, placeRenderers } from './place-widgets.js';
 import { countdownEditor, dateRenderers, refreshDateWidgets } from './date-widgets.js';
 import { importFeedOptions } from './opml.js';
 import { widgetName } from './widget-gallery.js';
+import { taskList, taskListEditor } from './task-lists.js';
 
 const localDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
 const dateFormats = new Map();
@@ -117,6 +118,7 @@ const editors = {
     });
     return () => ({ feedUrl: url.value.trim() });
   },
+  'task-list': taskListEditor,
   calendar: () => () => ({}),
   countdown: countdownEditor,
   apps(container) {
@@ -153,18 +155,38 @@ function link(text, url) {
 function checklist(container, widget, save) {
   const tasks = widget.tasks ?? [];
   const list = element('ul', { class: 'tasks' });
+  const card = `[data-id="${widget.id}"]`;
   tasks.forEach((task, index) => {
     const check = input({ type: 'checkbox', ...(task.done ? { checked: '' } : {}) });
     check.addEventListener('change', async () => {
       check.disabled = true;
       const updated = await save((next) => { next.tasks[index].done = check.checked; });
       if (!updated) check.checked = task.done;
-      if (updated) document.querySelector(`[data-id="${widget.id}"] .tasks li:nth-child(${index + 1}) input`)?.focus();
+      if (updated) document.querySelector(`${card} .tasks li:nth-child(${index + 1}) input`)?.focus();
       check.disabled = false;
     });
-    list.append(element('li', {}, element('label', {}, check, element('span', {}, task.text))));
+    const remove = button('×', async () => {
+      remove.disabled = true;
+      const updated = await save((next) => { next.tasks.splice(index, 1); });
+      if (updated) {
+        const next = Math.min(index + 1, tasks.length - 1);
+        (document.querySelector(`${card} .tasks li:nth-child(${next}) button`) ??
+          document.querySelector(`${card} .add-task input`))?.focus();
+      }
+      remove.disabled = false;
+    }, { class: 'button quiet remove-task', 'aria-label': `Remove ${task.text}` });
+    list.append(element('li', {}, element('label', {}, check, element('span', {}, task.text)), remove));
   });
   container.append(tasks.length ? list : empty('No items yet.'));
+  if (tasks.some(({ done }) => done)) {
+    const clear = button('Clear completed', async () => {
+      clear.disabled = true;
+      const updated = await save((next) => { next.tasks = next.tasks.filter(({ done }) => !done); });
+      if (updated) document.querySelector(`${card} .add-task input`)?.focus();
+      clear.disabled = false;
+    });
+    container.append(clear);
+  }
   if (tasks.length >= 40) return;
   const text = input({ required: '', maxlength: '160', placeholder: 'New item', 'aria-label': 'New checklist item' });
   const add = element('button', { class: 'button quiet', type: 'submit' }, 'Add');
@@ -235,6 +257,7 @@ const renderers = {
     }
   },
   tasks: checklist,
+  'task-list': taskList,
   feed: headlines,
   apps(container) {
     const configured = [...document.querySelectorAll('nav[aria-label="Comfyware apps"] a')];

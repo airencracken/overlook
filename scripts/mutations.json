@@ -1,5 +1,13 @@
 [
   {
+    "name": "task list access follows the source account allowlist",
+    "file": "internal/dashboard/task_sources.go",
+    "before": "user != \"\" && slices.Contains(source.Users, user)",
+    "after": "user != \"\"",
+    "package": "./internal/dashboard",
+    "run": "^TestTaskSourceAuthorizationAndReload$"
+  },
+  {
     "name": "allow a stale write",
     "file": "internal/dashboard/store.go",
     "before": "if next.Revision != current.Revision {",

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { button, element } from './dom.js';
+import { button, element, field, input, select } from './dom.js';
 
 function sample(text, className = '') {
   return element('span', className ? { class: className } : {}, text);
@@ -14,6 +14,7 @@ const catalog = {
   links: { name: 'Quick links', preview: () => rows(sample('Local library', 'preview-link'), sample('Radio club', 'preview-link')) },
   notes: { name: 'Notes', preview: () => rows(sample('Pack the charger.'), sample('Bring a notebook.')) },
   tasks: { name: 'Checklist', preview: () => rows(sample('Read the news', 'preview-check done'), sample('Water the plants', 'preview-check')) },
+  'task-list': { name: 'Task list', preview: () => rows(sample('Renew library books'), sample('Due Friday', 'preview-muted')) },
   clock: { name: 'Clock', preview: () => rows(sample('14:32', 'preview-number'), sample('Europe/London', 'preview-muted')) },
   weather: { name: 'Weather', preview: () => element('span', { class: 'preview-weather' }, element('span', { class: 'preview-sun' }),
     rows(sample('18°C', 'preview-number'), sample('Clear', 'preview-muted'))) },
@@ -30,11 +31,41 @@ export function widgetName(kind) {
   return catalog[kind].name;
 }
 
+const groups = {
+  daily: ['clock', 'weather', 'calendar', 'countdown'],
+  work: ['notes', 'tasks', 'task-list'],
+  reading: ['links', 'feed', 'apps'],
+  places: ['map', 'route'],
+};
+const keywords = {
+  tasks: 'todo to-do reminders',
+  'task-list': 'taskwarrior todo.txt todo work',
+  clock: 'time timezone world',
+  feed: 'news headlines subscriptions newsletters',
+  route: 'travel commute route',
+};
+
 export function widgetGallery(container, choose) {
+  const search = input({ type: 'search', placeholder: 'Search widgets', maxlength: '80' });
+  const group = select([['', 'All categories'], ['daily', 'Date and weather'], ['work', 'Notes and tasks'], ['reading', 'Reading and links'], ['places', 'Maps and travel']], '');
   const choices = Object.entries(catalog).map(([kind, { name, preview }]) => {
     const option = button(name, () => choose(kind), { class: 'gallery-option', 'data-widget-kind': kind });
     option.prepend(element('span', { class: 'gallery-preview', 'aria-hidden': 'true' }, preview()));
-    return element('li', {}, option);
+    const tile = element('li', {}, option);
+    return { kind, tile, query: `${name} ${keywords[kind] ?? ''}`.toLowerCase() };
   });
-  container.append(element('ul', { class: 'widget-gallery', role: 'list' }, ...choices));
+  const empty = element('p', { class: 'empty', role: 'status', hidden: '' }, 'No widgets match your filters.');
+  container.append(element('div', { class: 'widget-filters' }, field('Find a widget', search), field('Category', group)),
+    element('ul', { class: 'widget-gallery', role: 'list' }, ...choices.map(({ tile }) => tile)), empty);
+  search.addEventListener('input', filter);
+  group.addEventListener('change', filter);
+
+  function filter() {
+    const query = search.value.trim().toLowerCase().split(/\s+/);
+    for (const choice of choices) {
+      choice.tile.hidden = Boolean(group.value && !groups[group.value].includes(choice.kind)) ||
+        !query.every((word) => choice.query.includes(word));
+    }
+    empty.hidden = choices.some(({ tile }) => !tile.hidden);
+  }
 }

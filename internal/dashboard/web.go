@@ -27,15 +27,17 @@ import (
 var assets embed.FS
 
 type Config struct {
-	Password  string
-	Apps      []suite.App
-	Accounts  *Accounts
-	Providers []ProviderProfile
+	Password    string
+	Apps        []suite.App
+	Accounts    *Accounts
+	Providers   []ProviderProfile
+	TaskSources []TaskSource
 }
 
 type site struct {
 	feeds        *feeds
 	connectors   *connectorService
+	taskSources  []TaskSource
 	apps         []suite.App
 	sharedSignIn bool
 	password     [sha256.Size]byte
@@ -51,6 +53,7 @@ func newHandler(store *Store, config Config, connectors *connectorService) http.
 		feeds: newFeeds(), apps: config.Apps, connectors: connectors,
 		password: sha256.Sum256([]byte(config.Password)), protected: config.Password != "",
 		sharedSignIn: config.Accounts != nil && config.Accounts.sharedSignInEnabled(),
+		taskSources:  config.TaskSources,
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.home)
@@ -61,6 +64,8 @@ func newHandler(store *Store, config Config, connectors *connectorService) http.
 	mux.HandleFunc("GET /api/weather/{id}", s.weather)
 	mux.HandleFunc("GET /api/places", s.places)
 	mux.HandleFunc("GET /api/providers", s.providers)
+	mux.HandleFunc("GET /api/task-sources", s.taskSourceChoices)
+	mux.HandleFunc("GET /api/tasks/{id}", s.taskList)
 	if config.Accounts != nil {
 		mux.HandleFunc("GET /login", config.Accounts.login)
 		mux.HandleFunc("POST /login", config.Accounts.login)

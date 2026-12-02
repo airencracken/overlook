@@ -180,17 +180,27 @@ function route(container, widget, _save, connectors) {
 }
 
 function conditions(code) {
-  if (code === 0) return 'Clear';
-  if (code === 1) return 'Mostly clear';
-  if (code === 2) return 'Partly cloudy';
-  if (code === 3) return 'Overcast';
-  if ([45, 48].includes(code)) return 'Fog';
-  if ([51, 53, 55].includes(code)) return 'Drizzle';
-  if ([56, 57, 66, 67].includes(code)) return 'Freezing rain';
-  if ([61, 63, 65, 80, 81, 82].includes(code)) return 'Rain';
-  if ([71, 73, 75, 77, 85, 86].includes(code)) return 'Snow';
-  if ([95, 96, 99].includes(code)) return 'Thunderstorms';
-  return 'Conditions unavailable';
+  if (code === 0) return ['clear', 'Clear'];
+  if (code === 1) return ['partly-cloudy', 'Mostly clear'];
+  if (code === 2) return ['partly-cloudy', 'Partly cloudy'];
+  if (code === 3) return ['cloudy', 'Overcast'];
+  if ([45, 48].includes(code)) return ['fog', 'Fog'];
+  if ([51, 53, 55].includes(code)) return ['drizzle', 'Drizzle'];
+  if ([56, 57, 66, 67].includes(code)) return ['sleet', 'Freezing rain'];
+  if ([61, 63, 65, 80, 81, 82].includes(code)) return ['rain', 'Rain'];
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return ['snow', 'Snow'];
+  if ([95, 96, 99].includes(code)) return ['storm', 'Thunderstorms'];
+  return ['unknown', 'Conditions unavailable'];
+}
+
+function weatherCondition(code, className) {
+  const [kind, label] = conditions(code);
+  return element('span', { class: className },
+    element('span', { class: 'weather-icon', 'data-condition': kind, 'aria-hidden': 'true' },
+      element('span', { class: 'weather-sun' }),
+      element('span', { class: 'weather-cloud' }),
+      element('span', { class: 'weather-detail' }, kind === 'unknown' ? '?' : '')),
+    element('span', {}, label));
 }
 
 function weather(container, widget, _save, connectors) {
@@ -234,10 +244,11 @@ function weather(container, widget, _save, connectors) {
         return;
       }
       const degrees = (value) => `${temperature.format(value)}°${scale}`;
-      result.replaceChildren(element('p', { class: 'clock' }, degrees(data.temperature)), element('p', {}, conditions(data.code)),
+      result.replaceChildren(element('div', { class: 'weather-current' }, element('p', { class: 'clock' }, degrees(data.temperature)),
+        weatherCondition(data.code, 'weather-condition')),
         element('ul', { class: 'forecast', 'aria-label': 'Forecast' }, ...data.days.map((day) => element('li', {},
           element('time', { datetime: day.date }, weekday.format(new Date(`${day.date}T00:00:00Z`))),
-          element('span', { class: 'empty' }, conditions(day.code)),
+          weatherCondition(day.code, 'weather-condition'),
           element('span', {}, `${degrees(day.low)} to ${degrees(day.high)}`)))));
       last = data;
       status.textContent = data.warning ? expiredMessage(data.warning) : '';

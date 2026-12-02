@@ -167,6 +167,9 @@ h1 {
 .headlines a { color: var(--ink); }
 .headlines + .button { margin-top: .25rem; }
 .tasks label { display: flex; gap: .55rem; align-items: baseline; }
+.tasks li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.tasks label span { overflow-wrap: anywhere; }
+.remove-task { min-width: 2rem; padding-inline: .35rem; flex-shrink: 0; }
 .tasks input[type="checkbox"] { accent-color: var(--accent); flex: 0 0 auto; }
 .tasks label:has(:checked) span { text-decoration: line-through; color: var(--muted); }
 .add-task { display: flex; align-items: stretch; gap: .4rem; margin-top: .65rem; }
@@ -242,6 +245,51 @@ dialog::backdrop { background: #0c172aaa; }
 .forecast { padding: 0; list-style: none; margin-top: .5rem; }
 .forecast li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2rem .55rem; padding-block: .4rem; border-top: 1px solid var(--line); }
 .forecast-attribution { font-size: .875rem; }
+.weather-current { display: flex; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; }
+.weather-current .clock { margin-block: 0; }
+.weather-condition { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); }
+.weather-current .weather-condition { font-size: 1rem; }
+.weather-icon { position: relative; display: inline-block; flex: none; width: 1.6em; height: 1.4em; color: var(--ink); }
+.weather-current .weather-icon { font-size: 1.5em; }
+.weather-icon > span { position: absolute; display: none; }
+.weather-icon[data-condition=clear] .weather-sun,
+.weather-icon[data-condition=partly-cloudy] .weather-sun {
+  display: block; top: .36em; left: .5em; width: .62em; height: .62em;
+  border: .1em solid currentColor; border-radius: 50%; color: var(--weather-sun, #b47018);
+  box-shadow: 0 -.43em 0 -.25em, 0 .43em 0 -.25em, -.43em 0 0 -.25em, .43em 0 0 -.25em,
+    -.3em -.3em 0 -.25em, .3em -.3em 0 -.25em, -.3em .3em 0 -.25em, .3em .3em 0 -.25em;
+}
+.weather-icon[data-condition=partly-cloudy] .weather-sun { top: .2em; left: .86em; }
+.weather-icon:not([data-condition=clear], [data-condition=unknown]) .weather-cloud {
+  display: block; top: .48em; left: .15em; width: 1.3em; height: .52em;
+  border: .09em solid currentColor; border-radius: .38em; background: var(--surface);
+}
+.weather-cloud::before {
+  content: ''; position: absolute; top: -.33em; left: .25em; width: .58em; height: .38em; border: .09em solid currentColor;
+  border-bottom: 0; border-radius: .45em .45em 0 0; background: var(--surface);
+}
+.weather-icon[data-condition=fog] .weather-detail {
+  display: block; top: 1.05em; left: .28em; width: 1em; height: .26em; border-block: .07em solid;
+}
+.weather-icon:is([data-condition=drizzle], [data-condition=rain], [data-condition=sleet], [data-condition=snow]) .weather-detail {
+  display: block; top: .93em; left: .2em; width: 1.2em; height: .44em;
+  background: radial-gradient(ellipse at center, currentColor 34%, transparent 38%) 0 0 / .4em .4em repeat-x;
+}
+.weather-icon[data-condition=rain] .weather-detail,
+.weather-icon[data-condition=sleet] .weather-detail {
+  background: repeating-linear-gradient(115deg, transparent 0 .22em, currentColor .22em .3em, transparent .3em .4em);
+}
+.weather-icon[data-condition=storm] .weather-detail {
+  display: block; top: .79em; left: .62em; width: .5em; height: .59em;
+  background: currentColor; clip-path: polygon(45% 0, 100% 0, 67% 39%, 100% 39%, 20% 100%, 38% 54%, 0 54%);
+}
+.weather-icon[data-condition=unknown] .weather-detail {
+  display: grid; place-items: center; inset: .12em .24em; border: 1px solid; border-radius: 50%; line-height: 1;
+}
+.external-tasks { padding: 0; list-style: none; }
+.external-tasks > li { display: grid; padding-block: .5rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.external-task-details { display: flex; flex-wrap: wrap; column-gap: .65rem; color: var(--muted); font-size: .85rem; }
+.widget-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .45rem .8rem; }
 .calendar-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .15rem .35rem; }
 .calendar-controls .button { padding-inline: .4rem; }
 .month { width: 100%; table-layout: fixed; text-align: center; border-collapse: collapse; margin-top: .45rem; }

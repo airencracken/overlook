@@ -102,6 +102,10 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("OVERLOOK_PROVIDERS_FILE: %w", err)
 	}
+	taskSources, err := dashboard.ReadTaskSources(option("OVERLOOK_TASK_SOURCES_FILE", ""))
+	if err != nil {
+		return fmt.Errorf("OVERLOOK_TASK_SOURCES_FILE: %w", err)
+	}
 	var links []dashboard.Link
 	for _, app := range apps {
 		links = append(links, dashboard.Link{Label: app.Name(), URL: app.URL})
@@ -123,7 +127,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	config := dashboard.Config{Password: secret, Apps: apps, Providers: providers}
+	config := dashboard.Config{Password: secret, Apps: apps, Providers: providers, TaskSources: taskSources}
 	if userFile != "" {
 		config.Accounts, err = dashboard.OpenAccounts(userFile, *data, store, links)
 		if err != nil {

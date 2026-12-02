@@ -18,6 +18,10 @@ const data = await mkdtemp(join(tmpdir(), 'overlook-test-'));
 const binary = fileURLToPath(new URL('../../bin/overlook', import.meta.url));
 const users = join(data, 'users.txt');
 const profiles = join(data, 'providers.json');
+const taskSources = join(data, 'task-sources.json');
+const taskExport = join(data, 'taskwarrior.json');
+await writeFile(taskSources, JSON.stringify([{ id: 'my-tasks', name: 'My Taskwarrior', format: 'taskwarrior', path: taskExport, users: ['owner'] }]), { mode: 0o600 });
+await writeFile(taskExport, JSON.stringify([{ description: 'Return library books', status: 'pending', priority: 'H' }]), { mode: 0o600 });
 await writeFile(profiles, JSON.stringify([{
   id: 'office-weather', name: 'Office weather', forecastUrl: 'http://127.0.0.1:9876/forecast',
 }]), { mode: 0o600 });
@@ -30,6 +34,7 @@ const server = spawn(binary, ['-addr', '127.0.0.1:0', '-data-dir', data], {
     OVERLOOK_PASSWORD_FILE: '',
     OVERLOOK_USERS_FILE: users,
     OVERLOOK_PROVIDERS_FILE: profiles,
+    OVERLOOK_TASK_SOURCES_FILE: taskSources,
     OVERLOOK_APPS: '[{"id":"tidings","url":"https://tidings.example.com"}]',
   },
   stdio: ['ignore', 'ignore', 'pipe'],
@@ -89,6 +94,12 @@ try {
   await page.reload();
   await item.waitFor();
   assert.equal(await item.isChecked(), true);
+  await task.fill('Remove this checklist item');
+  await task.press('Enter');
+  await page.getByRole('button', { name: 'Remove Remove this checklist item' }).click();
+  await page.getByRole('checkbox', { name: 'Remove this checklist item' }).waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Clear completed', exact: true }).click();
+  await item.waitFor({ state: 'hidden' });
 
   await page.getByRole('button', { name: 'Arrange', exact: true }).click();
   await page.getByRole('button', { name: 'Move Clock earlier' }).press('Enter');
@@ -126,7 +137,7 @@ try {
   const trackGalleryTraffic = (request) => galleryTraffic.push(request.url());
   page.on('request', trackGalleryTraffic);
   await openGallery();
-  const previewNames = ['Quick links', 'Notes', 'Checklist', 'Clock', 'Weather', 'RSS or Atom feed', 'Calendar', 'Countdown', 'Map', 'Directions', 'Comfyware apps'];
+  const previewNames = ['Quick links', 'Notes', 'Checklist', 'Task list', 'Clock', 'Weather', 'RSS or Atom feed', 'Calendar', 'Countdown', 'Map', 'Directions', 'Comfyware apps'];
   for (const name of previewNames) {
     const tile = gallery.getByRole('button', { name, exact: true });
     assert.equal(await tile.locator('.gallery-preview').count(), 1);
@@ -136,6 +147,13 @@ try {
   assert.equal(await gallery.getByRole('button', { name: 'Save' }).count(), 0);
   const firstTile = gallery.getByRole('button', { name: 'Quick links', exact: true });
   assert.equal(await firstTile.evaluate((tile) => tile === document.activeElement), true);
+  await gallery.getByLabel('Find a widget').fill('taskwarrior');
+  assert.equal(await gallery.getByRole('button', { name: 'Task list', exact: true }).isVisible(), true);
+  assert.equal(await gallery.getByRole('button', { name: 'Weather', exact: true }).count(), 0);
+  await gallery.getByLabel('Category', { exact: true }).selectOption('places');
+  await gallery.getByText('No widgets match your filters.').waitFor();
+  await gallery.getByLabel('Find a widget').fill('');
+  await gallery.getByLabel('Category', { exact: true }).selectOption('');
   await firstTile.press('Enter');
   assert.equal(await page.getByLabel('Title').inputValue(), 'Quick links');
   await page.getByRole('button', { name: 'Back to widgets', exact: true }).click();
@@ -200,6 +218,13 @@ try {
     await form.getByLabel('Latitude').fill(String(place.latitude));
     await form.getByLabel('Longitude').fill(String(place.longitude));
   }
+  await addWidget('Task list');
+  await page.getByLabel('Task source', { exact: true }).selectOption('my-tasks');
+  const externalTasks = await saveWidget('Task list');
+  await externalTasks.getByText('Return library books', { exact: true }).waitFor();
+  await writeFile(taskExport, JSON.stringify([{ description: 'Return library books', status: 'completed' }]), { mode: 0o600 });
+  await externalTasks.getByRole('button', { name: 'Refresh tasks' }).click();
+  await externalTasks.getByText('No pending tasks.', { exact: true }).waitFor();
   await addWidget('Weather');
   await page.getByLabel('City or postal code').fill('Singapore');
   await page.getByRole('button', { name: 'Find places' }).click();
@@ -211,6 +236,8 @@ try {
   await weather.getByRole('button', { name: 'Refresh weather' }).click();
   await weather.getByText('27°C', { exact: true }).waitFor();
   await weather.getByText('Rain', { exact: true }).waitFor();
+  assert.equal(await weather.locator('[data-condition="partly-cloudy"][aria-hidden="true"]').count(), 1);
+  assert.equal(await weather.locator('[data-condition="rain"][aria-hidden="true"]').count(), 1);
   forecastWarning = 'Open-Meteo returned HTTP 503 for the forecast.';
   await weather.getByRole('button', { name: 'Refresh weather' }).click();
   await weatherStatus.getByText(/Open-Meteo returned HTTP 503 for the forecast\. Showing the forecast retrieved/).waitFor();

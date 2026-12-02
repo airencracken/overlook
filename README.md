@@ -48,6 +48,7 @@ Custom map URLs use `{latitude}` and `{longitude}`. Custom directions URLs use `
 | `OVERLOOK_PASSWORD_FILE` | Unset | Path to a private one-line password for the single `owner` account when named accounts are disabled. |
 | `OVERLOOK_APPS` | Unset | Comfylib suite links, for example `[{"id":"tidings","url":"https://tidings.example.com"}]`. These are always listed in Apps when configured and seed Quick links on first run. |
 | `OVERLOOK_PROVIDERS_FILE` | Unset | Private JSON file with additional weather or place search providers. |
+| `OVERLOOK_TASK_SOURCES_FILE` | Unset | Private JSON file with Taskwarrior or todo.txt exports and their allowed accounts. |
 
 To use Overlook from other devices, leave it listening on loopback and proxy it over HTTPS with the public Host header preserved. Configure named accounts or a single `owner` password before exposing it.
 
@@ -104,6 +105,26 @@ Set `OVERLOOK_PROVIDERS_FILE` to a private JSON file with permissions `0600` to 
 ```
 
 Users select these profiles by name. The server keeps the API addresses and any fixed query parameters, such as API keys, in the operator file. Dashboards and exports store only the profile ID. The endpoints receive the [Open-Meteo forecast](https://open-meteo.com/en/docs) or [geocoding](https://open-meteo.com/en/docs/geocoding-api) query parameters and must return the corresponding JSON.
+
+### Task lists
+
+Overlook can display pending tasks from a [Taskwarrior export](https://taskwarrior.org/docs/commands/export/) or a todo.txt file. Set `OVERLOOK_TASK_SOURCES_FILE` to an operator-managed JSON list. Each source has an explicit list of accounts that can see it.
+
+```json
+[
+  {
+    "id": "household",
+    "name": "Household tasks",
+    "format": "taskwarrior",
+    "path": "/var/lib/overlook/household-tasks.json",
+    "users": ["owner", "sam"]
+  }
+]
+```
+
+Use `"format": "todo.txt"` for a plain-text list. Both files must be regular and private. Mode `0600` works when Overlook owns the files, and `0640` works when it reads through its group. The authenticated single-user setup uses the name `owner`. The loopback setup without sign-in offers personal dashboard widgets only.
+
+Run `task rc.json.array=on status:pending export` as the Taskwarrior user who owns the tasks. Have your job write to a temporary file and rename it over the configured export when it succeeds. The **Task list** widget reads the current export when you open the card or choose **Refresh tasks**. Complete tasks in their source. The built-in **Checklist** supports adding, removing, and checking items directly.
 
 ## Development
 
