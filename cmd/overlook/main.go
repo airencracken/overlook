@@ -130,6 +130,13 @@ func run() error {
 			return fmt.Errorf("OVERLOOK_USERS_FILE: %w", err)
 		}
 	}
+	identityDB, err := dashboard.OpenSharedSignIn(*data, option("OVERLOOK_BASE_URL", ""), config.Accounts)
+	if err != nil {
+		return fmt.Errorf("shared sign-in: %w", err)
+	}
+	if identityDB != nil {
+		defer identityDB.Close()
+	}
 	listener, err := net.Listen("tcp", *address)
 	if err != nil {
 		return err

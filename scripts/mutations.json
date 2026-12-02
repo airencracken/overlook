@@ -64,6 +64,14 @@
     "run": "^TestForecastFailureContract$"
   },
   {
+    "name": "accept cross-origin shared sign-in form submissions",
+    "file": "internal/dashboard/shared_sign_in.go",
+    "before": "(!sameOrigin(r) || r.Header.Get(\"Sec-Fetch-Site\") == \"cross-site\")",
+    "after": "(r.Header.Get(\"Sec-Fetch-Site\") == \"cross-site\")",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedSignInRoutesAndIdentityRoster$"
+  },
+  {
     "name": "allow provider URL substitutions in the hostname",
     "file": "internal/dashboard/providers.go",
     "before": "if endOfAuthority < 1 || strings.ContainsAny(address[:endOfAuthority], \"{}\") {",

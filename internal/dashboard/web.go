@@ -34,11 +34,12 @@ type Config struct {
 }
 
 type site struct {
-	feeds      *feeds
-	connectors *connectorService
-	apps       []suite.App
-	password   [sha256.Size]byte
-	protected  bool
+	feeds        *feeds
+	connectors   *connectorService
+	apps         []suite.App
+	sharedSignIn bool
+	password     [sha256.Size]byte
+	protected    bool
 }
 
 func NewHandler(store *Store, config Config) http.Handler {
@@ -49,6 +50,7 @@ func newHandler(store *Store, config Config, connectors *connectorService) http.
 	s := &site{
 		feeds: newFeeds(), apps: config.Apps, connectors: connectors,
 		password: sha256.Sum256([]byte(config.Password)), protected: config.Password != "",
+		sharedSignIn: config.Accounts != nil && config.Accounts.sharedSignInEnabled(),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.home)
@@ -63,6 +65,9 @@ func newHandler(store *Store, config Config, connectors *connectorService) http.
 		mux.HandleFunc("GET /login", config.Accounts.login)
 		mux.HandleFunc("POST /login", config.Accounts.login)
 		mux.HandleFunc("POST /logout", config.Accounts.logout)
+		if s.sharedSignIn {
+			config.Accounts.registerSharedSignIn(mux)
+		}
 	}
 	static, _ := fs.Sub(assets, "static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
@@ -83,6 +88,8 @@ func newHandler(store *Store, config Config, connectors *connectorService) http.
 		if config.Accounts != nil {
 			switch {
 			case r.URL.Path == "/login", r.URL.Path == "/logout", strings.HasPrefix(r.URL.Path, "/static/"):
+				mux.ServeHTTP(w, r)
+			case s.sharedSignIn && strings.HasPrefix(r.URL.Path, "/auth/shared/"):
 				mux.ServeHTTP(w, r)
 			default:
 				if signedIn, ok := config.Accounts.lookup(r); ok {
@@ -138,7 +145,8 @@ func (s *site) home(w http.ResponseWriter, r *http.Request) {
 		Apps         []suite.App
 		PaletteAttrs template.HTMLAttr
 		User         viewer
-	}{dashboard.Theme, s.apps, ui.PaletteAttrs(ui.SiteDefault(dashboard.Palette, ui.Sage)), user}
+		SharedSignIn bool
+	}{dashboard.Theme, s.apps, ui.PaletteAttrs(ui.SiteDefault(dashboard.Palette, ui.Sage)), user, s.sharedSignIn}
 	if err := index.Execute(w, data); err != nil {
 		slog.Warn("could not render dashboard", "error", err)
 	}

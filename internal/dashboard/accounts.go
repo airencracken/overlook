@@ -20,6 +20,7 @@ import (
 
 	"github.com/airencracken/comfylib/password"
 	"github.com/airencracken/comfylib/ratelimit"
+	"github.com/airencracken/comfylib/suite"
 	"github.com/airencracken/comfylib/token"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -56,6 +57,7 @@ type accountSession struct {
 }
 
 type Accounts struct {
+	shared   *suite.Auth
 	users    map[string]account
 	attempts *ratelimit.Window
 	dummy    []byte
@@ -183,7 +185,10 @@ func (a *Accounts) signInPage(w http.ResponseWriter, r *http.Request, status int
 	setAuthCookie(w, r, loginCookie, "/login", csrf, int(loginTTL/time.Second))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	if err := signInTemplate.Execute(w, struct{ CSRF, Message string }{csrf, message}); err != nil {
+	if err := signInTemplate.Execute(w, struct {
+		CSRF, Message string
+		SharedSignIn  bool
+	}{csrf, message, a.sharedSignInEnabled()}); err != nil {
 		slog.Warn("could not render sign-in", "error", err)
 	}
 }

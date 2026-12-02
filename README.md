@@ -68,6 +68,21 @@ Each user has separate pages, preferences, widgets, and JSON backups. The `owner
 
 The prototype was called Hearthstead. Overlook opens its existing dashboard data and JSON backups. The old `HEARTHSTEAD_` environment variables are accepted when the matching `OVERLOOK_` setting is empty.
 
+### Optional community sign-in
+
+With named accounts configured, register a confidential OpenID Connect client with your issuer. Use Overlook's public origin followed by `/auth/shared/callback` as the redirect URI. Set these in Overlook's private service environment and restart.
+
+```sh
+OVERLOOK_BASE_URL=https://overlook.example.org
+OVERLOOK_SHARED_ISSUER=https://id.example.org
+OVERLOOK_SHARED_CLIENT_ID=overlook
+OVERLOOK_SHARED_CLIENT_SECRET=replace-with-the-issuer-secret
+```
+
+Sign in with your existing password and choose **Community sign-in** in your username menu. Connect your identity once. On future visits, use **Community sign-in** from Overlook's sign-in page. The link belongs to this Overlook account and uses its existing dashboard.
+
+Keep your local password for recovery. Leave all three `OVERLOOK_SHARED_*` variables unset for local sign-in only. Back up `shared-identities.db` with the data directory while Overlook is stopped. When an account is removed from the user file and Overlook restarts with shared sign-in enabled, its identity link is removed.
+
 ### Weather and place search backends
 
 Set `OVERLOOK_PROVIDERS_FILE` to a private JSON file with permissions `0600` to offer additional Open-Meteo-compatible endpoints. A profile can supply a weather endpoint, a place search endpoint, or both. Use `siteUrl` to link the provider’s attribution.

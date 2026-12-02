@@ -21,6 +21,7 @@
       <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" maxlength="72" required></div>
       <button class="button primary" type="submit">Sign in</button>
     </form>
+    {{if .SharedSignIn}}<p><a class="button" href="/auth/shared/start">Community sign-in</a></p>{{end}}
   </main>
 </body>
 </html>
