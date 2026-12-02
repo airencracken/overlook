@@ -1,7 +1,8 @@
-# Overlook 0.1.0
+# Overlook 0.2.0
 
-- Give each account its own start page with tabs, layouts, and a searchable widget gallery.
-- Use clocks, calendars, bookmarks, checklists, feeds, weather, maps, and directions.
-- Show private Taskwarrior or todo.txt exports and link to the Comfyware apps you run.
-- Choose a web search provider, import or export a dashboard, and optionally connect a ComfySSO account.
-- Linux archives include service examples for OpenRC and systemd.
+- Open your dashboard over SSH, use curl to read a page or individual widget, or run `overlook once` from a shell. Terminal responses support text, ANSI, and structured JSON.
+- Open **Settings → Terminal access** to enroll public keys and issue or revoke HTTP tokens. Credentials are stored in SQLite. The SSH listener is opt-in.
+- The terminal views use the same accounts, widget settings, and provider cache as the dashboard.
+- The Linux archive and Gentoo package include the Overlook manual. See the [terminal guide](terminal.md) for examples.
+
+This release uses Comfylib 0.11.0.

@@ -25,7 +25,7 @@ import (
 	"github.com/airencracken/overlook/internal/dashboard"
 )
 
-var version = "0.1.0"
+var version = "0.2.0"
 
 func option(key, fallback string) string {
 	if value := os.Getenv(key); value != "" {
