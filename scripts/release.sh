@@ -20,4 +20,5 @@ mkdir "$stage" || exit 1
 CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$version" -o "$stage/$app" ./cmd/overlook || exit 1
 test "$("$stage/$app" --version)" = "$version" || fail 'Unexpected binary version'
 cp -R LICENSE README.md deploy docs "$stage/" || exit 1
+makeinfo --no-split -o "$stage/docs/overlook.info" docs/overlook.texi || exit 1
 tar -czf "$output/$name.tar.gz" -C "$work" "$name" || exit 1

@@ -14,7 +14,6 @@ import (
 	"unicode"
 	"unicode/utf16"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/sync/errgroup"
 )
@@ -28,6 +27,7 @@ type pageData struct {
 	pageLink
 	Pages   []pageLink   `json:"pages"`
 	Widgets []widgetData `json:"widgets"`
+	columns int
 }
 
 func findPage(d Dashboard, id string) (Page, bool) {
@@ -44,6 +44,7 @@ func (s *Service) readPage(ctx context.Context, v viewer, d Dashboard, page Page
 		pageLink: pageLink{page.ID, page.Name},
 		Widgets:  make([]widgetData, len(page.Widgets)),
 		Pages:    make([]pageLink, 0, len(d.Pages)),
+		columns:  page.Columns,
 	}
 	for _, p := range d.Pages {
 		result.Pages = append(result.Pages, pageLink{p.ID, p.Name})
@@ -81,33 +82,23 @@ func terminalText(value string, multiline bool) string {
 	}, ansi.Strip(value))
 }
 
-type terminalStyle struct {
-	width   int
-	color   bool
-	palette string
-}
-
-func (style terminalStyle) title(text string) string {
-	wrapped := ansi.Hardwrap(terminalText(text, false), style.width, true)
-	if !style.color {
-		return wrapped
+func widgetText(widget widgetData) string {
+	body := strings.TrimSpace(terminalText(widgetLines(widget), true))
+	if body == "" {
+		return "No content."
 	}
-	accent := "6"
-	if style.palette == "sage" || style.palette == "" {
-		accent = "2"
-	}
-	return lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(accent)).Render(wrapped)
+	return body
 }
 
 func (style terminalStyle) widget(widget widgetData) string {
-	body := strings.TrimSpace(terminalText(widgetLines(widget), true))
-	if body == "" {
-		body = "No content."
-	}
+	body := widgetText(widget)
 	return style.title(widget.Title) + "\n" + ansi.Hardwrap(body, style.width, true)
 }
 
 func (style terminalStyle) page(data pageData) string {
+	if style.color {
+		return style.gridPage(data)
+	}
 	var out strings.Builder
 	fmt.Fprintln(&out, style.title(data.Title))
 	for _, widget := range data.Widgets {
@@ -115,7 +106,7 @@ func (style terminalStyle) page(data pageData) string {
 	}
 	fmt.Fprintln(&out, "\nPages:")
 	for _, page := range data.Pages {
-		fmt.Fprintf(&out, "  %s (%s)\n", terminalText(page.Title, false), page.ID)
+		fmt.Fprintln(&out, ansi.Hardwrap("  "+terminalText(page.Title, false)+" ("+page.ID+")", style.width, true))
 	}
 	return out.String()
 }
@@ -302,7 +293,7 @@ func (s *Service) terminalHTTP(w http.ResponseWriter, r *http.Request) {
 	d := v.Store.Snapshot()
 	ctx, cancel := context.WithTimeout(r.Context(), 17*time.Second)
 	defer cancel()
-	style := terminalStyle{width: width, color: format == "ansi", palette: d.Palette}
+	style := terminalStyle{width: width, color: format == "ansi", palette: d.Palette, theme: d.Theme}
 	var out bytes.Buffer
 	var data any
 	status := http.StatusOK
@@ -315,7 +306,11 @@ func (s *Service) terminalHTTP(w http.ResponseWriter, r *http.Request) {
 		result := s.readWidget(ctx, v, d, widget, time.Now())
 		status, data = result.status, result
 		if format != "json" {
-			fmt.Fprintln(&out, style.widget(result))
+			if style.color {
+				fmt.Fprintln(&out, strings.Join(style.card(result), "\n"))
+			} else {
+				fmt.Fprintln(&out, style.widget(result))
+			}
 		}
 	} else {
 		page, exists := findPage(d, r.PathValue("page"))

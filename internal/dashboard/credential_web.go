@@ -20,7 +20,7 @@ func (s *Service) credentialSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := currentViewer(r)
-	name, session := v.Name, ""
+	name, session := v.accountKey(), ""
 	if s.accounts != nil {
 		cookie, err := r.Cookie(sessionCookie)
 		if err != nil || name == "" {

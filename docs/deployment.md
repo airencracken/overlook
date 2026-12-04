@@ -8,6 +8,10 @@ The packaged service runs as `overlook`, stores dashboards in `/var/lib/overlook
 2. With OpenRC, edit `/etc/conf.d/overlook` and run `rc-service overlook start`. With systemd, edit `/etc/overlook/overlook.env` and run `systemctl enable --now overlook`.
 3. Use the [Caddy example](../deploy/caddy/Caddyfile) to put Overlook behind HTTPS. Preserve the original Host header.
 
+Use `man overlook` or `info overlook` for curl, SSH, and account recovery
+commands. For a manual Info installation, build `docs/overlook.texi` with
+`makeinfo --no-split docs/overlook.texi`.
+
 Back up `/var/lib/overlook` and your private configuration. You can also export and restore an individual dashboard from Settings.
 
 For curl and SSH access, sign in and enroll credentials under **Settings** →

@@ -39,7 +39,10 @@ Use `format=text`, `format=ansi`, or `format=json` on any of these paths.
 An explicit format overrides client detection. Terminal clients default to
 ANSI. Send `Accept: text/html` to request the browser homepage from curl.
 Other clients get text at the explicit terminal paths. Use `width=100`
-to set terminal wrapping, from 20 to 240 columns.
+to set the terminal width, from 20 to 240 columns. ANSI output uses the
+dashboard’s saved palette and light or dark theme. The System theme uses the
+dark variant. Cards follow the page’s saved column count and wide-widget
+settings, with fewer columns on narrow terminals.
 
 A JSON widget has `id`, `kind`, `title`, and structured `data`.
 Provider failures can return an `error`. A page response includes its
@@ -74,17 +77,17 @@ The import runs once so the old file cannot restore a revoked credential.
 Use HTTPS for remote token requests. A reverse proxy can terminate TLS
 and connect to Overlook on loopback, as in the deployment guide.
 
-On the client, store the token in a private file at
-`$HOME/.config/overlook/token`, then create a private curl configuration.
+Save the token at `$HOME/.config/overlook/token` with mode 0600. Use it in
+curl's `Authorization: Bearer` header. This passes the header through stdin
+so the token stays out of your command line.
 
 ```sh
-umask 077
-read -r overlook_token < "$HOME/.config/overlook/token"
-printf 'header = "Authorization: Bearer %s"\n' "$overlook_token" > "$HOME/.config/overlook/curl.conf"
-unset overlook_token
-curl -fsS --config "$HOME/.config/overlook/curl.conf" \
-  'https://overlook.example.org/terminal/widgets/notes?format=text'
+printf 'Authorization: Bearer %s\n' "$(cat "$HOME/.config/overlook/token")" |
+  curl -fsS -H @- 'https://overlook.example.org/terminal?format=ansi&width=100'
 ```
+
+For the notes widget, replace the path with `/terminal/widgets/notes`. Use
+`format=text` for plain output or `format=json` for scripts.
 
 For the CLI, pass `--token-file` or set `OVERLOOK_TOKEN_FILE`.
 

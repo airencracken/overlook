@@ -6,11 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-	"io"
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -37,9 +35,17 @@ var usernamePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 func ValidUsername(name string) bool { return usernamePattern.MatchString(name) }
 
 type viewer struct {
+	key    string
 	Store  *Store
 	Name   string
 	Logout string
+}
+
+func (v viewer) accountKey() string {
+	if v.key != "" {
+		return v.key
+	}
+	return v.Name
 }
 
 type viewerKey struct{}
@@ -47,8 +53,25 @@ type viewerKey struct{}
 func currentViewer(r *http.Request) viewer { return r.Context().Value(viewerKey{}).(viewer) }
 
 type account struct {
+	key   string
 	store *Store
 	hash  []byte
+}
+
+func (a account) accountKey(name string) string {
+	if a.key != "" {
+		return a.key
+	}
+	return name
+}
+
+func (a *Accounts) nameForKey(key string) string {
+	for name, user := range a.users {
+		if user.accountKey(name) == key {
+			return name
+		}
+	}
+	return ""
 }
 
 type accountSession struct {
@@ -68,27 +91,11 @@ type Accounts struct {
 // OpenAccounts reads an operator-managed bcrypt user file. The owner account
 // uses the prototype dashboard, so enabling accounts preserves existing data.
 func OpenAccounts(filePath, dataDir string, owner *Store, appLinks []Link) (*Accounts, error) {
-	const maxBytes = 16 << 10
-	info, err := os.Lstat(filePath)
+	raw, _, err := readAccountFile(filePath, maxUsersFileBytes)
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > maxBytes {
-		return nil, errors.New("the user file must be private, regular, and under 16 KiB")
-	}
-	file, err := os.Open(filePath)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	raw, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(raw) > maxBytes {
-		return nil, errors.New("the user file exceeds 16 KiB")
-	}
-	hashes, err := userHashes(string(raw))
+	users, err := userHashes(string(raw))
 	if err != nil {
 		return nil, err
 	}
@@ -97,43 +104,51 @@ func OpenAccounts(filePath, dataDir string, owner *Store, appLinks []Link) (*Acc
 		return nil, err
 	}
 	a := &Accounts{
-		users: make(map[string]account, len(hashes)), sessions: make(map[string]accountSession), dummy: dummy,
+		users: make(map[string]account, len(users)), sessions: make(map[string]accountSession), dummy: dummy,
 		attempts: ratelimit.NewWindow(ratelimit.WindowConfig{Attempts: 20, Interval: time.Minute, Capacity: 2048, RejectNew: true}),
 	}
-	for username, hash := range hashes {
+	for username, user := range users {
 		store := owner
-		if username != "owner" {
-			store, err = Open(filepath.Join(dataDir, "users", username), appLinks)
+		if key := user.accountKey(username); key != "owner" {
+			store, err = Open(filepath.Join(dataDir, "users", key), appLinks)
 			if err != nil {
 				return nil, fmt.Errorf("open dashboard for %s: %w", username, err)
 			}
 		}
-		a.users[username] = account{store: store, hash: hash}
+		user.store = store
+		a.users[username] = user
 	}
 	return a, nil
 }
 
-func userHashes(raw string) (map[string][]byte, error) {
-	hashes := make(map[string][]byte)
+func userHashes(raw string) (map[string]account, error) {
+	users := map[string]account{}
+	keys := map[string]bool{}
 	for i, row := range strings.Split(raw, "\n") {
 		row = strings.TrimSpace(row)
 		if row == "" || strings.HasPrefix(row, "#") {
 			continue
 		}
-		name, hash, found := strings.Cut(row, ":")
-		if !found || !ValidUsername(name) || hashes[name] != nil || len(hash) != 60 {
+		name, rest, found := strings.Cut(row, ":")
+		hash, key, hasKey := strings.Cut(rest, ":")
+		if !hasKey {
+			key = name
+		}
+		if _, duplicate := users[name]; !found || duplicate || !ValidUsername(name) ||
+			!ValidUsername(key) || keys[key] || len(hash) != 60 {
 			return nil, fmt.Errorf("invalid or duplicate user on line %d", i+1)
 		}
 		cost, err := bcrypt.Cost([]byte(hash))
 		if err != nil || cost < 10 || cost > 14 {
 			return nil, fmt.Errorf("use a bcrypt password hash on line %d", i+1)
 		}
-		hashes[name] = []byte(hash)
+		users[name] = account{key: key, hash: []byte(hash)}
+		keys[key] = true
 	}
-	if len(hashes) == 0 || len(hashes) > 128 {
+	if len(users) == 0 || len(users) > 128 {
 		return nil, errors.New("configure between 1 and 128 users")
 	}
-	return hashes, nil
+	return users, nil
 }
 
 func setAuthCookie(w http.ResponseWriter, r *http.Request, name, path, value string, maxAge int) {
@@ -157,7 +172,8 @@ func (a *Accounts) lookup(r *http.Request) (viewer, bool) {
 	if !found {
 		return viewer{}, false
 	}
-	return viewer{Store: a.users[session.user].store, Name: session.user, Logout: token.SessionCSRF(cookie.Value, "overlook-sign-out")}, true
+	user := a.users[session.user]
+	return viewer{Store: user.store, Name: session.user, key: user.accountKey(session.user), Logout: token.SessionCSRF(cookie.Value, "overlook-sign-out")}, true
 }
 
 func (a *Accounts) issue(w http.ResponseWriter, r *http.Request, username string) bool {

@@ -183,7 +183,7 @@ func (source TaskSource) tasks() ([]externalTask, error) {
 }
 
 func (s *Service) allowedTaskSources(v viewer) []TaskSource {
-	user := v.Name
+	user := v.accountKey()
 	if user == "" && s.protected {
 		user = "owner"
 	}

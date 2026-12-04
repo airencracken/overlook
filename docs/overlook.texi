@@ -1,0 +1,90 @@
+\input texinfo
+@setfilename overlook.info
+@settitle Overlook
+@c SPDX-License-Identifier: AGPL-3.0-or-later
+@dircategory Comfyware
+@direntry
+* Overlook: (overlook). personal start page.
+@end direntry
+
+@node Top
+@top Overlook
+
+Overlook serves a personal start page. The HTTP listener defaults to 127.0.0.1:8086.
+
+@menu
+* Dashboard from curl::
+* SSH::
+* Account recovery::
+@end menu
+
+@node Dashboard from curl
+@chapter Dashboard from curl
+
+Sign in in a browser and open Settings, then Terminal access.
+Create a read-only HTTP token and save the value in a private file at ~/.config/overlook/token with mode 0600.
+The token is displayed once.
+
+@example
+printf 'Authorization: Bearer %s\n' "$(cat "$HOME/.config/overlook/token")" |
+  curl -fsS -H @@- 'https://overlook.example.org/terminal?format=ansi&width=100'
+@end example
+
+Use /terminal/pages/PAGE_ID for one page or /terminal/widgets/WIDGET_ID for one widget.
+Change format to text for plain output or json for structured data.
+The width is between 20 and 240 columns.
+Use a trusted HTTPS URL for remote requests.
+
+ANSI uses your saved colors and light or dark theme.
+Cards follow your dashboard columns and wide widgets, with fewer columns on narrower terminals.
+The System theme uses the dark variant in terminal output.
+
+@example
+overlook once --url https://overlook.example.org \
+  --token-file "$HOME/.config/overlook/token" --widget notes --format json
+@end example
+
+The notes widget ID is an example.
+List the dashboard in JSON to find your page and widget IDs.
+
+
+@node SSH
+@chapter SSH
+
+Build with USE=ssh on Gentoo.
+In browser Settings, open Terminal access and add your OpenSSH public key.
+Set OVERLOOK_SSH_ADDR in the service configuration and restart.
+Loopback is useful for tests.
+For remote access, bind to a reachable interface and allow the SSH port.
+
+@example
+OVERLOOK_SSH_ADDR="127.0.0.1:2222"
+ssh -p 2222 alice@@overlook.example.org
+@end example
+
+Use Tab to change pages, arrow keys to select widgets, r to refresh, and q to quit.
+The SSH host key defaults to ssh-host-ed25519 in the data directory.
+Set OVERLOOK_SSH_HOST_KEY to use a different private file.
+
+
+@node Account recovery
+@chapter Account recovery
+
+Stop Overlook before changing local credentials.
+The commands use OVERLOOK_DATA_DIR and OVERLOOK_USERS_FILE.
+Use --data-dir and --users-file when invoking them outside the service environment.
+
+@example
+overlook list-users --users-file /etc/overlook/users
+overlook rename-user --data-dir /var/lib/overlook \
+  --users-file /etc/overlook/users owner alice
+overlook reset-password --data-dir /var/lib/overlook \
+  --users-file /etc/overlook/users alice
+@end example
+
+Restart after the change.
+The dashboard, terminal credentials, and linked Community sign-in identity stay with the account after a rename.
+Resetting prompts for a new password with echo disabled.
+For a single-password installation, use owner with --owner-password-file.
+
+@bye

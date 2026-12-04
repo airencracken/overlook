@@ -47,7 +47,7 @@ func readLegacyTerminalAccess(path string, accounts *Accounts, protected bool) (
 		name := user.Username
 		known := protected && name == "owner"
 		if accounts != nil {
-			_, known = accounts.users[name]
+			known = accounts.nameForKey(name) != ""
 		}
 		if !known || seen[name] || len(user.TokenHashes)+len(user.SSHKeys) == 0 || len(user.TokenHashes)+len(user.SSHKeys) > 16 {
 			return nil, fmt.Errorf("invalid terminal credentials for account %q", name)
@@ -107,7 +107,7 @@ func ReadTerminalToken(path string) (string, error) {
 func (s *Service) accountViewer(name string) (viewer, bool) {
 	if s.accounts != nil {
 		account, ok := s.accounts.users[name]
-		return viewer{Store: account.store, Name: name}, ok
+		return viewer{Store: account.store, Name: name, key: account.accountKey(name)}, ok
 	}
 	if s.protected && name == "owner" {
 		return viewer{Store: s.owner, Name: name}, true
@@ -123,8 +123,11 @@ func (s *Service) tokenViewer(r *http.Request) (viewer, bool) {
 	if !tokenShape(value) {
 		return viewer{}, false
 	}
-	name, _ := s.terminal.lookup(r.Context(), "token", token.Hash(value))
-	return s.accountViewer(name)
+	key, _ := s.terminal.lookup(r.Context(), "token", token.Hash(value))
+	if s.accounts != nil {
+		return s.accountViewer(s.accounts.nameForKey(key))
+	}
+	return s.accountViewer(key)
 }
 
 func terminalUnauthorized(w http.ResponseWriter) {

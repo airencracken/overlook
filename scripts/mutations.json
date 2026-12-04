@@ -34,8 +34,8 @@
   {
     "name": "allow a named user to see the owner dashboard",
     "file": "internal/dashboard/accounts.go",
-    "before": "Store: a.users[session.user].store,",
-    "after": "Store: a.users[\"owner\"].store,",
+    "before": "return viewer{Store: user.store, Name: session.user,",
+    "after": "return viewer{Store: a.users[\"owner\"].store, Name: session.user,",
     "package": "./internal/dashboard",
     "run": "^TestNamedAccountsKeepDashboardsSeparate$"
   },
@@ -106,8 +106,8 @@
   {
     "name": "terminal tokens always get the owner dashboard",
     "file": "internal/dashboard/terminal_access.go",
-    "before": "return s.accountViewer(name)",
-    "after": "return s.accountViewer(map[bool]string{true: \"owner\"}[name != \"\"])",
+    "before": "return s.accountViewer(s.accounts.nameForKey(key))",
+    "after": "return s.accountViewer(map[bool]string{true: \"owner\"}[key != \"\"])",
     "package": "./internal/dashboard",
     "run": "^TestTerminalRepresentationsAndAccountIsolation$"
   },
@@ -126,5 +126,45 @@
     "after": "DELETE FROM terminal_credentials WHERE ? IS NOT NULL AND id=?",
     "package": "./internal/dashboard",
     "run": "^TestCredentialSettingsEnrollAndRevokeWithoutRestart$"
+  },
+  {
+    "name": "renaming keeps the dashboard binding",
+    "file": "internal/dashboard/account_file.go",
+    "before": "if key := user.accountKey(previous); key != next {",
+    "after": "if key := user.accountKey(previous); key != previous {",
+    "package": "./internal/dashboard",
+    "run": "^TestRenameAccountKeepsDashboardTerminalCredentialsAndIdentity$"
+  },
+  {
+    "name": "duplicate account keys are rejected",
+    "file": "internal/dashboard/accounts.go",
+    "before": "!ValidUsername(key) || keys[key] || len(hash)",
+    "after": "!ValidUsername(key) || len(hash)",
+    "package": "./internal/dashboard",
+    "run": "^TestAccountChangesValidateAndPreserveFile$"
+  },
+  {
+    "name": "stale credential writes are rejected",
+    "file": "internal/dashboard/account_file.go",
+    "before": "!os.SameFile(info, latest) || info.Mode() != latest.Mode() || !bytes.Equal(current, old)",
+    "after": "!os.SameFile(info, latest) || info.Mode() != latest.Mode() || !bytes.Equal(current, current)",
+    "package": "./internal/dashboard",
+    "run": "^TestCredentialAtomicUpdateRejectsAConcurrentReplacement$"
+  },
+  {
+    "name": "ANSI respects the saved dashboard palette",
+    "file": "internal/dashboard/terminal_style.go",
+    "before": "ui.SiteDefault(style.palette, ui.Sage)",
+    "after": "ui.SiteDefault(\"\", ui.Sage)",
+    "package": "./internal/dashboard",
+    "run": "^TestTerminalANSIUsesSavedThemePaletteAndColumns$"
+  },
+  {
+    "name": "ANSI respects wide widgets",
+    "file": "internal/dashboard/terminal_style.go",
+    "before": "span = min(2, columns)",
+    "after": "span = 1",
+    "package": "./internal/dashboard",
+    "run": "^TestTerminalANSIUsesSavedThemePaletteAndColumns$"
   }
 ]

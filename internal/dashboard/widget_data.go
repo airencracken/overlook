@@ -15,6 +15,7 @@ type widgetData struct {
 	Data   any    `json:"data,omitempty"`
 	Error  string `json:"error,omitempty"`
 	status int
+	wide   bool
 }
 
 type weatherData struct {
@@ -52,7 +53,7 @@ type placeData struct {
 // readWidget takes a snapshot already selected for the authenticated viewer.
 // Web JSON, static output, and the SSH dashboard share these provider calls.
 func (s *Service) readWidget(ctx context.Context, v viewer, d Dashboard, widget Widget, now time.Time) widgetData {
-	result := widgetData{ID: widget.ID, Kind: widget.Kind, Title: widget.Title, status: http.StatusOK}
+	result := widgetData{ID: widget.ID, Kind: widget.Kind, Title: widget.Title, status: http.StatusOK, wide: widget.Wide}
 	switch widget.Kind {
 	case "weather":
 		provider := s.connectors.provider(d.Providers.Weather)

@@ -9,7 +9,7 @@ Overlook is a self-hosted home page from Comfyware to check throughout the day. 
 
 [Comfyware](https://comfyware.org/) · [Project page](https://comfyware.org/overlook/) · [Help and bugs](https://github.com/airencracken/overlook/issues) · [Sponsor on Ko-fi](https://ko-fi.com/airencracken)
 
-Current release **[0.2.0](https://github.com/airencracken/overlook/releases/tag/v0.2.0)** · [Release notes](docs/release-notes.md)
+Current release **[0.3.0](https://github.com/airencracken/overlook/releases/tag/v0.3.0)** · [Release notes](docs/release-notes.md)
 
 iGoogle inspired the personal widget page. [Glance](https://github.com/glanceapp/glance) is an inspiration for gathering feeds, weather, and other information you check throughout the day.
 
@@ -88,7 +88,17 @@ OVERLOOK_USERS_FILE=./users.txt ./overlook
 
 Usernames begin with a lowercase letter and can include lowercase letters, digits, hyphens, and underscores. Choose a password of at least 12 characters and at most 72 bytes. Add or remove lines to manage accounts, then restart. Users sign in again after a restart.
 
-Each user has separate pages, preferences, widgets, and JSON backups. The `owner` account uses `data/dashboard.json`, including the existing dashboard if you are adding named accounts to an instance. Other dashboards live under `data/users/<username>/dashboard.json`. With `OVERLOOK_USERS_FILE` set, the accounts file controls access.
+Use `overlook list-users` to see the local logins. Stop Overlook before
+running `overlook reset-password USERNAME` or `overlook rename-user OLD_NAME NEW_NAME`,
+then start it again. Pass `--users-file` and `--data-dir` when the service settings
+are unavailable in your shell. Resetting in single-password mode uses the username
+`owner` and the configured `OVERLOOK_PASSWORD_FILE` or `--owner-password-file`.
+
+A rename keeps the account's dashboard, task-source access, terminal credentials,
+and linked Community sign-in identity. The command retains the original account
+key as a third field in the users file. Keep that field when editing the file.
+
+Each user has separate pages, preferences, widgets, and JSON backups. The account with the `owner` key uses `data/dashboard.json`, including the existing dashboard if you are adding named accounts to an instance. Other dashboards live under `data/users/<account-key>/dashboard.json`. With `OVERLOOK_USERS_FILE` set, the accounts file controls access.
 
 The prototype was called Hearthstead. Overlook opens its existing dashboard data and JSON backups. The old `HEARTHSTEAD_` environment variables are accepted when the matching `OVERLOOK_` setting is empty.
 

@@ -25,7 +25,7 @@ import (
 	"github.com/airencracken/overlook/internal/dashboard"
 )
 
-var version = "0.2.0"
+var version = "0.3.0"
 
 func option(key, fallback string) string {
 	if value := os.Getenv(key); value != "" {
@@ -64,6 +64,8 @@ func run() error {
 		switch os.Args[1] {
 		case "user-hash":
 			return userHash(os.Args[2:])
+		case "list-users", "rename-user", "reset-password":
+			return manageAccounts(os.Args[1], os.Args[2:], os.Stdout)
 		case "once", "--once":
 			return renderOnce(os.Args[2:], os.Stdout, os.Stderr)
 		case "terminal-token":
@@ -74,6 +76,12 @@ func run() error {
 	data := flag.String("data-dir", setting("DATA_DIR", "./data"), "dashboard data directory")
 	showVersion := flag.Bool("version", false, "print the program version")
 	sshAddress := flag.String("ssh-addr", option("OVERLOOK_SSH_ADDR", ""), "optional SSH listen address")
+	flag.Usage = func() {
+		fmt.Fprintln(flag.CommandLine.Output(), "Usage: overlook [server flags] or overlook COMMAND [flags]")
+		fmt.Fprintln(flag.CommandLine.Output(), "Commands: once, list-users, reset-password, rename-user, user-hash, terminal-token")
+		fmt.Fprintln(flag.CommandLine.Output(), "Run overlook COMMAND --help for command options.")
+		flag.PrintDefaults()
+	}
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version)
@@ -119,16 +127,9 @@ func run() error {
 		links = append(links, dashboard.Link{Label: app.Name(), URL: app.URL})
 	}
 
-	if err := os.MkdirAll(*data, 0700); err != nil {
-		return err
-	}
-	lock := flock.New(filepath.Join(*data, ".lock"))
-	locked, err := lock.TryLock()
+	lock, err := lockData(*data)
 	if err != nil {
 		return err
-	}
-	if !locked {
-		return errors.New("another process is using this data directory")
 	}
 	defer lock.Close()
 	store, err := dashboard.Open(*data, links)
@@ -195,6 +196,23 @@ func run() error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	return errors.Join(serveErr, server.Shutdown(shutdown))
+}
+
+func lockData(data string) (*flock.Flock, error) {
+	if err := os.MkdirAll(data, 0700); err != nil {
+		return nil, err
+	}
+	lock := flock.New(filepath.Join(data, ".lock"))
+	locked, err := lock.TryLock()
+	if err != nil {
+		lock.Close()
+		return nil, err
+	}
+	if !locked {
+		lock.Close()
+		return nil, errors.New("another process is using this data directory")
+	}
+	return lock, nil
 }
 
 func main() {

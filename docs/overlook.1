@@ -19,10 +19,74 @@ overlook \- self-hosted start page and terminal dashboard
 .br
 .B overlook user-hash
 .I username
+.br
+.B overlook list-users
+.br
+.B overlook rename-user
+.I old-username new-username
+.br
+.B overlook reset-password
+.I username
 .SH DESCRIPTION
-Overlook serves personalized pages of links, weather, feeds, clocks and tasks.
-The HTTP service defaults to 127.0.0.1:8086. SSH is enabled by setting an
-SSH listen address and enrolling a public key for an existing account.
+Overlook serves a personal start page. The HTTP listener defaults to 127.0.0.1:8086.
+.SH "DASHBOARD FROM CURL"
+Sign in in a browser and open Settings, then Terminal access.
+Create a read\-only HTTP token and save the value in a private file at ~/.config/overlook/token with mode 0600.
+The token is displayed once.
+.PP
+.nf
+printf 'Authorization: Bearer %s\en' "$(cat "$HOME/.config/overlook/token")" |
+  curl \-fsS \-H @\- 'https://overlook.example.org/terminal?format=ansi&width=100'
+.fi
+.PP
+Use /terminal/pages/PAGE_ID for one page or /terminal/widgets/WIDGET_ID for one widget.
+Change format to text for plain output or json for structured data.
+The width is between 20 and 240 columns.
+Use a trusted HTTPS URL for remote requests.
+.PP
+ANSI uses your saved colors and light or dark theme.
+Cards follow your dashboard columns and wide widgets, with fewer columns on narrower terminals.
+The System theme uses the dark variant in terminal output.
+.PP
+.nf
+overlook once \-\-url https://overlook.example.org \e
+  \-\-token\-file "$HOME/.config/overlook/token" \-\-widget notes \-\-format json
+.fi
+.PP
+The notes widget ID is an example.
+List the dashboard in JSON to find your page and widget IDs.
+.SH "SSH"
+Build with USE=ssh on Gentoo.
+In browser Settings, open Terminal access and add your OpenSSH public key.
+Set OVERLOOK_SSH_ADDR in the service configuration and restart.
+Loopback is useful for tests.
+For remote access, bind to a reachable interface and allow the SSH port.
+.PP
+.nf
+OVERLOOK_SSH_ADDR="127.0.0.1:2222"
+ssh \-p 2222 alice@overlook.example.org
+.fi
+.PP
+Use Tab to change pages, arrow keys to select widgets, r to refresh, and q to quit.
+The SSH host key defaults to ssh\-host\-ed25519 in the data directory.
+Set OVERLOOK_SSH_HOST_KEY to use a different private file.
+.SH "ACCOUNT RECOVERY"
+Stop Overlook before changing local credentials.
+The commands use OVERLOOK_DATA_DIR and OVERLOOK_USERS_FILE.
+Use \-\-data\-dir and \-\-users\-file when invoking them outside the service environment.
+.PP
+.nf
+overlook list\-users \-\-users\-file /etc/overlook/users
+overlook rename\-user \-\-data\-dir /var/lib/overlook \e
+  \-\-users\-file /etc/overlook/users owner alice
+overlook reset\-password \-\-data\-dir /var/lib/overlook \e
+  \-\-users\-file /etc/overlook/users alice
+.fi
+.PP
+Restart after the change.
+The dashboard, terminal credentials, and linked Community sign\-in identity stay with the account after a rename.
+Resetting prompts for a new password with echo disabled.
+For a single\-password installation, use owner with \-\-owner\-password\-file.
 .SH COMMANDS
 .TP
 .B once
@@ -59,4 +123,4 @@ instance's data directory.
 Zero on success. A nonzero exit status indicates an invalid argument,
 request failure or other error.
 .SH SEE ALSO
-The terminal and deployment guides in the Overlook documentation.
+.B info overlook

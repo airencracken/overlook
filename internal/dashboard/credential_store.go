@@ -105,7 +105,7 @@ func (a *TerminalAccess) initialize(ctx context.Context, legacyFile string, acco
 		}
 		known := ownerProtected && username == "owner"
 		if accounts != nil {
-			_, known = accounts.users[username]
+			known = accounts.nameForKey(username) != ""
 		}
 		if !known {
 			remove = append(remove, username)

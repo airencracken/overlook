@@ -1,3 +1,5 @@
+//go:build !no_ssh
+
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 package dashboard
@@ -25,8 +27,9 @@ func (s *Service) NewSSHServer(hostKey string) (*ssh.Server, error) {
 	}
 	options := []ssh.Option{
 		wish.WithPublicKeyAuth(func(ctx ssh.Context, key ssh.PublicKey) bool {
-			name, _ := s.terminal.lookup(ctx, "key", cryptossh.FingerprintSHA256(key))
-			return name != "" && name == ctx.User()
+			owner, _ := s.terminal.lookup(ctx, "key", cryptossh.FingerprintSHA256(key))
+			v, ok := s.accountViewer(ctx.User())
+			return ok && owner == v.accountKey()
 		}),
 		wish.WithIdleTimeout(15 * time.Minute),
 		wish.WithMaxTimeout(2 * time.Hour),
@@ -58,7 +61,7 @@ func (s *Service) sshSession(next ssh.Handler) ssh.Handler {
 			wish.Fatalln(session, "SSH authentication required.")
 			return
 		}
-		untrack, err := s.terminal.track(session.Context(), session.User(), cryptossh.FingerprintSHA256(session.PublicKey()), conn)
+		untrack, err := s.terminal.track(session.Context(), v.accountKey(), cryptossh.FingerprintSHA256(session.PublicKey()), conn)
 		if err != nil {
 			wish.Fatalln(session, "This SSH key is no longer enrolled.")
 			return
@@ -211,7 +214,7 @@ func (m *terminalModel) reload() {
 
 func (m terminalModel) View() tea.View {
 	width, height := min(240, max(1, m.width)), max(1, m.height)
-	style := terminalStyle{width: width, color: m.color, palette: m.dashboard.Palette}
+	style := terminalStyle{width: width, color: m.color, palette: m.dashboard.Palette, theme: m.dashboard.Theme}
 	page := m.dashboard.Pages[m.page]
 	header := "Overlook  " + terminalText(page.Name, false)
 	var sidebar int

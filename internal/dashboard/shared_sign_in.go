@@ -42,14 +42,18 @@ func OpenSharedSignIn(dataDir, baseURL string, accounts *Accounts) (*sql.DB, err
 	if err != nil {
 		return nil, err
 	}
-	userIDs, err := syncIdentityUsers(db, accounts.users)
+	usersByKey := make(map[string]account, len(accounts.users))
+	for name, user := range accounts.users {
+		usersByKey[user.accountKey(name)] = user
+	}
+	userIDs, err := syncIdentityUsers(db, usersByKey)
 	if err != nil {
 		db.Close()
 		return nil, err
 	}
 	names := make(map[int64]string, len(userIDs))
 	for name, id := range userIDs {
-		names[id] = name
+		names[id] = accounts.nameForKey(name)
 	}
 	auth, err := sharedoidc.FromEnvironment(prefix, baseURL, db, suite.AuthHooks{
 		Current: func(r *http.Request) (int64, string) {
@@ -58,7 +62,7 @@ func OpenSharedSignIn(dataDir, baseURL string, accounts *Accounts) (*sql.DB, err
 				return 0, ""
 			}
 			cookie, _ := r.Cookie(sessionCookie)
-			return userIDs[user.Name], cookie.Value
+			return userIDs[user.accountKey()], cookie.Value
 		},
 		CSRF: func(r *http.Request) (string, string) {
 			cookie, err := r.Cookie(sessionCookie)
