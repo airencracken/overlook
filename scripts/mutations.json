@@ -1,5 +1,21 @@
 [
   {
+    "name": "let people skip the invitation in invitation-only mode",
+    "file": "internal/dashboard/registration_store.go",
+    "before": "if mode == joinInvite || code != \"\" {",
+    "after": "if code != \"\" {",
+    "package": "./internal/dashboard",
+    "run": "^TestRegistrationInviteRedemptionIsAtomic$"
+  },
+  {
+    "name": "highlight the first day of the calendar instead of today",
+    "file": "internal/dashboard/terminal_render.go",
+    "before": "if day == date.Day() {",
+    "after": "if day == 1 {",
+    "package": "./internal/dashboard",
+    "run": "^TestTerminalCalendarHighlightsOnlyToday$"
+  },
+  {
     "name": "task list access follows the source account allowlist",
     "file": "internal/dashboard/task_sources.go",
     "before": "user != \"\" && slices.Contains(source.Users, user)",

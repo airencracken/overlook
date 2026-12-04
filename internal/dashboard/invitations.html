@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" data-comfy-app="overlook" data-theme="{{.Theme}}" {{.Palette}}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Invitations | Overlook</title>
+  <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="stylesheet" href="/static/comfyware/components.css">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/comfyware/palettes.css">
+</head>
+<body>
+  <main class="sign-in">
+    <a class="brand" href="/"><img class="mark" src="/static/lookout.webp" width="40" height="40" alt=""> Overlook</a>
+    <h1>Invitations</h1>
+    {{if .Message}}<p class="status error" role="alert">{{.Message}}</p>{{end}}
+    {{if .Link}}
+    <section class="fields" aria-labelledby="invite-ready">
+      <h2 id="invite-ready">Invitation ready</h2>
+      <label for="invite-link">Link shown once</label>
+      <input id="invite-link" type="text" value="{{.Link}}" readonly>
+      <a href="{{.Link}}">Invitation link</a>
+    </section>
+    {{end}}
+    <section aria-labelledby="signup-heading">
+      <h2 id="signup-heading">Registration</h2>
+      <form action="/settings/invitations/mode" method="post" class="fields">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <div class="field">
+          <label for="join-mode">Who can create an account</label>
+          <select id="join-mode" name="mode">
+            <option value="invite" {{if eq .Mode "invite"}}selected{{end}}>People with an invitation</option>
+            <option value="open" {{if eq .Mode "open"}}selected{{end}}>Anyone</option>
+            <option value="closed" {{if eq .Mode "closed"}}selected{{end}}>No one</option>
+          </select>
+        </div>
+        <button class="button" type="submit">Save registration settings</button>
+      </form>
+    </section>
+    {{if ne .Mode "closed"}}
+    <section aria-labelledby="create-invite">
+      <h2 id="create-invite">Create a single-use invitation</h2>
+      <form action="/settings/invitations/create" method="post" class="fields">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <div class="field"><label for="invite-label">Label (optional)</label><input id="invite-label" name="label" value="{{.Label}}" maxlength="64"></div>
+        <div class="field">
+          <label for="invite-days">Expires after (days)</label>
+          <input id="invite-days" type="number" name="expires_days" min="0" max="{{.MaxDays}}" value="{{.Days}}" aria-describedby="expiry-hint">
+          <small id="expiry-hint">Leave blank or enter 0 for no expiry.</small>
+        </div>
+        <button class="button primary" type="submit">Create invitation</button>
+      </form>
+    </section>
+    {{end}}
+    <section aria-labelledby="recent-invites">
+      <h2 id="recent-invites">Recent invitations</h2>
+      {{range .Entries}}
+      <article>
+        <p><strong>{{if .Label}}{{.Label}}{{else}}Invitation {{.ID}}{{end}}</strong> · {{.Status.Label}}<br>
+          {{if .Expires}}Expires {{.Expires.Format "2006-01-02 15:04 UTC"}}{{else}}No expiry{{end}}</p>
+        {{if eq .Status "open"}}
+        <form action="/settings/invitations/revoke" method="post">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="id" value="{{.ID}}">
+          <button class="button" type="submit">Revoke invitation</button>
+        </form>
+        {{end}}
+      </article>
+      {{else}}<p>No invitations yet.</p>{{end}}
+    </section>
+    <p><a href="/">Back to your dashboard</a></p>
+  </main>
+</body>
+</html>

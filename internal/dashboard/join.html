@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-comfy-app="overlook" data-palette="sage">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Join | Overlook</title>
+  <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="stylesheet" href="/static/comfyware/components.css">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/comfyware/palettes.css">
+</head>
+<body>
+  <main class="sign-in">
+    <a class="brand" href="/"><img class="mark" src="/static/lookout.webp" width="40" height="40" alt=""> Overlook</a>
+    <h1>Create your account</h1>
+    {{if .Message}}<p class="status error" role="alert">{{.Message}}</p>{{end}}
+    <form action="/join" method="post" class="fields">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      {{if or .RequireInvite .Code}}
+      <div class="field"><label for="code">Invitation code</label><input id="code" name="code" value="{{.Code}}" autocomplete="off" maxlength="64" required></div>
+      {{end}}
+      <div class="field">
+        <label for="user">Username</label>
+        <input id="user" name="user" value="{{.Name}}" autocomplete="username" maxlength="32" pattern="[a-z][a-z0-9_\-]{0,31}" aria-describedby="username-hint" required>
+        <small id="username-hint">Start with a lowercase letter. Use lowercase letters, numbers, hyphens or underscores.</small>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="72" aria-describedby="password-hint" required>
+        <small id="password-hint">Use at least 12 characters.</small>
+      </div>
+      <button class="button primary" type="submit">Create account</button>
+    </form>
+    <p><a href="/login">Back to sign-in</a></p>
+  </main>
+</body>
+</html>

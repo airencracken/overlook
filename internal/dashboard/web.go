@@ -24,7 +24,7 @@ import (
 	"github.com/airencracken/comfylib/websearch"
 )
 
-//go:embed index.html login.html credentials.html static/*
+//go:embed index.html login.html join.html invitations.html credentials.html static/*
 var assets embed.FS
 
 type Config struct {
@@ -89,6 +89,12 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 		mux.HandleFunc("GET /login", config.Accounts.login)
 		mux.HandleFunc("POST /login", config.Accounts.login)
 		mux.HandleFunc("POST /logout", config.Accounts.logout)
+		if config.Accounts.registration != nil {
+			mux.HandleFunc("GET /join", config.Accounts.join)
+			mux.HandleFunc("POST /join", config.Accounts.join)
+			mux.HandleFunc("GET /settings/invitations", s.invitationSettings)
+			mux.HandleFunc("POST /settings/invitations/{action}", s.invitationSettings)
+		}
 		if s.sharedSignIn {
 			config.Accounts.registerSharedSignIn(mux)
 		}
@@ -130,6 +136,8 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 		if config.Accounts != nil {
 			switch {
 			case r.URL.Path == "/login", r.URL.Path == "/logout", strings.HasPrefix(r.URL.Path, "/static/"):
+				mux.ServeHTTP(w, r)
+			case config.Accounts.registration != nil && r.URL.Path == "/join":
 				mux.ServeHTTP(w, r)
 			case s.sharedSignIn && strings.HasPrefix(r.URL.Path, "/auth/shared/"):
 				mux.ServeHTTP(w, r)
@@ -194,6 +202,7 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	user := currentViewer(r)
 	dashboard := user.Store.Snapshot()
+	manageInvites := s.accounts != nil && s.accounts.registration != nil && user.accountKey() == s.accounts.registration.adminKey
 	data := struct {
 		Theme          string
 		Apps           []suite.App
@@ -201,7 +210,8 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 		User           viewer
 		SharedSignIn   bool
 		TerminalAccess bool
-	}{dashboard.Theme, s.apps, ui.PaletteAttrs(ui.SiteDefault(dashboard.Palette, ui.Sage)), user, s.sharedSignIn, s.terminal != nil}
+		ManageInvites  bool
+	}{dashboard.Theme, s.apps, ui.PaletteAttrs(ui.SiteDefault(dashboard.Palette, ui.Sage)), user, s.sharedSignIn, s.terminal != nil, manageInvites}
 	if err := index.Execute(w, data); err != nil {
 		slog.Warn("could not render dashboard", "error", err)
 	}

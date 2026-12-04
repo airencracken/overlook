@@ -1,7 +1,9 @@
-# Overlook 0.3.0
+# Overlook 0.4.0
 
-- Read your dashboard in ANSI cards with its saved color palette and theme. The layout follows your page columns and wide widgets, adapting to the terminal width. Weather cards show conditions and daily ranges.
-- Use `overlook list-users`, `rename-user`, and `reset-password` to manage local logins. Renaming preserves the dashboard, terminal credentials, task-source access, and linked Community sign-in. Stop the service before changing credentials.
-- See the manual and Info guide for examples of curl token authentication, SSH, and account recovery. On Gentoo, the `ssh` USE flag controls whether the SSH listener is built.
+Named-account sites start with invite-only registration. Open **Invitations** from the owner’s username menu to create or revoke a single-use link, open signup, or close registration. New members get a private dashboard and can link ComfySSO after their first local sign-in.
 
-Use [the terminal guide](terminal.md) to get started. Back up the private users file and data directory before upgrading.
+The ANSI calendar highlights today with the saved palette’s accent color. Narrow cards show a compact date. The manual and Info guide cover registration and account recovery.
+
+Back up the stopped instance’s data directory and users file. `registration.db` stores web-created accounts, registration settings, and invitations.
+
+This release uses Comfylib 0.12.0.

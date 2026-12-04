@@ -9,7 +9,7 @@ Overlook is a self-hosted home page from Comfyware to check throughout the day. 
 
 [Comfyware](https://comfyware.org/) · [Project page](https://comfyware.org/overlook/) · [Help and bugs](https://github.com/airencracken/overlook/issues) · [Sponsor on Ko-fi](https://ko-fi.com/airencracken)
 
-Current release **[0.3.0](https://github.com/airencracken/overlook/releases/tag/v0.3.0)** · [Release notes](docs/release-notes.md)
+Current release **[0.4.0](https://github.com/airencracken/overlook/releases/tag/v0.4.0)** · [Release notes](docs/release-notes.md)
 
 iGoogle inspired the personal widget page. [Glance](https://github.com/glanceapp/glance) is an inspiration for gathering feeds, weather, and other information you check throughout the day.
 
@@ -66,6 +66,8 @@ Custom map URLs use `{latitude}` and `{longitude}`. Custom directions URLs use `
 | `OVERLOOK_DATA_DIR` | `./data` | Persistent data directory. Also available as `-data-dir`. |
 | `OVERLOOK_USERS_FILE` | Unset | Path to a private file of named accounts, one `username:bcrypt-hash` per line. |
 | `OVERLOOK_PASSWORD_FILE` | Unset | Path to a private one-line password for the single `owner` account when named accounts are disabled. |
+| `OVERLOOK_ADMIN_USER` | Account with the `owner` key | Named account that manages invitations and registration settings. Set this when the users file has no `owner` key. |
+| `OVERLOOK_BASE_URL` | Unset | Public HTTPS origin for shareable invitations and optional Community sign-in. HTTP loopback origins work for local use. |
 | `OVERLOOK_APPS` | Unset | Comfylib suite links, for example `[{"id":"tidings","url":"https://tidings.example.com"}]`. These are always listed in Apps when configured and seed Quick links on first run. |
 | `OVERLOOK_PROVIDERS_FILE` | Unset | Private JSON file with additional weather or place search providers. |
 | `OVERLOOK_TASK_SOURCES_FILE` | Unset | Private JSON file with Taskwarrior or todo.txt exports and their allowed accounts. |
@@ -88,17 +90,36 @@ OVERLOOK_USERS_FILE=./users.txt ./overlook
 
 Usernames begin with a lowercase letter and can include lowercase letters, digits, hyphens, and underscores. Choose a password of at least 12 characters and at most 72 bytes. Add or remove lines to manage accounts, then restart. Users sign in again after a restart.
 
-Use `overlook list-users` to see the local logins. Stop Overlook before
-running `overlook reset-password USERNAME` or `overlook rename-user OLD_NAME NEW_NAME`,
-then start it again. Pass `--users-file` and `--data-dir` when the service settings
-are unavailable in your shell. Resetting in single-password mode uses the username
-`owner` and the configured `OVERLOOK_PASSWORD_FILE` or `--owner-password-file`.
+Use `overlook list-users` to see local logins. Stop Overlook before running
+`overlook reset-password USERNAME`, `overlook rename-user OLD_NAME NEW_NAME`, or
+`overlook remove-user USERNAME`, then start it again. Pass `--users-file` and
+`--data-dir` when the service settings are unavailable in your shell. `remove-user`
+revokes access for a web-created account and retains its dashboard files. Manage
+the manually provisioned accounts in the users file. Resetting in single-password
+mode uses `owner` and `OVERLOOK_PASSWORD_FILE` or `--owner-password-file`.
 
 A rename keeps the account's dashboard, task-source access, terminal credentials,
 and linked Community sign-in identity. The command retains the original account
 key as a third field in the users file. Keep that field when editing the file.
 
-Each user has separate pages, preferences, widgets, and JSON backups. The account with the `owner` key uses `data/dashboard.json`, including the existing dashboard if you are adding named accounts to an instance. Other dashboards live under `data/users/<account-key>/dashboard.json`. With `OVERLOOK_USERS_FILE` set, the accounts file controls access.
+Each user has separate pages, preferences, widgets, and JSON backups. The account with the `owner` key uses `data/dashboard.json`, including the existing dashboard if you are adding named accounts to an instance. Other dashboards live under `data/users/<account-key>/dashboard.json`. The users file controls access for manually provisioned accounts.
+
+### Invitations and registration
+
+The owner of a named-account installation can open **Invitations** from the
+username menu. Registration starts in invitation-only mode. You can also allow
+anyone to create an account or close registration, including unspent invitations.
+Every new account has a separate dashboard and regular user permissions.
+
+Set `OVERLOOK_BASE_URL` to the origin you use in your browser to get a complete
+link. Each link admits one person and defaults to seven days. Choose a lifetime
+up to 3,650 days or leave it blank or zero for no expiry. Copy the link when it
+appears. You can revoke it at any time.
+
+Overlook stores web-created accounts, invitations, and the current registration
+mode in `registration.db` in its data directory. Back it up with the rest of the
+data directory. Single-password and loopback-only installations can switch to
+named accounts to use registration.
 
 The prototype was called Hearthstead. Overlook opens its existing dashboard data and JSON backups. The old `HEARTHSTEAD_` environment variables are accepted when the matching `OVERLOOK_` setting is empty.
 
@@ -115,7 +136,11 @@ OVERLOOK_SHARED_CLIENT_SECRET=replace-with-the-issuer-secret
 
 Sign in with your existing password and choose **Community sign-in** in your username menu. Connect your identity once. On future visits, use **Community sign-in** from Overlook's sign-in page. The link belongs to this Overlook account and uses its existing dashboard.
 
-Keep your local password for recovery. Leave all three `OVERLOOK_SHARED_*` variables unset for local sign-in only. Back up `shared-identities.db` with the data directory while Overlook is stopped. When an account is removed from the user file and Overlook restarts with shared sign-in enabled, its identity link is removed.
+Each person must first join Overlook under its registration policy or have the
+operator provision their account. They can link their ComfySSO identity as soon
+as they sign in with their Overlook password.
+
+Keep your local password for recovery. Leave all three `OVERLOOK_SHARED_*` variables unset for local sign-in only. Back up `shared-identities.db` with the data directory while Overlook is stopped. Removing an account revokes its shared sign-in when Overlook restarts.
 
 ### Weather and place search backends
 

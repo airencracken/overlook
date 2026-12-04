@@ -74,6 +74,26 @@ try {
     await page.getByRole('heading', { name: 'Quick links' }).waitFor();
   }
   await signIn('owner');
+  await page.locator('summary').filter({ hasText: /^owner$/ }).click();
+  await page.getByRole('link', { name: 'Invitations', exact: true }).click();
+  const joinMode = page.getByLabel('Who can create an account');
+  assert.equal(await joinMode.inputValue(), 'invite');
+  await page.getByLabel('Expires after (days)').fill('2');
+  const creation = page.waitForResponse((response) => response.url() === `${origin}/settings/invitations/create`);
+  await page.getByRole('button', { name: 'Create invitation', exact: true }).click();
+  assert.equal((await creation).status(), 200, await page.locator('body').innerText());
+  const invitation = await page.getByLabel('Link shown once').inputValue();
+  const guestContext = await browser.newContext();
+  const guestPage = await guestContext.newPage();
+  await guestPage.goto(new URL(invitation, origin).href);
+  await guestPage.getByLabel('Username').fill('invited');
+  await guestPage.getByLabel('Password', { exact: true }).fill('fixture-invited-password');
+  const joining = guestPage.waitForResponse((response) => response.url() === `${origin}/join` && response.request().method() === 'POST');
+  await guestPage.getByRole('button', { name: 'Create account', exact: true }).click();
+  assert.equal((await joining).status(), 303, await guestPage.locator('body').innerText());
+  await guestPage.getByText('Your account is ready.', { exact: false }).waitFor();
+  await guestContext.close();
+  await page.getByRole('link', { name: 'Back to your dashboard' }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('link', { name: 'Terminal access', exact: true }).click();
   await page.getByRole('heading', { name: 'Terminal access', exact: true }).waitFor();

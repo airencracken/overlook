@@ -106,7 +106,7 @@ func ReadTerminalToken(path string) (string, error) {
 
 func (s *Service) accountViewer(name string) (viewer, bool) {
 	if s.accounts != nil {
-		account, ok := s.accounts.users[name]
+		account, ok := s.accounts.findAccount(name)
 		return viewer{Store: account.store, Name: name, key: account.accountKey(name)}, ok
 	}
 	if s.protected && name == "owner" {

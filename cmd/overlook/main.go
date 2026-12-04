@@ -25,7 +25,7 @@ import (
 	"github.com/airencracken/overlook/internal/dashboard"
 )
 
-var version = "0.3.0"
+var version = "0.4.0"
 
 func option(key, fallback string) string {
 	if value := os.Getenv(key); value != "" {
@@ -64,7 +64,7 @@ func run() error {
 		switch os.Args[1] {
 		case "user-hash":
 			return userHash(os.Args[2:])
-		case "list-users", "rename-user", "reset-password":
+		case "list-users", "rename-user", "reset-password", "remove-user":
 			return manageAccounts(os.Args[1], os.Args[2:], os.Stdout)
 		case "once", "--once":
 			return renderOnce(os.Args[2:], os.Stdout, os.Stderr)
@@ -78,7 +78,7 @@ func run() error {
 	sshAddress := flag.String("ssh-addr", option("OVERLOOK_SSH_ADDR", ""), "optional SSH listen address")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "Usage: overlook [server flags] or overlook COMMAND [flags]")
-		fmt.Fprintln(flag.CommandLine.Output(), "Commands: once, list-users, reset-password, rename-user, user-hash, terminal-token")
+		fmt.Fprintln(flag.CommandLine.Output(), "Commands: once, list-users, reset-password, rename-user, remove-user, user-hash, terminal-token")
 		fmt.Fprintln(flag.CommandLine.Output(), "Run overlook COMMAND --help for command options.")
 		flag.PrintDefaults()
 	}
@@ -137,11 +137,17 @@ func run() error {
 		return err
 	}
 	config := dashboard.Config{Password: secret, Apps: apps, Providers: providers, TaskSources: taskSources}
+	baseURL := option("OVERLOOK_BASE_URL", "")
 	if userFile != "" {
 		config.Accounts, err = dashboard.OpenAccounts(userFile, *data, store, links)
 		if err != nil {
 			return fmt.Errorf("OVERLOOK_USERS_FILE: %w", err)
 		}
+		registrationDB, err := config.Accounts.OpenRegistration(*data, baseURL, option("OVERLOOK_ADMIN_USER", ""), links)
+		if err != nil {
+			return fmt.Errorf("registration: %w", err)
+		}
+		defer registrationDB.Close()
 	}
 	config.Terminal, err = dashboard.OpenTerminalAccess(context.Background(), *data, option("OVERLOOK_TERMINAL_ACCESS_FILE", ""), config.Accounts, secret != "")
 	if err != nil {
@@ -150,7 +156,7 @@ func run() error {
 	if config.Terminal != nil {
 		defer config.Terminal.Close()
 	}
-	identityDB, err := dashboard.OpenSharedSignIn(*data, option("OVERLOOK_BASE_URL", ""), config.Accounts)
+	identityDB, err := dashboard.OpenSharedSignIn(*data, baseURL, config.Accounts)
 	if err != nil {
 		return fmt.Errorf("shared sign-in: %w", err)
 	}

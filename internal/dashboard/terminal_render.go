@@ -91,7 +91,7 @@ func widgetText(widget widgetData) string {
 }
 
 func (style terminalStyle) widget(widget widgetData) string {
-	body := widgetText(widget)
+	body := style.widgetBody(widget, style.width, "")
 	return style.title(widget.Title) + "\n" + ansi.Hardwrap(body, style.width, true)
 }
 
@@ -168,7 +168,7 @@ func widgetLines(widget widgetData) string {
 		}
 	case dateData:
 		if data.DaysRemaining == nil {
-			return calendarLines(data.Today)
+			return calendarLines(data.Today, len(calendarWeek), nil)
 		}
 		fmt.Fprintf(&b, "Target date  %s\nToday        %s UTC\nDays until target  %d", data.Date, data.Today, *data.DaysRemaining)
 	case placeData:
@@ -183,15 +183,31 @@ func widgetLines(widget widgetData) string {
 	return b.String()
 }
 
-func calendarLines(today string) string {
-	date, _ := time.Parse(time.DateOnly, today)
+const calendarWeek = "Su Mo Tu We Th Fr Sa"
+
+func calendarLines(today string, width int, highlight func(string) string) string {
+	date, err := time.Parse(time.DateOnly, today)
+	if err != nil {
+		return "Calendar date unavailable."
+	}
+	todayCell := fmt.Sprintf("%2d", date.Day())
+	if highlight != nil {
+		todayCell = highlight(todayCell)
+	}
+	if width < len(calendarWeek) {
+		return fmt.Sprintf("%s\nToday  %s UTC", date.Format("January 2006"), todayCell)
+	}
 	first := time.Date(date.Year(), date.Month(), 1, 0, 0, 0, 0, time.UTC)
 	last := first.AddDate(0, 1, -1).Day()
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\nSu Mo Tu We Th Fr Sa\n", first.Format("January 2006"))
+	fmt.Fprintf(&b, "%s\n%s\n", first.Format("January 2006"), calendarWeek)
 	b.WriteString(strings.Repeat("   ", int(first.Weekday())))
 	for day := 1; day <= last; day++ {
-		fmt.Fprintf(&b, "%2d", day)
+		if day == date.Day() {
+			b.WriteString(todayCell)
+		} else {
+			fmt.Fprintf(&b, "%2d", day)
+		}
 		if (int(first.Weekday())+day)%7 == 0 || day == last {
 			b.WriteByte('\n')
 		} else {

@@ -30,53 +30,82 @@ func manageAccounts(command string, args []string, out io.Writer) error {
 	} else if err != nil {
 		return err
 	}
-	argCount := map[string]int{"list-users": 0, "rename-user": 2, "reset-password": 1}[command]
+	argCount := map[string]int{"list-users": 0, "rename-user": 2, "reset-password": 1, "remove-user": 1}[command]
 	if flags.NArg() != argCount {
-		usage := map[string]string{"list-users": "", "rename-user": " OLD_USERNAME NEW_USERNAME", "reset-password": " USERNAME"}[command]
+		usage := map[string]string{"list-users": "", "rename-user": " OLD_USERNAME NEW_USERNAME", "reset-password": " USERNAME", "remove-user": " USERNAME"}[command]
 		return fmt.Errorf("usage: overlook %s [flags]%s", command, usage)
 	}
 
-	if command == "list-users" {
-		names, err := accountNames(*usersFile, *ownerFile)
+	if *usersFile == "" && (command == "rename-user" || command == "remove-user") {
+		return fmt.Errorf("%s requires OVERLOOK_USERS_FILE or -users-file", command)
+	}
+	if command != "list-users" {
+		lock, err := lockData(*data)
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintln(out, strings.Join(names, "\n"))
-		return err
+		defer lock.Close()
 	}
-
-	if command == "rename-user" && *usersFile == "" {
-		return errors.New("rename-user requires OVERLOOK_USERS_FILE or -users-file")
-	}
-	lock, err := lockData(*data)
+	local, err := accountNames(*usersFile, *ownerFile)
 	if err != nil {
 		return err
 	}
-	defer lock.Close()
+	var members []string
+	if *usersFile != "" {
+		members, err = dashboard.RegisteredAccountNames(*data)
+		if err != nil {
+			return err
+		}
+	}
+	if command == "list-users" {
+		names := append(local, members...)
+		slices.Sort(names)
+		_, err = fmt.Fprintln(out, strings.Join(slices.Compact(names), "\n"))
+		return err
+	}
+
 	name := flags.Arg(0)
+	manual := slices.Contains(local, name)
+	if !manual && !slices.Contains(members, name) {
+		return fmt.Errorf("unknown Overlook account %q", name)
+	}
+	if command == "remove-user" {
+		if manual {
+			return errors.New("remove manually managed accounts from OVERLOOK_USERS_FILE")
+		}
+		if err := dashboard.RemoveRegisteredAccount(*data, name); err != nil {
+			return err
+		}
+		_, err := fmt.Fprintf(out, "Removed access for %s. The dashboard files are retained.\n", name)
+		return err
+	}
 	if command == "rename-user" {
 		next := flags.Arg(1)
-		if err := dashboard.ChangeAccount(*usersFile, name, next, ""); err != nil {
+		if next != name && (slices.Contains(local, next) || slices.Contains(members, next)) {
+			return fmt.Errorf("Overlook account %q already exists", next)
+		}
+		if manual {
+			err = dashboard.ChangeAccount(*usersFile, name, next, "")
+		} else {
+			err = dashboard.ChangeRegisteredAccount(*data, name, next, "")
+		}
+		if err != nil {
 			return err
 		}
 		_, err := fmt.Fprintf(out, "Renamed %s to %s. Start Overlook to sign in with the new username.\n", name, next)
 		return err
 	}
-	names, err := accountNames(*usersFile, *ownerFile)
-	if err != nil {
-		return err
-	}
-	if !slices.Contains(names, name) {
-		return fmt.Errorf("unknown Overlook account %q", name)
-	}
 	secret, err := source.Read(os.Stdin, os.Stderr)
 	if err != nil {
 		return err
 	}
-	if *usersFile == "" {
+	switch {
+	case *usersFile == "":
 		err = dashboard.ResetOwnerPassword(*ownerFile, secret)
-	} else {
+	case manual:
 		err = dashboard.ChangeAccount(*usersFile, name, name, secret)
+	default:
+		err = dashboard.ChangeRegisteredAccount(*data, name, name, secret)
 	}
 	if err != nil {
 		return err

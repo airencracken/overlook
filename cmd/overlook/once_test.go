@@ -8,10 +8,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/airencracken/comfylib/token"
+	"github.com/airencracken/overlook/internal/dashboard"
 )
 
 func TestOnceCommandOutputAndAuthentication(t *testing.T) {
@@ -72,5 +74,29 @@ func TestOnceRejectsUnsafeTargets(t *testing.T) {
 		if _, err := onceURL(raw, "", "notes", "text", 80); err == nil {
 			t.Errorf("accepted unsafe target %q", raw)
 		}
+	}
+}
+
+func TestOnceCalendarUsesTheServerHighlight(t *testing.T) {
+	t.Setenv("OVERLOOK_TOKEN_FILE", "")
+	store, err := dashboard.Open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := store.Snapshot()
+	d.Palette, d.Theme = "slate", "light"
+	d.Pages[0].Widgets = []dashboard.Widget{{ID: "calendar", Kind: "calendar", Title: "Calendar"}}
+	if _, err := store.Save(d); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(dashboard.NewService(store, dashboard.Config{}))
+	t.Cleanup(server.Close)
+	var out, diagnostics bytes.Buffer
+	if err := renderOnce([]string{"--url", server.URL, "--widget", "calendar", "--format", "ansi"}, &out, &diagnostics); err != nil {
+		t.Fatal(err)
+	}
+	highlight := regexp.MustCompile(`\x1b\[[0-9;]*48;2;36;94;182m[ 0-9][0-9]\x1b\[m`)
+	if !highlight.Match(out.Bytes()) || diagnostics.Len() != 0 {
+		t.Fatalf("CLI calendar lost the highlight: %q, %q", out.String(), diagnostics.String())
 	}
 }

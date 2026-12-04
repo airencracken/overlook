@@ -72,6 +72,18 @@ func (style terminalStyle) title(text string) string {
 	return lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(style.colors().accent)).Render(wrapped)
 }
 
+func (style terminalStyle) widgetBody(widget widgetData, width int, afterHighlight string) string {
+	date, ok := widget.Data.(dateData)
+	if !style.color || !ok || date.DaysRemaining != nil || widget.Error != "" || width < len("Today  00 UTC") {
+		return widgetText(widget)
+	}
+	colors := style.colors()
+	highlight := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colors.accentText)).Background(lipgloss.Color(colors.accent))
+	return calendarLines(date.Today, width, func(day string) string {
+		return highlight.Render(day) + afterHighlight
+	})
+}
+
 func padTerminal(text string, width int) string {
 	return text + strings.Repeat(" ", max(0, width-ansi.StringWidth(text)))
 }
@@ -80,7 +92,7 @@ func (style terminalStyle) card(widget widgetData) []string {
 	colors := style.colors()
 	edge := lipgloss.NewStyle().Foreground(lipgloss.Color(colors.border))
 	heading := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colors.accent)).Background(lipgloss.Color(colors.raised))
-	body := lipgloss.NewStyle().Foreground(lipgloss.Color(colors.text)).Background(lipgloss.Color(colors.raised))
+	body := ansi.Style{}.ForegroundColor(lipgloss.Color(colors.text)).BackgroundColor(lipgloss.Color(colors.raised))
 	side := edge.Render("│")
 	rail := strings.Repeat("─", style.width-2)
 	contentWidth := style.width - 4
@@ -89,12 +101,13 @@ func (style terminalStyle) card(widget widgetData) []string {
 		lines = append(lines, side+heading.Render(" "+padTerminal(line, contentWidth)+" ")+side)
 	}
 	lines = append(lines, edge.Render("├"+rail+"┤"))
-	text := widgetText(widget)
+	// The highlighted day resets its colors, so restore the card colors for the rest of the row.
+	text := style.widgetBody(widget, contentWidth, body.String())
 	if weather, ok := widget.Data.(weatherData); ok && widget.Error == "" {
 		text = terminalText(weatherCardText(weather, contentWidth), true)
 	}
 	for _, line := range strings.Split(ansi.Hardwrap(text, contentWidth, true), "\n") {
-		lines = append(lines, side+body.Render(" "+padTerminal(line, contentWidth)+" ")+side)
+		lines = append(lines, side+body.Styled(" "+padTerminal(line, contentWidth)+" ")+side)
 	}
 	return append(lines, edge.Render("╰"+rail+"╯"))
 }

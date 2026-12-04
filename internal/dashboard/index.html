@@ -32,6 +32,7 @@
           <summary>{{.User.Name}}</summary>
           <div class="comfy-menu-panel">
             {{if .SharedSignIn}}<a href="/auth/shared/manage">Community sign-in</a>{{end}}
+            {{if .ManageInvites}}<a href="/settings/invitations">Invitations</a>{{end}}
             <form action="/logout" method="post">
               <input type="hidden" name="csrf" value="{{.User.Logout}}">
               <button class="button" type="submit">Sign out</button>

@@ -66,6 +66,8 @@ func (a account) accountKey(name string) string {
 }
 
 func (a *Accounts) nameForKey(key string) string {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
 	for name, user := range a.users {
 		if user.accountKey(name) == key {
 			return name
@@ -80,12 +82,13 @@ type accountSession struct {
 }
 
 type Accounts struct {
-	shared   *suite.Auth
-	users    map[string]account
-	attempts *ratelimit.Window
-	dummy    []byte
-	mu       sync.Mutex
-	sessions map[string]accountSession
+	shared       *suite.Auth
+	registration *registration
+	users        map[string]account
+	attempts     *ratelimit.Window
+	dummy        []byte
+	mu           sync.RWMutex
+	sessions     map[string]accountSession
 }
 
 // OpenAccounts reads an operator-managed bcrypt user file. The owner account
@@ -145,7 +148,7 @@ func userHashes(raw string) (map[string]account, error) {
 		users[name] = account{key: key, hash: []byte(hash)}
 		keys[key] = true
 	}
-	if len(users) == 0 || len(users) > 128 {
+	if len(users) == 0 || len(users) > maxAccounts {
 		return nil, errors.New("configure between 1 and 128 users")
 	}
 	return users, nil
@@ -163,12 +166,12 @@ func (a *Accounts) lookup(r *http.Request) (viewer, bool) {
 	}
 	key := token.Hash(cookie.Value)
 	a.mu.Lock()
+	defer a.mu.Unlock()
 	session, found := a.sessions[key]
 	if found && !time.Now().Before(session.until) {
 		delete(a.sessions, key)
 		found = false
 	}
-	a.mu.Unlock()
 	if !found {
 		return viewer{}, false
 	}
@@ -181,6 +184,9 @@ func (a *Accounts) issue(w http.ResponseWriter, r *http.Request, username string
 	now := time.Now()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if _, ok := a.users[username]; !ok {
+		return false
+	}
 	for key, session := range a.sessions {
 		if !now.Before(session.until) {
 			delete(a.sessions, key)
@@ -204,7 +210,9 @@ func (a *Accounts) signInPage(w http.ResponseWriter, r *http.Request, status int
 	if err := signInTemplate.Execute(w, struct {
 		CSRF, Message string
 		SharedSignIn  bool
-	}{csrf, message, a.sharedSignInEnabled()}); err != nil {
+		JoinLabel     string
+		Joined        bool
+	}{csrf, message, a.sharedSignInEnabled(), a.joinLabel(r.Context()), r.URL.Query().Get("joined") == "1"}); err != nil {
 		slog.Warn("could not render sign-in", "error", err)
 	}
 }
@@ -226,17 +234,14 @@ func (a *Accounts) login(w http.ResponseWriter, r *http.Request) {
 		a.signInPage(w, r, http.StatusForbidden, "Open this page again to sign in.")
 		return
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
+	host := accountClientHost(r)
 	if allowed, retry := a.attempts.Allow(host); !allowed {
 		w.Header().Set("Retry-After", strconv.Itoa(int(retry.Round(time.Second)/time.Second)+1))
 		a.signInPage(w, r, http.StatusTooManyRequests, "Too many attempts. Try again in a minute.")
 		return
 	}
 	username, secret := r.PostForm.Get("user"), r.PostForm.Get("password")
-	user, exists := a.users[username]
+	user, exists := a.findAccount(username)
 	hash := a.dummy
 	if exists {
 		hash = user.hash
@@ -252,6 +257,21 @@ func (a *Accounts) login(w http.ResponseWriter, r *http.Request) {
 	}
 	setAuthCookie(w, r, loginCookie, "/login", "", -1)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (a *Accounts) findAccount(username string) (account, bool) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	user, ok := a.users[username]
+	return user, ok
+}
+
+func accountClientHost(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }
 
 func parseAccountForm(w http.ResponseWriter, r *http.Request) bool {

@@ -27,6 +27,9 @@ overlook \- self-hosted start page and terminal dashboard
 .br
 .B overlook reset-password
 .I username
+.br
+.B overlook remove-user
+.I username
 .SH DESCRIPTION
 Overlook serves a personal start page. The HTTP listener defaults to 127.0.0.1:8086.
 .SH "DASHBOARD FROM CURL"
@@ -45,6 +48,7 @@ The width is between 20 and 240 columns.
 Use a trusted HTTPS URL for remote requests.
 .PP
 ANSI uses your saved colors and light or dark theme.
+The calendar highlights the current day in your palette's accent color.
 Cards follow your dashboard columns and wide widgets, with fewer columns on narrower terminals.
 The System theme uses the dark variant in terminal output.
 .PP
@@ -70,13 +74,21 @@ ssh \-p 2222 alice@overlook.example.org
 Use Tab to change pages, arrow keys to select widgets, r to refresh, and q to quit.
 The SSH host key defaults to ssh\-host\-ed25519 in the data directory.
 Set OVERLOOK_SSH_HOST_KEY to use a different private file.
+.SH INVITATIONS
+In a named account installation, the owner opens Invitations from the username menu.
+Registration starts in invitation\-only mode. The owner can open or close it.
+Each link admits one person. The default expiry is seven days.
+Choose up to 3650 days or enter zero for no expiry.
+Set OVERLOOK_BASE_URL to the public origin for a complete invitation link.
+People who join can link their ComfySSO identity after signing in locally.
 .SH "ACCOUNT RECOVERY"
 Stop Overlook before changing local credentials.
 The commands use OVERLOOK_DATA_DIR and OVERLOOK_USERS_FILE.
 Use \-\-data\-dir and \-\-users\-file when invoking them outside the service environment.
 .PP
 .nf
-overlook list\-users \-\-users\-file /etc/overlook/users
+overlook list\-users \-\-data\-dir /var/lib/overlook \e
+  \-\-users\-file /etc/overlook/users
 overlook rename\-user \-\-data\-dir /var/lib/overlook \e
   \-\-users\-file /etc/overlook/users owner alice
 overlook reset\-password \-\-data\-dir /var/lib/overlook \e
@@ -87,6 +99,7 @@ Restart after the change.
 The dashboard, terminal credentials, and linked Community sign\-in identity stay with the account after a rename.
 Resetting prompts for a new password with echo disabled.
 For a single\-password installation, use owner with \-\-owner\-password\-file.
+Use remove\-user to revoke a web account while retaining its dashboard files.
 .SH COMMANDS
 .TP
 .B once

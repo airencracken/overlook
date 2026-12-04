@@ -155,4 +155,27 @@ func TestSharedSignInRoutesAndIdentityRoster(t *testing.T) {
 	if err != nil || queryErr != nil || readded["guest"] == id || remaining != 0 {
 		t.Fatal("removed account inherited its previous identity on re-add", err, queryErr)
 	}
+	registration, err := accounts.OpenRegistration(dir, "http://localhost:8086", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { registration.Close() })
+	if err := accounts.joinAccount(t.Context(), "new-member", registrationPassword, ""); err != errInvite {
+		t.Fatalf("the configured issuer changed the invitation requirement: %v", err)
+	}
+	code, err := accounts.registration.invite(t.Context(), "New member", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := accounts.joinAccount(t.Context(), "new-member", registrationPassword, code); err != nil {
+		t.Fatal(err)
+	}
+	newMember := testSession(t, accounts, "new-member")
+	if w := request("GET", "/auth/shared/manage", "", []*http.Cookie{newMember}, ""); w.Code != 200 {
+		t.Fatalf("newly invited member could not link an identity before restart: %d", w.Code)
+	}
+	newAccount, _ := accounts.findAccount("new-member")
+	if err := db.QueryRow("SELECT id FROM users WHERE username=?", newAccount.key).Scan(&id); err != nil {
+		t.Fatalf("identity roster did not add the stable account key: %v", err)
+	}
 }

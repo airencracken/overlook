@@ -46,14 +46,9 @@ func OpenSharedSignIn(dataDir, baseURL string, accounts *Accounts) (*sql.DB, err
 	for name, user := range accounts.users {
 		usersByKey[user.accountKey(name)] = user
 	}
-	userIDs, err := syncIdentityUsers(db, usersByKey)
-	if err != nil {
+	if _, err := syncIdentityUsers(db, usersByKey); err != nil {
 		db.Close()
 		return nil, err
-	}
-	names := make(map[int64]string, len(userIDs))
-	for name, id := range userIDs {
-		names[id] = accounts.nameForKey(name)
 	}
 	auth, err := sharedoidc.FromEnvironment(prefix, baseURL, db, suite.AuthHooks{
 		Current: func(r *http.Request) (int64, string) {
@@ -62,7 +57,18 @@ func OpenSharedSignIn(dataDir, baseURL string, accounts *Accounts) (*sql.DB, err
 				return 0, ""
 			}
 			cookie, _ := r.Cookie(sessionCookie)
-			return userIDs[user.accountKey()], cookie.Value
+			key := user.accountKey()
+			var id int64
+			err := db.QueryRowContext(r.Context(), "SELECT id FROM users WHERE username=?", key).Scan(&id)
+			if errors.Is(err, sql.ErrNoRows) {
+				// A local account may have joined since the startup roster was synced.
+				err = db.QueryRowContext(r.Context(), `INSERT INTO users(username) VALUES(?)
+					ON CONFLICT(username) DO UPDATE SET username=excluded.username RETURNING id`, key).Scan(&id)
+			}
+			if err != nil {
+				return 0, ""
+			}
+			return id, cookie.Value
 		},
 		CSRF: func(r *http.Request) (string, string) {
 			cookie, err := r.Cookie(sessionCookie)
@@ -72,8 +78,9 @@ func OpenSharedSignIn(dataDir, baseURL string, accounts *Accounts) (*sql.DB, err
 			return "csrf", token.SessionCSRF(cookie.Value, "overlook-shared-sign-in")
 		},
 		SignIn: func(w http.ResponseWriter, r *http.Request, id int64) (string, error) {
-			name, ok := names[id]
-			if !ok || !accounts.issue(w, r, name) {
+			var key string
+			if err := db.QueryRowContext(r.Context(), "SELECT username FROM users WHERE id=?", id).Scan(&key); err != nil ||
+				!accounts.issue(w, r, accounts.nameForKey(key)) {
 				return "", errors.New("local account or session unavailable")
 			}
 			return "/", nil

@@ -7,7 +7,7 @@ require (
 	charm.land/lipgloss/v2 v2.0.6
 	charm.land/ssh v0.4.3
 	charm.land/wish/v2 v2.0.6
-	github.com/airencracken/comfylib v0.11.0
+	github.com/airencracken/comfylib v0.12.0
 	github.com/airencracken/comfylib/oidc v0.1.0
 	github.com/charmbracelet/x/ansi v0.11.10
 	github.com/gofrs/flock v0.13.1
