@@ -48,7 +48,9 @@ A JSON widget has `id`, `kind`, `title`, and structured `data`.
 Provider failures can return an `error`. A page response includes its
 `id`, `title`, a `pages` index, and a `widgets` array. A page can still
 return its other widgets when one provider is unavailable. Weather output
-includes the forecast timestamp and any cached-data warning.
+includes the forecast timestamp, any cached-data warning, and `sunrise` and
+`sunset` when the provider supplies them. The times are `HH:MM` in the forecast
+location for that day.
 
 The terminal calendar displays the current month. Calendar and countdown
 dates use UTC, and clocks configured as local use UTC for terminal requests.

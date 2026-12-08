@@ -13,7 +13,7 @@
   <script src="/static/comfyware/suite.js" defer></script>
   <script type="module" src="/static/app.js"></script>
 </head>
-<body>
+<body{{if .Tidings}} data-tidings{{end}}>
   <a class="skip" href="#main">Skip to dashboard</a>
   <header class="header">
     <div class="shell header-content">
@@ -40,7 +40,7 @@
           </div>
         </details>
         {{end}}
-        <button id="settings" class="button quiet" type="button"{{if .TerminalAccess}} data-terminal-access{{end}} disabled>Settings</button>
+        <button id="settings" class="button quiet" type="button"{{if .TerminalAccess}} data-terminal-access{{end}}{{if .AccountKey}} data-account-key="{{.AccountKey}}"{{end}} disabled>Settings</button>
       </div>
     </div>
   </header>
@@ -51,12 +51,24 @@
         <time class="today" id="today"></time>
         <h1 id="page-title">Home</h1>
       </div>
-      <form id="search" class="search" role="search" action="https://duckduckgo.com/">
-        <label class="sr-only" for="query">Search the web</label>
-        <span class="search-icon" aria-hidden="true"></span>
-        <input id="query" name="q" type="search" placeholder="Search the web" autocomplete="off" required>
-        <button type="submit" class="button primary">Search</button>
-      </form>
+      <div class="search-area">
+        <form id="search" class="search" role="search" action="https://duckduckgo.com/">
+          <label class="sr-only" id="query-label" for="query">Search the web</label>
+          <span class="search-icon" aria-hidden="true"></span>
+          {{if .AppSearches}}<div class="search-scope" id="search-scope" hidden>
+            <label class="sr-only" for="search-target">Search in</label>
+            <select id="search-target">
+              <option value="web">Web</option>
+              {{range .AppSearches}}<option value="{{.ID}}" data-url="{{.SearchURL}}">{{.Name}}</option>{{end}}
+            </select>
+          </div>{{end}}
+          <input id="query" name="q" type="search" placeholder="Search the web" autocomplete="off" required>
+          <button type="submit" class="button primary">Search</button>
+        </form>
+        {{if .AppSearches}}<nav class="app-shortcuts" aria-label="App shortcuts">
+          {{range .AppSearches}}<a href="{{.ShortcutURL}}" rel="noreferrer">{{.Shortcut}}</a>{{end}}
+        </nav>{{end}}
+      </div>
     </div>
     <div class="toolbar">
       <nav id="pages" class="pages" aria-label="Dashboard pages"></nav>

@@ -1,5 +1,53 @@
 [
   {
+    "name": "forecasts retain actual sunrise and sunset times",
+    "file": "internal/dashboard/connectors.go",
+    "before": "return stamp.Format(\"15:04\")",
+    "after": "return stamp.Format(\"15:00\")",
+    "package": "./internal/dashboard",
+    "run": "^TestConnectorRoutesAndCache$"
+  },
+  {
+    "name": "Tidings connector uses the viewer's token",
+    "file": "internal/dashboard/tidings.go",
+    "before": "s.tidings.read(ctx, tidingsShelfKey{account, widget.Shelf})",
+    "after": "s.tidings.read(ctx, tidingsShelfKey{\"owner\", widget.Shelf})",
+    "package": "./internal/dashboard",
+    "run": "^TestTidingsShelfSharesCacheButKeepsAccountsSeparate$"
+  },
+  {
+    "name": "repeat the same story link across publishers",
+    "file": "internal/dashboard/headlines.go",
+    "before": "if seen[key] {\n\t\t\t\tcontinue",
+    "after": "if !seen[key] {\n\t\t\t\tcontinue",
+    "package": "./internal/dashboard",
+    "run": "^TestHeadlinesInterleaveAndDeduplicate$"
+  },
+  {
+    "name": "keep annual dates in the original year",
+    "file": "internal/dashboard/daily_widgets.go",
+    "before": "if event.Yearly {",
+    "after": "if !event.Yearly {",
+    "package": "./internal/dashboard",
+    "run": "^TestAgendaDatesAndAnniversaries$"
+  },
+  {
+    "name": "allow cleartext image addresses",
+    "file": "internal/dashboard/daily_widgets.go",
+    "before": "address.Scheme != \"https\"",
+    "after": "address.Scheme == \"ftp\"",
+    "package": "./internal/dashboard",
+    "run": "^TestNewWidgetSchemaAndAtomicSaves$"
+  },
+  {
+    "name": "search the unread shelf instead of all Tidings stories",
+    "file": "internal/dashboard/app_search.go",
+    "before": "base.RawQuery = \"view=search\"",
+    "after": "base.RawQuery = \"view=unread\"",
+    "package": "./internal/dashboard",
+    "run": "^TestAppSearchTargets$"
+  },
+  {
     "name": "let people skip the invitation in invitation-only mode",
     "file": "internal/dashboard/registration_store.go",
     "before": "if mode == joinInvite || code != \"\" {",

@@ -5,6 +5,7 @@ import { widgetEditor, widgetBody, updateClocks } from './widgets.js';
 import { refreshWeather } from './place-widgets.js';
 import { providerEditor } from './provider-settings.js';
 import { widgetGallery, widgetName } from './widget-gallery.js';
+import { refreshAgendas, refreshTimers } from './daily-widgets.js';
 
 const $ = (id) => document.getElementById(id);
 const grid = $('widgets');
@@ -13,6 +14,7 @@ const fields = $('editor-fields');
 const saveButton = $('save-item');
 const removeButton = $('delete-item');
 const backButton = $('editor-back');
+const searchTarget = $('search-target');
 let dashboard;
 let connectorChoices;
 let taskSources;
@@ -23,7 +25,8 @@ let dragged = null;
 let editor = null;
 
 function connectors() {
-  return { preferences: dashboard.providers ?? {}, choices: connectorChoices, taskSources };
+  return { preferences: dashboard.providers ?? {}, choices: connectorChoices, taskSources,
+    accountKey: $('settings').dataset.accountKey };
 }
 
 function currentPage(data = dashboard) {
@@ -308,11 +311,27 @@ $('arrange').addEventListener('click', () => {
   arranging = !arranging;
   render();
 });
+
+function updateSearchLabel() {
+  const option = searchTarget.selectedOptions[0];
+  const label = option.dataset.url ? `Search ${option.textContent}` : 'Search the web';
+  $('query-label').textContent = label;
+  $('query').placeholder = label;
+}
+
+searchTarget?.addEventListener('change', updateSearchLabel);
 $('search').addEventListener('submit', (event) => {
   if (!dashboard) return;
   event.preventDefault();
   const query = $('query').value.trim();
   if (!query) return;
+  const appURL = searchTarget?.selectedOptions[0]?.dataset.url;
+  if (appURL) {
+    const destination = new URL(appURL);
+    destination.searchParams.set('q', query);
+    location.assign(destination.href);
+    return;
+  }
   const template = searchProviders.find(({ id }) => id === dashboard.search)?.address ?? dashboard.searchUrl;
   if (!template) return;
   location.assign(template.replace('{query}', encodeURIComponent(query)));
@@ -332,8 +351,16 @@ try {
   ]);
   $('settings').disabled = false;
   $('edit-page').disabled = false;
+  if (searchTarget) {
+    $('search-scope').hidden = false;
+    updateSearchLabel();
+  }
   render();
-  setInterval(() => updateClocks($('today')), 1000);
+  setInterval(() => {
+    updateClocks($('today'));
+    refreshTimers();
+  }, 1000);
+  setInterval(refreshAgendas, 60 * 1000);
   setInterval(refreshWeather, 5 * 60 * 1000);
 } catch {
   message($('status'), 'Could not load your dashboard. Reload the page to try again.');

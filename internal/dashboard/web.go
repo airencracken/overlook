@@ -33,8 +33,11 @@ type Config struct {
 	Accounts    *Accounts
 	Providers   []ProviderProfile
 	TaskSources []TaskSource
+	Tidings     *TidingsConnection
 	Terminal    *TerminalAccess
 }
+
+const documentPolicy = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self' https:; frame-src https://www.openstreetmap.org; frame-ancestors 'none'; base-uri 'none'"
 
 type Service struct {
 	handler      http.Handler
@@ -44,7 +47,9 @@ type Service struct {
 	feeds        *feeds
 	connectors   *connectorService
 	taskSources  []TaskSource
+	tidings      *TidingsConnection
 	apps         []suite.App
+	appSearches  []appSearch
 	sharedSignIn bool
 	password     [sha256.Size]byte
 	protected    bool
@@ -65,6 +70,8 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 		password: sha256.Sum256([]byte(config.Password)), protected: config.Password != "",
 		sharedSignIn: config.Accounts != nil && config.Accounts.sharedSignInEnabled(),
 		taskSources:  config.TaskSources,
+		tidings:      config.Tidings,
+		appSearches:  appSearches(config.Apps),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.home)
@@ -77,6 +84,15 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 	mux.HandleFunc("PUT /api/dashboard", s.save)
 	mux.HandleFunc("GET /api/export", s.export)
 	mux.HandleFunc("GET /api/feeds/{id}", s.feed)
+	mux.HandleFunc("GET /api/headlines/{id}", func(w http.ResponseWriter, r *http.Request) {
+		s.widgetJSON(w, r, "headlines")
+	})
+	mux.HandleFunc("GET /api/agenda/{id}", func(w http.ResponseWriter, r *http.Request) {
+		s.widgetJSON(w, r, "agenda")
+	})
+	mux.HandleFunc("GET /api/tidings/{id}", func(w http.ResponseWriter, r *http.Request) {
+		s.widgetJSON(w, r, "tidings")
+	})
 	mux.HandleFunc("GET /api/weather/{id}", s.weather)
 	mux.HandleFunc("GET /api/places", s.places)
 	mux.HandleFunc("GET /api/providers", s.providers)
@@ -106,7 +122,7 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self' https:; frame-src https://www.openstreetmap.org; frame-ancestors 'none'; base-uri 'none'")
+		w.Header().Set("Content-Security-Policy", documentPolicy)
 		if r.Method == http.MethodGet && r.URL.Path == "/healthz" {
 			w.Write([]byte("ok\n"))
 			return
@@ -200,18 +216,28 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// Photo cards load HTTPS images in the dashboard browser.
+	w.Header().Set("Content-Security-Policy", strings.Replace(documentPolicy, "img-src 'self';", "img-src 'self' https:;", 1))
 	user := currentViewer(r)
 	dashboard := user.Store.Snapshot()
 	manageInvites := s.accounts != nil && s.accounts.registration != nil && user.accountKey() == s.accounts.registration.adminKey
 	data := struct {
 		Theme          string
 		Apps           []suite.App
+		AppSearches    []appSearch
 		PaletteAttrs   template.HTMLAttr
 		User           viewer
 		SharedSignIn   bool
 		TerminalAccess bool
 		ManageInvites  bool
-	}{dashboard.Theme, s.apps, ui.PaletteAttrs(ui.SiteDefault(dashboard.Palette, ui.Sage)), user, s.sharedSignIn, s.terminal != nil, manageInvites}
+		Tidings        bool
+		AccountKey     string
+	}{
+		Theme: dashboard.Theme, Apps: s.apps, AppSearches: s.appSearches,
+		PaletteAttrs: ui.PaletteAttrs(ui.SiteDefault(dashboard.Palette, ui.Sage)),
+		User:         user, SharedSignIn: s.sharedSignIn, TerminalAccess: s.terminal != nil, ManageInvites: manageInvites,
+		Tidings: s.tidingsAccount(user) != "", AccountKey: s.authenticatedAccountKey(user),
+	}
 	if err := index.Execute(w, data); err != nil {
 		slog.Warn("could not render dashboard", "error", err)
 	}

@@ -25,7 +25,7 @@ import (
 	"github.com/airencracken/overlook/internal/dashboard"
 )
 
-var version = "0.4.0"
+var version = "0.5.0"
 
 func option(key, fallback string) string {
 	if value := os.Getenv(key); value != "" {
@@ -122,6 +122,13 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("OVERLOOK_TASK_SOURCES_FILE: %w", err)
 	}
+	tidings, err := dashboard.ReadTidingsConnection(option("OVERLOOK_TIDINGS_FILE", ""), apps)
+	if err != nil {
+		return fmt.Errorf("OVERLOOK_TIDINGS_FILE: %w", err)
+	}
+	if tidings != nil && secret == "" && userFile == "" {
+		return errors.New("configure Overlook sign-in before connecting a private Tidings shelf")
+	}
 	var links []dashboard.Link
 	for _, app := range apps {
 		links = append(links, dashboard.Link{Label: app.Name(), URL: app.URL})
@@ -136,7 +143,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	config := dashboard.Config{Password: secret, Apps: apps, Providers: providers, TaskSources: taskSources}
+	config := dashboard.Config{Password: secret, Apps: apps, Providers: providers, TaskSources: taskSources, Tidings: tidings}
 	baseURL := option("OVERLOOK_BASE_URL", "")
 	if userFile != "" {
 		config.Accounts, err = dashboard.OpenAccounts(userFile, *data, store, links)

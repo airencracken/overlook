@@ -19,6 +19,9 @@ const binary = fileURLToPath(new URL('../../bin/overlook', import.meta.url));
 const users = join(data, 'users.txt');
 const profiles = join(data, 'providers.json');
 const taskSources = join(data, 'task-sources.json');
+const tidingsFile = join(data, 'tidings.json');
+const readingToken = 'tds_' + 'a'.repeat(64);
+await writeFile(tidingsFile, JSON.stringify([{ user: 'owner', token: readingToken }]), { mode: 0o600 });
 const taskExport = join(data, 'taskwarrior.json');
 await writeFile(taskSources, JSON.stringify([{ id: 'my-tasks', name: 'My Taskwarrior', format: 'taskwarrior', path: taskExport, users: ['owner'] }]), { mode: 0o600 });
 await writeFile(taskExport, JSON.stringify([{ description: 'Return library books', status: 'pending', priority: 'H' }]), { mode: 0o600 });
@@ -35,7 +38,11 @@ const server = spawn(binary, ['-addr', '127.0.0.1:0', '-data-dir', data], {
     OVERLOOK_USERS_FILE: users,
     OVERLOOK_PROVIDERS_FILE: profiles,
     OVERLOOK_TASK_SOURCES_FILE: taskSources,
-    OVERLOOK_APPS: '[{"id":"tidings","url":"https://tidings.example.com"}]',
+    OVERLOOK_TIDINGS_FILE: tidingsFile,
+    OVERLOOK_APPS: JSON.stringify([
+      { id: 'tidings', url: 'https://tidings.example.com/reader' },
+      { id: 'imvault', url: 'https://imvault.example.com/photo' },
+    ]),
   },
   stdio: ['ignore', 'ignore', 'pipe'],
 });
@@ -172,7 +179,8 @@ try {
   const trackGalleryTraffic = (request) => galleryTraffic.push(request.url());
   page.on('request', trackGalleryTraffic);
   await openGallery();
-  const previewNames = ['Quick links', 'Notes', 'Checklist', 'Task list', 'Clock', 'Weather', 'RSS or Atom feed', 'Calendar', 'Countdown', 'Map', 'Directions', 'Comfyware apps'];
+  const previewNames = ['Quick links', 'Notes', 'Checklist', 'Task list', 'Clock', 'Weather', 'RSS or Atom feed',
+    'Headlines', 'Tidings reading shelf', 'Calendar', 'Countdown', 'Upcoming dates', 'Timer', 'Photo', 'Map', 'Directions', 'Comfyware apps'];
   for (const name of previewNames) {
     const tile = gallery.getByRole('button', { name, exact: true });
     assert.equal(await tile.locator('.gallery-preview').count(), 1);
@@ -238,7 +246,7 @@ try {
     forecastRequests++;
     if (forecastStatus === 504) return route.fulfill({ status: 504, json: { error: 'Open-Meteo took too long to respond.' } });
     return route.fulfill({ json: {
-      temperature: 27, code: 2, days: [{ date: '2026-12-01', low: 22, high: 30, code: 61 }], updatedAt: forecastTime, warning: forecastWarning,
+      temperature: 27, code: 2, days: [{ date: '2026-12-01', low: 22, high: 30, code: 61, sunrise: '06:47', sunset: '17:08' }], updatedAt: forecastTime, warning: forecastWarning,
     } });
   });
   async function saveWidget(name) {
@@ -271,6 +279,8 @@ try {
   await weather.getByRole('button', { name: 'Refresh weather' }).click();
   await weather.getByText('27°C', { exact: true }).waitFor();
   await weather.getByText('Rain', { exact: true }).waitFor();
+  await weather.getByText('Sunrise 06:47', { exact: true }).waitFor();
+  await weather.getByText('Sunset 17:08', { exact: true }).waitFor();
   assert.equal(await weather.locator('[data-condition="partly-cloudy"][aria-hidden="true"]').count(), 1);
   assert.equal(await weather.locator('[data-condition="rain"][aria-hidden="true"]').count(), 1);
   forecastWarning = 'Open-Meteo returned HTTP 503 for the forecast.';
@@ -339,6 +349,7 @@ try {
   async function editProviders() {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByText('Connector providers', { exact: true }).click();
+    assert.equal(await page.getByLabel('Connector account key', { exact: true }).inputValue(), 'owner');
   }
   await editProviders();
   await page.getByLabel('Weather provider', { exact: true }).selectOption('office-weather');
@@ -410,6 +421,33 @@ try {
     if (!accepted) await page.getByRole('alert').filter({ hasText: 'unsupported dashboard schema' }).waitFor();
   }
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+  assert.equal(await page.getByRole('link', { name: 'Saved stories' }).getAttribute('href'), 'https://tidings.example.com/reader/?view=saved');
+  assert.equal(await page.getByRole('link', { name: 'Imvault albums' }).getAttribute('href'), 'https://imvault.example.com/photo/albums');
+  for (const app of [
+    { id: 'tidings', name: 'Tidings', host: 'tidings.example.com', path: '/reader/', view: 'search' },
+    { id: 'imvault', name: 'Imvault', host: 'imvault.example.com', path: '/photo/gallery', view: null },
+  ]) {
+    const target = `https://${app.host}/**`;
+    await page.route(target, (route) => route.fulfill({ body: 'Application search result' }));
+    await page.getByLabel('Search in', { exact: true }).selectOption(app.id);
+    const terms = '日本 & q=photos # ?';
+    await page.getByRole('searchbox', { name: `Search ${app.name}` }).fill(terms);
+    const navigation = page.waitForURL(target);
+    const request = page.waitForRequest(target);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await navigation;
+    const opening = await request;
+    const result = new URL(opening.url());
+    assert.equal(opening.method(), 'GET');
+    assert.equal(opening.headers().authorization, undefined);
+    assert.equal(result.pathname, app.path);
+    assert.equal(result.searchParams.get('view'), app.view);
+    assert.deepEqual(result.searchParams.getAll('q'), [terms]);
+    assert.equal(result.hash, '');
+    await page.goto(origin);
+    await page.getByRole('heading', { name: 'Quick links' }).waitFor();
+    assert.equal(await page.getByLabel('Search in', { exact: true }).inputValue(), 'web');
+  }
   const search = page.waitForRequest('https://search.example.net/**');
   await page.route('https://search.example.net/**', (route) => route.fulfill({ body: 'Search result' }));
   await page.getByRole('searchbox', { name: 'Search the web' }).fill('radio & circuits');
@@ -450,13 +488,117 @@ try {
   const link = page.getByRole('link', { name: 'Radio notes' });
   await link.waitFor();
   assert.equal(await link.getAttribute('href'), 'http://localhost:8000/notes');
+
+  await page.getByRole('button', { name: 'Add page', exact: true }).click();
+  await page.getByLabel('Page name', { exact: true }).fill('Daily');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('heading', { name: 'Daily', exact: true }).waitFor();
+
+  await page.route('**/api/headlines/*', (route) => route.fulfill({ json: {
+    headlines: [{ title: 'The new library opens', url: 'https://news.example.org/library', source: 'Local news' }],
+    unavailable: ['Club news'],
+  } }));
+  await addWidget('Headlines');
+  await page.getByLabel('Headlines to show').fill('7');
+  await page.getByLabel('Feed name', { exact: true }).fill('Local news');
+  await page.getByLabel('Address', { exact: true }).fill('https://news.example.org/feed');
+  await page.getByText('Choose from an OPML file', { exact: true }).click();
+  await page.getByLabel('OPML file').setInputFiles({
+    name: 'tidings.opml', mimeType: 'text/xml',
+    buffer: Buffer.from('<opml><body><outline text="Club news" xmlUrl="https://club.example.org/rss"/></body></opml>'),
+  });
+  await page.getByRole('button', { name: 'Club news', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('link', { name: 'The new library opens', exact: true }).waitFor();
+  await page.getByText('Unavailable: Club news', { exact: true }).waitFor();
+
+  await addWidget('Upcoming dates');
+  await page.getByRole('button', { name: 'Add date', exact: true }).click();
+  await page.getByLabel('Event name', { exact: true }).fill('Radio club anniversary');
+  await page.getByLabel('Date', { exact: true }).fill('2098-12-27');
+  await page.getByLabel('Repeat yearly', { exact: true }).check();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('Radio club anniversary', { exact: true }).waitFor();
+
+  await addWidget('Timer');
+  await page.getByLabel('Duration in minutes', { exact: true }).fill('1');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: 'Start timer', exact: true }).click();
+  await page.getByRole('button', { name: 'Reset timer', exact: true }).waitFor();
+  await page.reload();
+  await page.getByRole('button', { name: 'Reset timer', exact: true }).waitFor();
+  await page.clock.setFixedTime(new Date('2026-12-01T22:31:01Z'));
+  await page.getByText('Timer finished', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Restart timer', exact: true }).click();
+  await page.getByRole('button', { name: 'Reset timer', exact: true }).click();
+  await page.getByRole('button', { name: 'Start timer', exact: true }).waitFor();
+
+  const imageAddress = 'https://images.example.org/cover.png';
+  const fixtureImage = await readFile(new URL('../../internal/dashboard/static/favicon-32.png', import.meta.url));
+  let photoRequests = 0;
+  await page.route(imageAddress, (route) => {
+    photoRequests++;
+    assert.equal(route.request().headers().referer, undefined);
+    return route.fulfill({ contentType: 'image/png', body: fixtureImage });
+  });
+  await addWidget('Photo');
+  await page.getByLabel('HTTPS image address').fill(imageAddress);
+  await page.getByLabel('Photo description').fill('A fire lookout in winter');
+  await page.getByLabel('Photo or album page (optional)').fill('https://imvault.example.com/photo/a/winter');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: 'Show photo' }).waitFor();
+  assert.equal(photoRequests, 0);
+  await page.getByRole('button', { name: 'Show photo' }).click();
+  await page.waitForFunction(() => document.querySelector('.widget-photo')?.naturalWidth > 0);
+  assert.equal(photoRequests, 1);
+  assert.equal(await page.getByRole('img', { name: 'A fire lookout in winter' }).count(), 1);
+  assert.equal(await page.getByRole('link', { name: 'Open photo or album' }).getAttribute('href'), 'https://imvault.example.com/photo/a/winter');
+
+  await page.route('**/api/tidings/*', (route) => route.fulfill({ json: {
+    shelf: 'saved', url: 'https://tidings.example.com/reader/?view=saved', more: true,
+    stories: [{ id: 25, title: 'A recipe for quiet Saturday mornings', source: 'The Radio Notebook',
+      published: 1796164200, read: true, url: 'https://tidings.example.com/reader/story/25' }],
+  } }));
+  await addWidget('Tidings reading shelf');
+  await page.getByLabel('Reading shelf', { exact: true }).selectOption('saved');
+  await page.getByLabel('Stories to show').fill('3');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const opening = page.getByRole('link', { name: 'A recipe for quiet Saturday mornings', exact: true });
+  await opening.waitFor();
+  assert.equal(await opening.getAttribute('href'), 'https://tidings.example.com/reader/story/25');
+  const readingShelf = page.getByRole('list', { name: 'Saved stories from Tidings' });
+  assert.match(await readingShelf.innerText(), /The Radio Notebook/);
+  assert.equal(await readingShelf.getByText('Read', { exact: true }).count(), 1);
+  await page.getByRole('link', { name: 'More saved stories in Tidings' }).waitFor();
+  assert.equal((await page.content()).includes(readingToken), false);
+
+  const savedDashboard = await (await page.request.get(`${origin}/api/dashboard`)).json();
+  const daily = savedDashboard.pages.find(({ name }) => name === 'Daily');
+  assert.deepEqual(daily.widgets.map(({ kind }) => kind), ['headlines', 'agenda', 'timer', 'photo', 'tidings']);
+  assert.equal(daily.widgets[0].links.length, 2);
+  assert.equal(daily.widgets[0].limit, 7);
+  assert.equal(daily.widgets[1].events[0].yearly, true);
+  assert.equal(daily.widgets[2].timer.endsAt ?? 0, 0);
+  assert.equal(daily.widgets[4].shelf, 'saved');
+  assert.equal(daily.widgets[4].limit, 3);
+  assert.equal(JSON.stringify(savedDashboard).includes(readingToken), false);
+  await assertMobileWidth();
+  await assertAccessible();
+  if (process.env.OVERLOOK_NEW_WIDGETS_SCREENSHOT) {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.screenshot({ path: process.env.OVERLOOK_NEW_WIDGETS_SCREENSHOT });
+  }
   await page.locator('summary').filter({ hasText: 'owner' }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   const anonymous = await page.request.get(`${origin}/api/dashboard`);
   assert.equal(anonymous.status(), 401);
   await signIn('guest');
   assert.equal(await page.getByRole('link', { name: 'Reading' }).count(), 0);
+  assert.equal(await page.getByRole('link', { name: 'Daily' }).count(), 0);
   assert.equal(await page.getByRole('link', { name: 'Radio notes' }).count(), 0);
+  await openGallery();
+  assert.equal(await gallery.getByRole('button', { name: 'Tidings reading shelf', exact: true }).count(), 0);
+  await gallery.getByRole('button', { name: 'Cancel', exact: true }).click();
   assert.equal(await page.locator('html').getAttribute('data-palette'), 'sage');
   assert.deepEqual(errors, []);
   console.log('Overlook browser and accessibility checks passed.');

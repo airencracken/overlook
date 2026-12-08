@@ -13,11 +13,30 @@
 Overlook serves a personal start page. The HTTP listener defaults to 127.0.0.1:8086.
 
 @menu
+* Widgets::
+* App search::
 * Dashboard from curl::
 * SSH::
 * Invitations::
 * Account recovery::
 @end menu
+
+@node Widgets
+@chapter Widgets
+
+Use Add widget to find cards. Headlines combines up to six public feeds, with optional selection from an OPML file.
+Upcoming dates lists events in a chosen time zone, with an option to repeat yearly.
+Timer saves its deadline across browser reloads. Photo uses a direct HTTPS image and can link to its original page or album.
+
+The Tidings reading shelf card shows Unread or Saved stories. Create a reading token in Tidings account settings.
+Configure the instance address with @env{OVERLOOK_APPS} and assign the token to the Overlook account in the private JSON file named by @env{OVERLOOK_TIDINGS_FILE}.
+Restart Overlook and add the card from the widget gallery.
+
+@node App search
+@chapter App search
+
+When @env{OVERLOOK_APPS} includes Imvault or Tidings, choose that app in the search box to search your gallery or stories.
+Sign in to the destination app before searching. Its usual permissions apply.
 
 @node Dashboard from curl
 @chapter Dashboard from curl

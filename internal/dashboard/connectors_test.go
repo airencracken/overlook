@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const exampleForecast = `{"current":{"temperature_2m":12.5,"weather_code":2},"daily":{"time":["2026-12-01","2026-12-02","2026-12-03"],"temperature_2m_max":[18,19,null],"temperature_2m_min":[10,12,8],"weather_code":[2,61,3]}}`
+const exampleForecast = `{"current":{"temperature_2m":12.5,"weather_code":2},"daily":{"time":["2026-12-01","2026-12-02","2026-12-03"],"temperature_2m_max":[18,19,null],"temperature_2m_min":[10,12,8],"weather_code":[2,61,3],"sunrise":["2026-12-01T07:01",null,"2026-12-03T07:03"],"sunset":["2026-12-01T16:49",2,"2026-12-03T16:49"]}}`
 
 func TestPlaceAndConnectorValidation(t *testing.T) {
 	valid := Place{"Singapore", 1.2897, 103.8501}
@@ -99,6 +99,9 @@ func TestConnectorRoutesAndCache(t *testing.T) {
 		switch r.URL.Hostname() {
 		case "api.open-meteo.com":
 			forecasts++
+			if got := r.URL.Query().Get("daily"); !strings.Contains(got, "sunrise,sunset") {
+				t.Error("weather query did not request daylight information", got)
+			}
 			expected := map[string]string{"latitude": "1.2897", "longitude": "103.8501", "temperature_unit": "celsius", "forecast_days": "3", "timezone": "auto"}
 			for key, value := range expected {
 				if actual := r.URL.Query().Get(key); actual != value {
@@ -146,6 +149,13 @@ func TestConnectorRoutesAndCache(t *testing.T) {
 			var result forecast
 			if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || len(result.Days) != 2 {
 				t.Fatalf("bad forecast payload %+v, %v", result, err)
+			}
+			if result.Days[0].Sunrise != "07:01" || result.Days[0].Sunset != "16:49" || result.Days[1].Sunrise != "" || result.Days[1].Sunset != "" {
+				t.Fatal("invalid or missing provider daylight values changed the forecast", result.Days)
+			}
+			terminal := widgetLines(widgetData{Data: weatherData{forecast: result}})
+			if !strings.Contains(terminal, "Sunrise 07:01 local") || !strings.Contains(terminal, "Sunset  16:49 local") {
+				t.Fatal("terminal lost the normalized forecast times", terminal)
 			}
 		}
 	}

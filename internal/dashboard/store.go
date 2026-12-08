@@ -54,23 +54,28 @@ type Page struct {
 }
 
 type Widget struct {
-	ID         string   `json:"id"`
-	Kind       string   `json:"kind"`
-	Title      string   `json:"title"`
-	Wide       bool     `json:"wide,omitempty"`
-	Links      []Link   `json:"links,omitempty"`
-	Text       string   `json:"text,omitempty"`
-	TimeZone   string   `json:"timeZone,omitempty"`
-	Zones      []string `json:"zones,omitempty"`
-	TimeFormat string   `json:"timeFormat,omitempty"`
-	FeedURL    string   `json:"feedUrl,omitempty"`
-	Tasks      []Task   `json:"tasks,omitempty"`
-	Place      *Place   `json:"place,omitempty"`
-	Origin     *Place   `json:"origin,omitempty"`
-	Units      string   `json:"units,omitempty"`
-	Provider   string   `json:"provider,omitempty"`
-	Mode       string   `json:"mode,omitempty"`
-	Date       string   `json:"date,omitempty"`
+	ID         string        `json:"id"`
+	Kind       string        `json:"kind"`
+	Title      string        `json:"title"`
+	Wide       bool          `json:"wide,omitempty"`
+	Links      []Link        `json:"links,omitempty"`
+	Text       string        `json:"text,omitempty"`
+	TimeZone   string        `json:"timeZone,omitempty"`
+	Zones      []string      `json:"zones,omitempty"`
+	TimeFormat string        `json:"timeFormat,omitempty"`
+	FeedURL    string        `json:"feedUrl,omitempty"`
+	Tasks      []Task        `json:"tasks,omitempty"`
+	Place      *Place        `json:"place,omitempty"`
+	Origin     *Place        `json:"origin,omitempty"`
+	Units      string        `json:"units,omitempty"`
+	Provider   string        `json:"provider,omitempty"`
+	Mode       string        `json:"mode,omitempty"`
+	Date       string        `json:"date,omitempty"`
+	Limit      int           `json:"limit,omitempty"`
+	Shelf      string        `json:"shelf,omitempty"`
+	Events     []AgendaEvent `json:"events,omitempty"`
+	Timer      *Timer        `json:"timer,omitempty"`
+	Photo      *Photo        `json:"photo,omitempty"`
 }
 
 type Link struct {
@@ -293,6 +298,18 @@ func validateWidget(w Widget) error {
 	case "feed":
 		_, err := feedAddress(w.FeedURL)
 		return err
+	case "headlines":
+		return validateHeadlines(w.Links, w.Limit)
+	case "tidings":
+		if (w.Shelf != "unread" && w.Shelf != "saved") || w.Limit < 1 || w.Limit > tidingsShelfLimit {
+			return errors.New("choose the Unread or Saved shelf and show between one and twelve stories")
+		}
+	case "agenda":
+		return validateAgenda(w)
+	case "timer":
+		return validateTimer(w.Timer)
+	case "photo":
+		return validatePhoto(w.Photo)
 	case "weather", "map", "route":
 		return validateConnector(w)
 	case "task-list":

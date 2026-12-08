@@ -6,6 +6,8 @@ import { countdownEditor, dateRenderers, refreshDateWidgets } from './date-widge
 import { importFeedOptions } from './opml.js';
 import { widgetName } from './widget-gallery.js';
 import { taskList, taskListEditor } from './task-lists.js';
+import { dailyEditors, dailyRenderers } from './daily-widgets.js';
+import { tidingsEditor, tidingsWidget } from './tidings.js';
 
 const localDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
 const dateFormats = new Map();
@@ -51,15 +53,17 @@ export function updateClocks(today) {
   }
 }
 
-function editLinks(container, links) {
+function editLinks(container, links, feeds = false) {
+  const noun = feeds ? 'feed' : 'link';
+  const limit = feeds ? 6 : 30;
   const rows = element('div', { class: 'links-edit' });
-  const group = element('fieldset', {}, element('legend', {}, 'Links'), rows);
+  const group = element('fieldset', {}, element('legend', {}, feeds ? 'Feeds' : 'Links'), rows);
   const entries = new Map();
   function add(link, focus = false) {
     const label = input({ value: link.label, maxlength: '80', required: '' });
     const address = input({ type: 'url', value: link.url, maxlength: '2048', required: '' });
-    const row = element('div', { class: 'link-row' }, field('Link name', label), field('Address', address));
-    row.append(button('Remove link', () => {
+    const row = element('div', { class: 'link-row' }, field(feeds ? 'Feed name' : 'Link name', label), field('Address', address));
+    row.append(button(`Remove ${noun}`, () => {
       entries.delete(row);
       row.remove();
       addLink.disabled = false;
@@ -67,13 +71,36 @@ function editLinks(container, links) {
     }));
     entries.set(row, { label, address });
     rows.append(row);
-    addLink.disabled = entries.size >= 30;
+    addLink.disabled = entries.size >= limit;
     if (focus) label.focus();
   }
-  const addLink = button('Add link', () => add({ label: '', url: '' }, true));
+  const addLink = button(`Add ${noun}`, () => add({ label: '', url: '' }, true));
   links.forEach((link) => add(link));
   group.append(addLink);
   container.append(group);
+  if (feeds) {
+    const message = element('p', { class: 'help', role: 'status' });
+    if (!links.length) add({ label: '', url: '' });
+    importFeedOptions(container, (name, url) => {
+      message.textContent = '';
+      const rows = [...entries.values()];
+      const existing = rows.find(({ address }) => address.value.trim() === url);
+      if (existing) {
+        existing.address.focus();
+        return;
+      }
+      const blank = rows.find(({ label, address }) => !label.value && !address.value);
+      if (blank) {
+        blank.label.value = name.slice(0, 80);
+        blank.address.value = url;
+        blank.address.focus();
+        return;
+      }
+      if (addLink.disabled) message.textContent = 'Remove a feed to make room for another.';
+      else add({ label: name.slice(0, 80), url }, true);
+    });
+    container.append(message);
+  }
   return () => ({ links: Array.from(entries.values(), ({ label, address }) => ({ label: label.value.trim(), url: address.value.trim() })) });
 }
 
@@ -118,7 +145,14 @@ const editors = {
     });
     return () => ({ feedUrl: url.value.trim() });
   },
+  headlines(container, widget) {
+    const limit = input({ type: 'number', min: '1', max: '12', required: '', value: widget.limit ?? 8 });
+    container.append(field('Headlines to show', limit));
+    const read = editLinks(container, widget.links ?? [], true);
+    return () => ({ limit: limit.valueAsNumber, ...read() });
+  },
   'task-list': taskListEditor,
+  tidings: tidingsEditor,
   calendar: () => () => ({}),
   countdown: countdownEditor,
   apps(container) {
@@ -126,6 +160,7 @@ const editors = {
     return () => ({});
   },
   ...placeEditors,
+  ...dailyEditors,
 };
 
 export function widgetEditor(container, widget, connectors) {
@@ -208,17 +243,19 @@ function checklist(container, widget, save) {
 
 function headlines(container, widget) {
   const list = element('div', { 'aria-live': 'polite' });
-  const key = `${widget.id}\n${widget.feedUrl}`;
-  const reload = button('Reload feed', () => load(true));
+  const digest = widget.kind === 'headlines';
+  const key = digest ? JSON.stringify([widget.id, widget.limit, widget.links]) : `${widget.id}\n${widget.feedUrl}`;
+  const reload = button(digest ? 'Reload headlines' : 'Reload feed', () => load(true));
+  const endpoint = digest ? 'headlines' : 'feeds';
   container.append(list, reload);
 
   async function load(refresh = false) {
     let cached = feedCache.get(key);
     if (refresh || !cached || cached.until < Date.now()) {
-      const promise = fetch(`/api/feeds/${encodeURIComponent(widget.id)}`).then(async (response) => {
+      const promise = fetch(`/api/${endpoint}/${encodeURIComponent(widget.id)}`).then(async (response) => {
         if (!response.ok) throw new Error('Feed request failed.');
         return response.json();
-      }).catch(() => ({ error: 'Could not load this feed. Try again.' }));
+      }).catch(() => ({ error: digest ? 'Could not load headlines. Try again.' : 'Could not load this feed. Try again.' }));
       cached = { promise, until: Date.now() + 60000 };
       if (feedCache.size >= 64 && !feedCache.has(key)) feedCache.delete(feedCache.keys().next().value);
       feedCache.set(key, cached);
@@ -230,7 +267,9 @@ function headlines(container, widget) {
     reload.disabled = false;
     if (data.error) list.replaceChildren(empty(data.error));
     else if (!data.headlines?.length) list.replaceChildren(empty('No headlines found.'));
-    else list.replaceChildren(element('ul', { class: 'headlines' }, ...data.headlines.map(({ title, url }) => element('li', {}, link(title, url)))));
+    else list.replaceChildren(element('ul', { class: 'headlines' }, ...data.headlines.map(({ title, url, source }) =>
+      element('li', {}, link(title, url), ...(source ? [element('span', { class: 'headline-source' }, source)] : [])))));
+    if (data.unavailable?.length) list.append(empty(`Unavailable: ${data.unavailable.join(', ')}`));
   }
   void load();
 }
@@ -258,7 +297,9 @@ const renderers = {
   },
   tasks: checklist,
   'task-list': taskList,
+  tidings: tidingsWidget,
   feed: headlines,
+  headlines,
   apps(container) {
     const configured = [...document.querySelectorAll('nav[aria-label="Comfyware apps"] a')];
     if (configured.length === 0) container.append(empty('Configure app addresses with OVERLOOK_APPS.'));
@@ -266,6 +307,7 @@ const renderers = {
   },
   ...placeRenderers,
   ...dateRenderers,
+  ...dailyRenderers,
 };
 
 export function widgetBody(container, widget, save, connectors) {

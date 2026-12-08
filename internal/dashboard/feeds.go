@@ -39,7 +39,10 @@ type feeds struct {
 	mu      sync.Mutex
 	cache   map[string]cachedFeed
 	fetches singleflight.Group
+	slots   chan struct{}
 }
+
+const maxFeedHeadlines = 6
 
 var restricted = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"),
@@ -106,6 +109,7 @@ func newFeeds() *feeds {
 	transport.MaxResponseHeaderBytes = 64 << 10
 	return &feeds{
 		cache: make(map[string]cachedFeed),
+		slots: make(chan struct{}, 8),
 		client: &http.Client{
 			Transport: transport, Timeout: 8 * time.Second,
 			CheckRedirect: func(r *http.Request, previous []*http.Request) error {
@@ -168,6 +172,12 @@ func (f *feeds) load(ctx context.Context, raw string) feedResult {
 }
 
 func (f *feeds) fetch(ctx context.Context, raw string) ([]Headline, error) {
+	select {
+	case f.slots <- struct{}{}:
+		defer func() { <-f.slots }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	u, err := feedAddress(raw)
 	if err != nil {
 		return nil, err
@@ -225,7 +235,7 @@ func parseFeed(r io.Reader, base *url.URL) ([]Headline, error) {
 	default:
 		return nil, errors.New("expected an RSS or Atom feed")
 	}
-	headlines := make([]Headline, 0, 6)
+	headlines := make([]Headline, 0, maxFeedHeadlines)
 	seen := map[string]bool{}
 	for _, item := range items {
 		title := strings.Join(strings.Fields(item.Title), " ")
@@ -256,7 +266,7 @@ func parseFeed(r io.Reader, base *url.URL) ([]Headline, error) {
 			headlines = append(headlines, Headline{title, absolute.String()})
 			break
 		}
-		if len(headlines) == 6 {
+		if len(headlines) == maxFeedHeadlines {
 			break
 		}
 	}

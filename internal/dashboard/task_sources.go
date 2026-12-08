@@ -183,10 +183,7 @@ func (source TaskSource) tasks() ([]externalTask, error) {
 }
 
 func (s *Service) allowedTaskSources(v viewer) []TaskSource {
-	user := v.accountKey()
-	if user == "" && s.protected {
-		user = "owner"
-	}
+	user := s.authenticatedAccountKey(v)
 	var sources []TaskSource
 	for _, source := range s.taskSources {
 		if user != "" && slices.Contains(source.Users, user) {

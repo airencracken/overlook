@@ -94,10 +94,12 @@ type forecast struct {
 }
 
 type forecastDay struct {
-	Date string  `json:"date"`
-	High float64 `json:"high"`
-	Low  float64 `json:"low"`
-	Code int     `json:"code"`
+	Date    string  `json:"date"`
+	High    float64 `json:"high"`
+	Low     float64 `json:"low"`
+	Code    int     `json:"code"`
+	Sunrise string  `json:"sunrise,omitempty"`
+	Sunset  string  `json:"sunset,omitempty"`
 }
 
 type forecastKey struct {
@@ -308,10 +310,12 @@ func (c *connectorService) fetchForecast(ctx context.Context, endpoint string, k
 			Code        *int     `json:"weather_code"`
 		} `json:"current"`
 		Daily struct {
-			Dates []string   `json:"time"`
-			Highs []*float64 `json:"temperature_2m_max"`
-			Lows  []*float64 `json:"temperature_2m_min"`
-			Codes []*int     `json:"weather_code"`
+			Dates []string        `json:"time"`
+			Highs []*float64      `json:"temperature_2m_max"`
+			Lows  []*float64      `json:"temperature_2m_min"`
+			Codes []*int          `json:"weather_code"`
+			Rise  json.RawMessage `json:"sunrise"`
+			Set   json.RawMessage `json:"sunset"`
 		} `json:"daily"`
 	}
 	query := url.Values{
@@ -321,9 +325,16 @@ func (c *connectorService) fetchForecast(ctx context.Context, endpoint string, k
 		"timezone":         {"auto"},
 		"forecast_days":    {"3"},
 		"current":          {"temperature_2m,weather_code"},
-		"daily":            {"temperature_2m_max,temperature_2m_min,weather_code"},
+		"daily":            {"temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset"},
 	}
-	if err := c.fetch(ctx, endpoint, query, &data); err != nil {
+	err := c.fetch(ctx, endpoint, query, &data)
+	var status connectorStatusError
+	if errors.As(err, &status) && status == http.StatusBadRequest && key.Provider != "open-meteo" {
+		// Older compatible endpoints may support the original weather fields only.
+		query.Set("daily", "temperature_2m_max,temperature_2m_min,weather_code")
+		err = c.fetch(ctx, endpoint, query, &data)
+	}
+	if err != nil {
 		return forecast{}, err
 	}
 	if data.Current.Temperature == nil || data.Current.Code == nil {
@@ -331,10 +342,28 @@ func (c *connectorService) fetchForecast(ctx context.Context, endpoint string, k
 	}
 	current := forecast{Temperature: *data.Current.Temperature, Code: *data.Current.Code, Days: make([]forecastDay, 0, 3)}
 	d := data.Daily
+	var rise, set []json.RawMessage
+	_ = json.Unmarshal(d.Rise, &rise)
+	_ = json.Unmarshal(d.Set, &set)
 	for i := range min(len(d.Dates), len(d.Highs), len(d.Lows), len(d.Codes), 3) {
 		if _, err := time.Parse(time.DateOnly, d.Dates[i]); err == nil && d.Highs[i] != nil && d.Lows[i] != nil && d.Codes[i] != nil {
-			current.Days = append(current.Days, forecastDay{d.Dates[i], *d.Highs[i], *d.Lows[i], *d.Codes[i]})
+			current.Days = append(current.Days, forecastDay{
+				Date: d.Dates[i], High: *d.Highs[i], Low: *d.Lows[i], Code: *d.Codes[i],
+				Sunrise: forecastSunTime(rise, i, d.Dates[i]), Sunset: forecastSunTime(set, i, d.Dates[i]),
+			})
 		}
 	}
 	return current, nil
+}
+
+func forecastSunTime(times []json.RawMessage, index int, date string) string {
+	var clock string
+	if index >= len(times) || json.Unmarshal(times[index], &clock) != nil {
+		return ""
+	}
+	stamp, err := time.Parse("2006-01-02T15:04", clock)
+	if err != nil || stamp.Format(time.DateOnly) != date {
+		return ""
+	}
+	return stamp.Format("15:04")
 }

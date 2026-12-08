@@ -53,6 +53,10 @@ export function providerEditor(container, context) {
   const places = service('places', 'Place search provider');
   const map = withTemplate('map', 'Map', 'Use an HTTPS URL with {latitude} and {longitude}, for example https://maps.example/?lat={latitude}&lon={longitude}.');
   const route = withTemplate('route', 'Directions', 'Use an HTTPS URL with {origin} and {destination} as latitude,longitude pairs. {mode} is optional.');
+  if (context.accountKey) {
+    controls.append(field('Connector account key', input({ value: context.accountKey, readonly: '' }),
+      'Use this value when your operator connects private data to this dashboard.'));
+  }
   details.append(controls);
   container.append(details);
   return () => ({ weather: weather.value, places: places.value, ...map(), ...route() });

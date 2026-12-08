@@ -69,6 +69,16 @@ func (s *Service) readWidget(ctx context.Context, v viewer, d Dashboard, widget 
 		result.Data = weatherData{widget.Place.Label, widget.Units, data}
 	case "feed":
 		result.Data = s.feeds.read(ctx, widget.FeedURL)
+	case "headlines":
+		result.Data = s.feeds.headlines(ctx, widget.Links, widget.Limit)
+	case "tidings":
+		result.Data, result.status, result.Error = s.readTidings(ctx, v, widget)
+	case "agenda":
+		result.Data = readAgenda(widget, now)
+	case "timer":
+		result.Data = readTimer(*widget.Timer, now)
+	case "photo":
+		result.Data = *widget.Photo
 	case "task-list":
 		result.Data, result.status, result.Error = s.readTasks(v, widget.Provider)
 	case "links":
@@ -137,7 +147,11 @@ func (s *Service) widgetJSON(w http.ResponseWriter, r *http.Request, kind string
 	d := v.Store.Snapshot()
 	widget, ok := findWidget(d, r.PathValue("id"), kind)
 	if !ok {
-		message := map[string]string{"weather": "Weather widget not found", "feed": "Feed widget not found", "task-list": "This task list’s source is unavailable."}
+		message := map[string]string{
+			"weather": "Weather widget not found", "feed": "Feed widget not found",
+			"task-list": "This task list’s source is unavailable.", "headlines": "Headlines widget not found",
+			"agenda": "Upcoming dates widget not found", "tidings": "Tidings widget not found",
+		}
 		sendJSON(w, http.StatusNotFound, map[string]string{"error": message[kind]})
 		return
 	}

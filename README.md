@@ -9,7 +9,7 @@ Overlook is a self-hosted home page from Comfyware to check throughout the day. 
 
 [Comfyware](https://comfyware.org/) · [Project page](https://comfyware.org/overlook/) · [Help and bugs](https://github.com/airencracken/overlook/issues) · [Sponsor on Ko-fi](https://ko-fi.com/airencracken)
 
-Current release **[0.4.0](https://github.com/airencracken/overlook/releases/tag/v0.4.0)** · [Release notes](docs/release-notes.md)
+Current release **[0.5.0](https://github.com/airencracken/overlook/releases/tag/v0.5.0)** · [Release notes](docs/release-notes.md)
 
 iGoogle inspired the personal widget page. [Glance](https://github.com/glanceapp/glance) is an inspiration for gathering feeds, weather, and other information you check throughout the day.
 
@@ -44,17 +44,40 @@ See the [terminal guide](docs/terminal.md) for curl, account enrollment, and Wis
 
 Open **Add widget** to browse previews and choose a card to configure.
 
+**Upcoming dates** keeps up to 20 events in date order in a time zone you choose. Mark a birthday or anniversary to repeat yearly. February 29 dates appear in leap years.
+
+**Timer** runs for 1 to 1,440 minutes. Start, reset, or restart it from the card. The timer keeps its deadline across reloads and shows its remaining time in the terminal.
+
 | Card | What it does | When it contacts a service |
 | --- | --- | --- |
 | Comfyware apps | Launches your configured Tidings, Folkweave, Imvault, Witmoot, or Songstead instance. | The browser opens an instance when you choose its link. |
 | RSS or Atom feed | Shows headlines from a public feed. Pick a subscription from a Tidings or other OPML export, or paste an address. | The server fetches the selected feed and caches it for five minutes. OPML is read in your browser. |
-| Weather | Shows current conditions and a three-day forecast in Celsius or Fahrenheit. | The server sends the saved coordinates to your weather provider and caches forecasts for 15 minutes. Place search contacts its own provider when you submit a city or postal code. |
+| Headlines | Shows up to 12 stories from up to six public feeds. It takes a headline from each source in turn and shows each story URL once. Paste feed URLs or pick them from a Tidings OPML export. | The server uses the same cache as the single-feed card. If a feed is unavailable, other sources still display. |
+| Tidings reading shelf | Shows the Unread or Saved shelf from your Tidings account. Open a story directly and return to that shelf from Tidings. | Overlook requests the shelf using a read-only token and caches it for 30 seconds per account and shelf. |
+| Photo | Shows an image from a direct HTTPS address, such as an Imvault thumbnail. Optionally link it to the original photo or an album. | The browser contacts the image host when you choose **Show photo** or enable automatic loading. Use an image the browser can open directly. |
+| Weather | Shows current conditions and a three-day forecast in Celsius or Fahrenheit, with local sunrise and sunset when available. | The server sends the saved coordinates to your weather provider and caches forecasts for 15 minutes. Place search contacts its own provider when you submit a city or postal code. |
 | Map | Keeps a place handy with an interactive OpenStreetMap preview or a link to Google Maps or a custom map. | The browser loads the chosen provider when you select **Show map** or follow the link. |
 | Directions | Saves the start, destination, and travel mode for a regular trip. Choose OpenStreetMap, Google Maps, or a custom directions URL. | The browser sends the endpoints to the selected provider when you open directions. The provider calculates the route. |
 
 Each user can change or turn off these providers in **Settings → Connector providers**. Existing locations and routes stay saved. A directions widget can follow your default provider or pick OpenStreetMap or Google Maps for that trip. You can enter coordinates directly even when place search is off. The default [Open-Meteo public API](https://open-meteo.com/en/terms) is available for noncommercial use.
 
 Add one Weather widget per place to see several forecasts on the same page. Each card has its own location and temperature units.
+
+When `OVERLOOK_APPS` includes Imvault or Tidings, use **Search in** to search your Imvault gallery or look up stories in Tidings. The shortcuts below the search box open Imvault albums and saved Tidings stories. These links open the configured app in your browser using your session there. Sign in to that app before searching.
+
+### Connect your Tidings reading shelf
+
+1. In Tidings, open **Account → Reading preferences → Connect your reading shelf to Overlook** and create a reading token.
+2. Include your Tidings instance in `OVERLOOK_APPS`, for example `[{"id":"tidings","url":"https://tidings.example.org"}]`. An HTTP loopback IP is also supported for a same-machine connection.
+3. Copy **Connector account key** from **Settings → Connector providers** in Overlook. This key stays the same if you rename the account. Set `OVERLOOK_TIDINGS_FILE` to a private JSON file readable by the Overlook service. Use mode `0600` for the service owner or `0640` for its dedicated group. Enter the key as `user` and paste the token from Tidings.
+
+   ```json
+   [{"user":"alex","token":"tds_REPLACE_WITH_YOUR_READING_TOKEN"}]
+   ```
+
+4. Restart Overlook and sign in to the configured account. In **Add widget**, choose **Tidings reading shelf**, then **Unread** or **Saved**. Add two cards to see both shelves. The card also works in terminal views. Story links use your browser’s normal Tidings sign-in.
+
+Keep the connection file private. Dashboard backups contain only widget settings. To disconnect, revoke the token in Tidings. Overlook’s cached shelf expires within 30 seconds.
 
 Custom map URLs use `{latitude}` and `{longitude}`. Custom directions URLs use `{origin}` and `{destination}` as `latitude,longitude` pairs, plus an optional `{mode}`. Overlook URL-encodes the values and opens the link in the browser.
 
@@ -71,6 +94,7 @@ Custom map URLs use `{latitude}` and `{longitude}`. Custom directions URLs use `
 | `OVERLOOK_APPS` | Unset | Comfylib suite links, for example `[{"id":"tidings","url":"https://tidings.example.com"}]`. These are always listed in Apps when configured and seed Quick links on first run. |
 | `OVERLOOK_PROVIDERS_FILE` | Unset | Private JSON file with additional weather or place search providers. |
 | `OVERLOOK_TASK_SOURCES_FILE` | Unset | Private JSON file with Taskwarrior or todo.txt exports and their allowed accounts. |
+| `OVERLOOK_TIDINGS_FILE` | Unset | Private JSON file assigning a Tidings reading token to each connected Overlook account. |
 | `OVERLOOK_TERMINAL_ACCESS_FILE` | Unset | Optional one-time import of a legacy terminal access file. |
 | `OVERLOOK_SSH_ADDR` | Unset | Optional SSH listen address. Also available as `-ssh-addr`. |
 | `OVERLOOK_SSH_HOST_KEY` | `ssh-host-ed25519` in the data directory | Persistent SSH server identity. |

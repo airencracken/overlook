@@ -125,6 +125,12 @@ func widgetLines(widget widgetData) string {
 		fmt.Fprintf(&b, "%s  %.0f %s  %s\n", data.Place, data.Temperature, unit, weatherCondition(data.Code))
 		for _, day := range data.Days {
 			fmt.Fprintf(&b, "%s  %.0f / %.0f %s  %s\n", day.Date, day.Low, day.High, unit, weatherCondition(day.Code))
+			if day.Sunrise != "" {
+				fmt.Fprintf(&b, "  Sunrise %s local\n", day.Sunrise)
+			}
+			if day.Sunset != "" {
+				fmt.Fprintf(&b, "  Sunset  %s local\n", day.Sunset)
+			}
 		}
 		if data.Warning != "" {
 			fmt.Fprintf(&b, "Cached forecast from %s\n%s", data.UpdatedAt.UTC().Format(time.RFC3339), data.Warning)
@@ -135,6 +141,48 @@ func widgetLines(widget widgetData) string {
 		}
 		for _, headline := range data.Headlines {
 			fmt.Fprintf(&b, "- %s\n  %s\n", terminalText(headline.Title, false), terminalText(headline.URL, false))
+		}
+	case headlinesData:
+		for _, headline := range data.Headlines {
+			fmt.Fprintf(&b, "- %s [%s]\n  %s\n", terminalText(headline.Title, false),
+				terminalText(headline.Source, false), terminalText(headline.URL, false))
+		}
+		if len(data.Unavailable) > 0 {
+			fmt.Fprintf(&b, "Unavailable: %s\n", terminalText(strings.Join(data.Unavailable, ", "), false))
+		}
+	case tidingsShelf:
+		for _, story := range data.Stories {
+			fmt.Fprintf(&b, "- %s [%s]\n  %s\n", terminalText(story.Title, false), terminalText(story.Source, false), terminalText(story.URL, false))
+		}
+		if len(data.Stories) == 0 {
+			b.WriteString("No stories in this shelf.\n")
+		}
+		if data.More {
+			b.WriteString("More in Tidings\n")
+		}
+		b.WriteString(terminalText(data.URL, false))
+	case agendaData:
+		fmt.Fprintf(&b, "Today  %s (%s)\n", data.Today, data.TimeZone)
+		for _, event := range data.Events {
+			fmt.Fprintf(&b, "%s  %s\n", event.Date, terminalText(event.Label, false))
+		}
+		if len(data.Events) == 0 {
+			b.WriteString("No upcoming dates.\n")
+		}
+	case timerData:
+		state := "Ready"
+		switch {
+		case data.EndsAt == 0:
+		case data.SecondsRemaining == 0:
+			state = "Finished"
+		default:
+			state = "Running"
+		}
+		fmt.Fprintf(&b, "%s  %s", state, (time.Duration(data.SecondsRemaining) * time.Second).String())
+	case Photo:
+		fmt.Fprintf(&b, "%s\n%s", terminalText(data.Description, false), terminalText(data.ImageURL, false))
+		if data.LinkURL != "" {
+			fmt.Fprintf(&b, "\nOpen  %s", terminalText(data.LinkURL, false))
 		}
 	case []Link:
 		for _, link := range data {

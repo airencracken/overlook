@@ -244,12 +244,17 @@ function weather(container, widget, _save, connectors) {
         return;
       }
       const degrees = (value) => `${temperature.format(value)}°${scale}`;
-      result.replaceChildren(element('div', { class: 'weather-current' }, element('p', { class: 'clock' }, degrees(data.temperature)),
-        weatherCondition(data.code, 'weather-condition')),
-        element('ul', { class: 'forecast', 'aria-label': 'Forecast' }, ...data.days.map((day) => element('li', {},
+      const days = data.days.map((day) => {
+        const daylight = [day.sunrise && `Sunrise ${day.sunrise}`, day.sunset && `Sunset ${day.sunset}`];
+        return element('li', {},
           element('time', { datetime: day.date }, weekday.format(new Date(`${day.date}T00:00:00Z`))),
           weatherCondition(day.code, 'weather-condition'),
-          element('span', {}, `${degrees(day.low)} to ${degrees(day.high)}`)))));
+          element('span', {}, `${degrees(day.low)} to ${degrees(day.high)}`),
+          ...daylight.filter(Boolean).map((label) => element('span', { class: 'forecast-daylight' }, label)));
+      });
+      result.replaceChildren(element('div', { class: 'weather-current' }, element('p', { class: 'clock' }, degrees(data.temperature)),
+        weatherCondition(data.code, 'weather-condition')),
+        element('ul', { class: 'forecast', 'aria-label': 'Forecast' }, ...days));
       last = data;
       status.textContent = data.warning ? expiredMessage(data.warning) : '';
     } catch {
