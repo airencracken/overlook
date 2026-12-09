@@ -46,6 +46,7 @@ Edit an Upcoming dates widget to choose which connections to show.
 The server fetches calendar feeds for the browser, SSH, and terminal output.
 Private calendar URLs are kept in settings.db in the data directory.
 Timer saves its deadline across browser reloads. Photo uses a direct HTTPS image and can link to its original page or album.
+App health shows whether each app in OVERLOOK_APPS answers /healthz, with its response time and any published version. The server checks only those origins and shares one result for 60 seconds.
 .PP
 The Tidings reading shelf card shows Unread or Saved stories. Create a reading token in Tidings account settings.
 Configure the instance address with OVERLOOK_APPS and assign the token to the Overlook account in the private JSON file named by OVERLOOK_TIDINGS_FILE.

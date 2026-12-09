@@ -8,6 +8,7 @@ import { widgetName } from './widget-gallery.js';
 import { taskList, taskListEditor } from './task-lists.js';
 import { dailyEditors, dailyRenderers } from './daily-widgets.js';
 import { tidingsEditor, tidingsWidget } from './tidings.js';
+import { appHealthEditor, appHealthWidget } from './app-health.js';
 
 const dateFormats = new Map();
 const feedCache = new Map();
@@ -150,6 +151,7 @@ const editors = {
   },
   'task-list': taskListEditor,
   tidings: tidingsEditor,
+  'app-health': appHealthEditor,
   calendar: () => () => ({}),
   countdown: countdownEditor,
   apps(container) {
@@ -295,6 +297,7 @@ const renderers = {
   tasks: checklist,
   'task-list': taskList,
   tidings: tidingsWidget,
+  'app-health': appHealthWidget,
   feed: headlines,
   headlines,
   apps(container) {

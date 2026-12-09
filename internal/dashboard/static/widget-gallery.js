@@ -32,6 +32,7 @@ const catalog = {
   map: { name: 'Map', preview: () => element('span', { class: 'preview-map' }, element('span', { class: 'preview-pin' })) },
   route: { name: 'Directions', preview: () => rows(sample('Home', 'preview-stop'), sample('Library', 'preview-stop preview-destination')) },
   apps: { name: 'Comfyware apps', preview: () => rows(sample('Tidings', 'preview-link'), sample('Folkweave', 'preview-link')) },
+  'app-health': { name: 'App health', preview: () => rows(sample('Imvault · Up'), sample('Tidings · 18 ms', 'preview-muted')) },
 };
 
 export function widgetName(kind) {
@@ -41,7 +42,7 @@ export function widgetName(kind) {
 const groups = {
   daily: ['clock', 'weather', 'calendar', 'countdown', 'agenda', 'timer'],
   work: ['notes', 'tasks', 'task-list'],
-  reading: ['links', 'feed', 'headlines', 'tidings', 'apps', 'photo'],
+  reading: ['links', 'feed', 'headlines', 'tidings', 'apps', 'app-health', 'photo'],
   places: ['map', 'route'],
 };
 const keywords = {
@@ -55,6 +56,7 @@ const keywords = {
   timer: 'countdown minutes kitchen',
   photo: 'image picture imvault album',
   route: 'travel commute route',
+  'app-health': 'status uptime health monitor version comfyware',
 };
 
 export function widgetGallery(container, choose, allowed = () => true) {

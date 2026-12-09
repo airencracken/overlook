@@ -207,7 +207,7 @@ try {
   page.on('request', trackGalleryTraffic);
   await openGallery();
   const previewNames = ['Quick links', 'Notes', 'Checklist', 'Task list', 'Clock', 'Weather', 'RSS or Atom feed',
-    'Headlines', 'Tidings reading shelf', 'Calendar', 'Countdown', 'Upcoming dates', 'Timer', 'Photo', 'Map', 'Directions', 'Comfyware apps'];
+    'Headlines', 'Tidings reading shelf', 'Calendar', 'Countdown', 'Upcoming dates', 'Timer', 'Photo', 'Map', 'Directions', 'Comfyware apps', 'App health'];
   for (const name of previewNames) {
     const tile = gallery.getByRole('button', { name, exact: true });
     assert.equal(await tile.locator('.gallery-preview').count(), 1);
@@ -693,6 +693,21 @@ try {
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('Choose a location in Page settings.', { exact: true }).waitFor();
   await assertMobileWidth();
+  await assertAccessible();
+
+  // App health shows each configured app with a plain status. The server's
+  // checks are covered by the Go tests, so the browser gets a fixed result.
+  await page.route('**/api/app-health/*', (route) => route.fulfill({ json: { checkedAt: '2026-12-01T22:29:00Z', apps: [
+    { id: 'tidings', name: 'Tidings', url: 'https://tidings.example.com/reader', up: true, responseMs: 18, version: '0.9.0' },
+    { id: 'imvault', name: 'Imvault', url: 'https://imvault.example.com/photo', up: false, reason: 'No answer within 3 seconds.' },
+  ] } }));
+  await addWidget('App health');
+  const health = await saveWidget('App health');
+  await health.getByText('18 ms · Version 0.9.0', { exact: true }).waitFor();
+  await health.getByText('No answer within 3 seconds.', { exact: true }).waitFor();
+  assert.equal(await health.getByText('Down', { exact: true }).count(), 1);
+  assert.equal(await health.getByRole('link', { name: 'Tidings', exact: true }).getAttribute('href'), 'https://tidings.example.com/reader');
+  await health.getByText(/^Checked /).waitFor();
   await assertAccessible();
 
   // The owner turns on the shared household page and both accounts edit it.

@@ -111,6 +111,7 @@ Calendar URLs live in `settings.db` in Overlook’s private data directory. Dash
 | Card | What it does | When it contacts a service |
 | --- | --- | --- |
 | Comfyware apps | Launches your configured Tidings, Folkweave, Imvault, Witmoot, or Songstead instance. | The browser opens an instance when you choose its link. |
+| App health | Shows whether each app in `OVERLOOK_APPS` is up, its response time, and its version when the app publishes one. A down app shows a plain reason. | The server requests `/healthz` at each configured app’s origin with a 3-second timeout. One result is shared by every account for 60 seconds. |
 | RSS or Atom feed | Shows headlines from a public feed. Pick a subscription from a Tidings or other OPML export, or paste an address. | The server fetches the selected feed and caches it for five minutes. OPML is read in your browser. |
 | Headlines | Shows up to 12 stories from up to six public feeds. It takes a headline from each source in turn and shows each story URL once. Paste feed URLs or pick them from a Tidings OPML export. | The server uses the same cache as the single-feed card. If a feed is unavailable, other sources still display. |
 | Tidings reading shelf | Shows the Unread or Saved shelf from your Tidings account. Open a story directly and return to that shelf from Tidings. | Overlook requests the shelf using a read-only token and caches it for 30 seconds per account and shelf. |
@@ -118,6 +119,8 @@ Calendar URLs live in `settings.db` in Overlook’s private data directory. Dash
 | Weather | Shows current conditions and a three-day forecast in Celsius or Fahrenheit, with local sunrise and sunset when available. | The server sends the saved coordinates to your weather provider and caches forecasts for 15 minutes. Place search contacts its own provider when you submit a city or postal code. |
 | Map | Keeps a place handy with an interactive OpenStreetMap preview or a link to Google Maps or a custom map. | The browser loads the chosen provider when you select **Show map** or follow the link. |
 | Directions | Saves the start, destination, and travel mode for a regular trip. Choose OpenStreetMap, Google Maps, or a custom directions URL. | The browser sends the endpoints to the selected provider when you open directions. The provider calculates the route. |
+
+App health contacts only the origins in `OVERLOOK_APPS`, never an address from a dashboard. It follows a redirect only within the same origin, up to three times, and reads at most a short reply. An app is up when `/healthz` answers HTTP 200 with `ok`. Overlook shows a version when the health response carries a `Comfyware-Version` header. Current Comfyware releases do not send one yet. Overlook keeps only the latest result in memory and stores nothing. It logs a warning when an app stops answering and a note when it recovers, with the app name and reason.
 
 Each user can change or turn off these providers in **Settings → Connector providers**. Existing locations and routes stay saved. A directions widget can follow your default provider or pick OpenStreetMap or Google Maps for that trip. You can enter coordinates directly even when place search is off. The default [Open-Meteo public API](https://open-meteo.com/en/terms) is available for noncommercial use.
 

@@ -2,6 +2,8 @@
 
 With named accounts, the admin can turn on a shared household page in Settings. Everyone signed in sees it as a tab and can edit its notes, checklists, links, dates, and other widgets. Each widget saves on its own, a stale edit asks you to try again instead of replacing a newer change, and each card shows who changed it last. The page appears in curl, `overlook once`, and SSH as `shared`.
 
+Add the App health widget to see whether each app in `OVERLOOK_APPS` is up, how quickly it answered, and why it is down. Overlook checks only the configured origins and shares one result with every account for a minute. It also works in curl and SSH.
+
 This release upgrades `settings.db`. Back up the stopped data directory first. An older Overlook cannot open the upgraded database.
 
 # Overlook 0.6.0

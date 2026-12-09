@@ -228,6 +228,8 @@ func widgetLines(widget widgetData, width int) string {
 			}
 			fmt.Fprintf(&b, "[%s] %s\n", check, terminalText(task.Text, false))
 		}
+	case appHealthData:
+		return appHealthLines(data)
 	case noteData:
 		return data.Text
 	case clockData:

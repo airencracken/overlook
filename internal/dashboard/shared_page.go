@@ -177,7 +177,7 @@ func validateShared(d sharedDocument) error {
 func sharedWidgetKind(kind string) bool {
 	switch kind {
 	case "links", "notes", "tasks", "clock", "calendar", "countdown", "agenda", "timer",
-		"weather", "map", "route", "photo", "feed", "headlines", "apps":
+		"weather", "map", "route", "photo", "feed", "headlines", "apps", "app-health":
 		return true
 	}
 	return false

@@ -52,6 +52,7 @@ type Service struct {
 	calendarConnections *CalendarConnections
 	shared              *SharedPage
 	connectors          *connectorService
+	health              *healthChecker
 	taskSources         []TaskSource
 	tidings             *TidingsConnection
 	apps                []suite.App
@@ -80,6 +81,7 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 		taskSources:  config.TaskSources,
 		tidings:      config.Tidings,
 		appSearches:  appSearches(config.Apps),
+		health:       newHealthChecker(config.Apps),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.home)
@@ -103,6 +105,9 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 	})
 	mux.HandleFunc("GET /api/tidings/{id}", func(w http.ResponseWriter, r *http.Request) {
 		s.widgetJSON(w, r, "tidings")
+	})
+	mux.HandleFunc("GET /api/app-health/{id}", func(w http.ResponseWriter, r *http.Request) {
+		s.widgetJSON(w, r, "app-health")
 	})
 	mux.HandleFunc("GET /api/weather/{id}", s.weather)
 	mux.HandleFunc("GET /api/places", s.places)

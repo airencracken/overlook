@@ -119,6 +119,13 @@ func (s *Service) readWidget(ctx context.Context, v viewer, d Dashboard, page Pa
 		result.Data = dateData{Today: today.Format(time.DateOnly), Date: widget.Date, DaysRemaining: &days}
 	case "map", "route":
 		result.Data = placeData{Place: widget.Place, Origin: widget.Origin, Mode: widget.Mode}
+	case "app-health":
+		data, err := s.health.read(ctx)
+		if err != nil {
+			result.status, result.Error = http.StatusServiceUnavailable, "The app health check is still running. Try again shortly."
+			break
+		}
+		result.Data = data
 	case "apps":
 		links := make([]Link, 0, len(s.apps))
 		for _, app := range s.apps {
@@ -172,6 +179,7 @@ func (s *Service) widgetJSON(w http.ResponseWriter, r *http.Request, kind string
 			"weather": "Weather widget not found", "feed": "Feed widget not found",
 			"task-list": "This task list’s source is unavailable.", "headlines": "Headlines widget not found",
 			"agenda": "Upcoming dates widget not found", "tidings": "Tidings widget not found",
+			"app-health": "App health widget not found",
 		}
 		sendJSON(w, http.StatusNotFound, map[string]string{"error": message[kind]})
 		return

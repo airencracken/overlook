@@ -239,6 +239,13 @@ input:not([type="checkbox"]), select, textarea { min-width: 0; }
 .add-task input { width: 0; flex: 1; }
 .arranging .card-heading { cursor: grab; }
 .card.drop { outline: 2px dashed var(--focus); outline-offset: 3px; }
+.app-health { list-style: none; padding: 0; margin: 0 0 .5rem; }
+.app-health li { border-top: 1px solid var(--line); padding-block: .46rem; display: grid; gap: .1rem; }
+.app-health li:first-child { border: 0; }
+.health-name { display: flex; justify-content: space-between; gap: .5rem; }
+.health-state { font-weight: 650; }
+.health-state.down { color: var(--danger); }
+.health-detail { color: var(--muted); font-size: .875rem; }
 .changed { margin: 0; padding: .1rem 1.1rem .75rem; color: var(--muted); font-size: .8rem; }
 .page-badge { margin-left: .15rem; font-size: .72rem; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .shared-settings { display: grid; gap: .65rem; }

@@ -260,7 +260,7 @@ func validateWidget(w Widget) error {
 		if !idPattern.MatchString(w.Provider) {
 			return errors.New("choose a task source")
 		}
-	case "calendar", "apps":
+	case "calendar", "apps", "app-health":
 		return nil
 	case "countdown":
 		if _, err := time.Parse(time.DateOnly, w.Date); err != nil || len(w.Date) != 10 || w.Date < "0001-01-01" {

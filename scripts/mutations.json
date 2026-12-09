@@ -430,5 +430,77 @@
     "after": "if version == 99 {\n\t\treturn migrateSharedPage(ctx, conn)",
     "package": "./internal/dashboard",
     "run": "^TestSharedPageSchemaConstraintsAndMigrationFromVersionOne$"
+  },
+  {
+    "name": "health checks follow redirects off the configured origin",
+    "file": "internal/dashboard/app_health.go",
+    "before": "if req.URL.Scheme != first.Scheme || req.URL.Host != first.Host {",
+    "after": "if false && req.URL.Host != first.Host {",
+    "package": "./internal/dashboard",
+    "run": "^TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins$"
+  },
+  {
+    "name": "health checks follow redirects without a limit",
+    "file": "internal/dashboard/app_health.go",
+    "before": "if len(via) >= healthRedirectLimit {",
+    "after": "if false {",
+    "package": "./internal/dashboard",
+    "run": "^TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins$"
+  },
+  {
+    "name": "health checks use the configured path instead of the origin",
+    "file": "internal/dashboard/app_health.go",
+    "before": "target := url.URL{Scheme: configured.Scheme, Host: configured.Host, Path: \"/healthz\"}",
+    "after": "target := url.URL{Scheme: configured.Scheme, Host: configured.Host, Path: configured.Path + \"/healthz\"}",
+    "package": "./internal/dashboard",
+    "run": "^TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins$"
+  },
+  {
+    "name": "health checks read unbounded responses",
+    "file": "internal/dashboard/app_health.go",
+    "before": "case len(body) > healthBodyLimit:",
+    "after": "case false:",
+    "package": "./internal/dashboard",
+    "run": "^TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins$"
+  },
+  {
+    "name": "health checks accept any version header",
+    "file": "internal/dashboard/app_health.go",
+    "before": "healthVersion.MatchString(version) {",
+    "after": "version != \"\" {",
+    "package": "./internal/dashboard",
+    "run": "^TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins$"
+  },
+  {
+    "name": "health checks wait on a hanging app",
+    "file": "internal/dashboard/app_health.go",
+    "before": "ctx, cancel := context.WithTimeout(ctx, h.timeout)",
+    "after": "ctx, cancel := context.WithTimeout(ctx, 10*h.timeout)",
+    "package": "./internal/dashboard",
+    "run": "^TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins$"
+  },
+  {
+    "name": "health results outlive the cache lifetime",
+    "file": "internal/dashboard/app_health.go",
+    "before": "h.now().Before(h.cached.CheckedAt.Add(h.ttl))",
+    "after": "h.now().Before(h.cached.CheckedAt.Add(2*h.ttl))",
+    "package": "./internal/dashboard",
+    "run": "^TestAppHealthCacheNeverServesStaleResults$"
+  },
+  {
+    "name": "concurrent health readers each run a check",
+    "file": "internal/dashboard/app_health.go",
+    "before": "wait := h.pending\n\t\tif wait == nil {",
+    "after": "wait := h.pending\n\t\tif true {",
+    "package": "./internal/dashboard",
+    "run": "^TestAppHealthConcurrentReadersShareOneCheck$"
+  },
+  {
+    "name": "health failures log every minute",
+    "file": "internal/dashboard/app_health.go",
+    "before": "case !app.Up && (!seen || previous):",
+    "after": "case !app.Up:",
+    "package": "./internal/dashboard",
+    "run": "^TestAppHealthLogsChangesWithoutResponseData$"
   }
 ]

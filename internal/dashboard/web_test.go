@@ -66,6 +66,8 @@ func TestRoutesAndContract(t *testing.T) {
 		{"GET", "/static/app.js", "const grid", 200},
 		{"GET", "/static/widgets.js", "function widgetBody", 200},
 		{"GET", "/static/widget-gallery.js", "function widgetGallery", 200},
+		{"GET", "/static/app-health.js", "function appHealthWidget", 200},
+		{"GET", "/api/app-health/notes", "App health widget not found", 404},
 		{"GET", "/static/dom.js", "function element", 200},
 		{"GET", "/api/dashboard", `"schema":1`, 200},
 		{"GET", "/api/search-providers", `"id":"bing"`, 200},

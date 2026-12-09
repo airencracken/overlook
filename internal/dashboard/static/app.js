@@ -6,6 +6,7 @@ import { pagePlaceEditor, refreshWeather } from './place-widgets.js';
 import { providerEditor } from './provider-settings.js';
 import { widgetGallery, widgetName } from './widget-gallery.js';
 import { refreshAgendas, refreshTimers } from './daily-widgets.js';
+import { refreshAppHealth } from './app-health.js';
 
 const $ = (id) => document.getElementById(id);
 const grid = $('widgets');
@@ -20,7 +21,7 @@ let dashboard;
 let shared = null;
 const sharedAccess = document.body.hasAttribute('data-shared-page');
 const sharedKinds = new Set(['links', 'notes', 'tasks', 'clock', 'calendar', 'countdown', 'agenda', 'timer',
-  'weather', 'map', 'route', 'photo', 'feed', 'headlines', 'apps']);
+  'weather', 'map', 'route', 'photo', 'feed', 'headlines', 'apps', 'app-health']);
 const changedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 let connectorChoices;
 let taskSources;
@@ -267,7 +268,7 @@ function editWidget(page, kind, widget) {
 }
 
 function pageFromTemplate(data) {
-  const selfContained = new Set(['links', 'notes', 'tasks', 'clock', 'calendar', 'apps', 'agenda', 'timer']);
+  const selfContained = new Set(['links', 'notes', 'tasks', 'clock', 'calendar', 'apps', 'app-health', 'agenda', 'timer']);
   const connectors = new Set(['weather', 'map', 'route', 'feed', 'headlines', 'tidings', 'countdown', 'photo', 'task-list']);
   if (!data || data.version !== 1 || !Number.isInteger(data.columns) || data.columns < 1 || data.columns > 4 ||
       !Array.isArray(data.widgets) || data.widgets.length > 24) {
@@ -581,6 +582,7 @@ try {
   }, 1000);
   setInterval(refreshAgendas, 60 * 1000);
   setInterval(refreshWeather, 5 * 60 * 1000);
+  setInterval(refreshAppHealth, 60 * 1000);
   if (sharedAccess) setInterval(refreshShared, 60 * 1000);
 } catch {
   message($('status'), 'Could not load your dashboard. Reload the page to try again.');
