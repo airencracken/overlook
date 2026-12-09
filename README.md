@@ -22,6 +22,18 @@ iGoogle inspired the personal widget page. [Glance](https://github.com/glanceapp
 
 Use the [hosting guide](docs/deployment.md) for Linux archives, Gentoo packages, OpenRC, and systemd.
 
+## Pages for different places
+
+In **Page settings**, set a location and time zone for a trip or another city.
+Place search can fill in the time zone when the provider supplies one. You can
+also enter coordinates and an IANA time zone yourself.
+
+Weather and map widgets can follow the page location. A route can use it as
+the destination while keeping its own starting point. Clocks and upcoming
+dates can inherit the page time zone or use a widget-specific zone. The
+calendar and countdown use the page’s date. The same defaults apply in
+terminal views.
+
 ## Run locally
 
 Build from source with Go 1.26.11 or later.

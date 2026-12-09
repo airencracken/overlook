@@ -11,7 +11,7 @@ const temperature = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 
 const forecastTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const forecastMaxAge = 6 * 60 * 60 * 1000;
 
-function placeFields(container, title, saved, connectors, maxLatitude = 90) {
+function placeFields(container, title, saved, connectors, maxLatitude = 90, onSelect) {
   const name = input({ value: saved?.label ?? '', maxlength: '140', required: '' });
   const latitude = input({ type: 'number', min: String(-maxLatitude), max: String(maxLatitude), step: 'any', required: '', value: saved?.latitude ?? '' });
   const longitude = input({ type: 'number', min: '-180', max: '180', step: 'any', required: '', value: saved?.longitude ?? '' });
@@ -50,6 +50,7 @@ function placeFields(container, title, saved, connectors, maxLatitude = 90) {
         name.value = place.label;
         latitude.value = place.latitude;
         longitude.value = place.longitude;
+        onSelect?.(place);
         results.textContent = 'Place selected.';
         name.focus();
       })));
@@ -63,20 +64,62 @@ function placeFields(container, title, saved, connectors, maxLatitude = 90) {
   return () => ({ label: name.value.trim(), latitude: latitude.valueAsNumber, longitude: longitude.valueAsNumber });
 }
 
+function locationChoice(container, label, checked, title, saved, connectors, maxLatitude, onSelect) {
+  const box = input({ type: 'checkbox' });
+  box.checked = checked;
+  const custom = element('div');
+  container.append(element('label', { class: 'wide-toggle' }, box, ` ${label}`), custom);
+  const read = placeFields(custom, title, saved, connectors, maxLatitude, onSelect);
+  return { box, custom, read };
+}
+
+function showLocation({ box, custom }, show) {
+  const update = () => {
+    custom.hidden = !show(box.checked);
+    custom.querySelector('fieldset').disabled = custom.hidden;
+  };
+  box.addEventListener('change', update);
+  update();
+}
+
+export function pagePlaceEditor(container, page, connectors) {
+  const zone = input({ value: page?.timeZone ?? '', maxlength: '80', spellcheck: 'false', placeholder: 'Asia/Tokyo' });
+  const choice = locationChoice(container, 'Set a page location', Boolean(page?.place), 'Page location',
+    page?.place, connectors, 90, (place) => { if (place.timeZone) zone.value = place.timeZone; });
+  showLocation(choice, (checked) => checked);
+  container.append(field('Page time zone', zone, 'City search can fill this in. Use an IANA name, or leave it blank for the usual time zone.'));
+  return () => ({
+    place: choice.box.checked ? choice.read() : undefined,
+    timeZone: zone.value.trim() || undefined,
+  });
+}
+
+function widgetPlaceEditor(container, title, widget, connectors, maxLatitude) {
+  const pagePlace = connectors.page?.place;
+  const usePage = widget.usePagePlace ?? (!widget.place && Boolean(pagePlace));
+  if (!pagePlace && !widget.usePagePlace) {
+    const read = placeFields(container, title, widget.place, connectors, maxLatitude);
+    return () => ({ place: read() });
+  }
+  const choice = locationChoice(container, pagePlace ? `Use page location (${pagePlace.label})` : 'Use page location',
+    usePage, title, widget.place ?? pagePlace, connectors, maxLatitude);
+  showLocation(choice, (checked) => !checked);
+  return () => choice.box.checked ? { usePagePlace: true } : { place: choice.read() };
+}
+
 export const placeEditors = {
   weather(container, widget, { connectors }) {
-    const read = placeFields(container, 'Forecast location', widget.place, connectors);
+    const read = widgetPlaceEditor(container, 'Forecast location', widget, connectors);
     const units = select([['celsius', 'Celsius'], ['fahrenheit', 'Fahrenheit']], widget.units ?? 'celsius');
     container.append(field('Temperature units', units));
-    return () => ({ place: read(), units: units.value });
+    return () => ({ ...read(), units: units.value });
   },
   map(container, widget, { connectors }) {
-    const read = placeFields(container, 'Map location', widget.place, connectors, 85);
-    return () => ({ place: read() });
+    return widgetPlaceEditor(container, 'Map location', widget, connectors, 85);
   },
   route(container, widget, { connectors }) {
     const origin = placeFields(container, 'Start', widget.origin, connectors);
-    const destination = placeFields(container, 'Destination', widget.place, connectors);
+    const destination = widgetPlaceEditor(container, 'Destination', widget, connectors);
     const provider = select([['default', 'Use Settings'], ['osm', 'OpenStreetMap'], ['google', 'Google Maps']], widget.provider ?? 'default');
     const mode = select(modes, widget.mode ?? 'driving');
     const transit = mode.querySelector('option[value="transit"]');
@@ -88,7 +131,7 @@ export const placeEditors = {
     provider.addEventListener('change', syncModes);
     syncModes();
     container.append(field('Directions provider', provider), field('Travel mode', mode));
-    return () => ({ origin: origin(), place: destination(), provider: provider.value, mode: mode.value });
+    return () => ({ origin: origin(), ...destination(), provider: provider.value, mode: mode.value });
   },
 };
 
@@ -213,7 +256,7 @@ function weather(container, widget, _save, connectors) {
   const result = element('div', { 'data-weather': '' });
   const status = element('p', { class: 'empty', role: 'status' });
   const refresh = button('Refresh weather', () => load(true));
-  const key = `${provider.id}:${widget.id}:${coords(widget.place)}:${widget.units}`;
+  const key = `${connectors.accountKey}:${provider.id}:${widget.id}:${coords(widget.place)}:${widget.units}`;
   const scale = widget.units === 'fahrenheit' ? 'F' : 'C';
   let last;
   const credit = `Weather by ${provider.name}`;

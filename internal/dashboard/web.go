@@ -314,15 +314,15 @@ func sameOrigin(r *http.Request) bool {
 		u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == ""
 }
 
-func findWidget(dashboard Dashboard, id, kind string) (Widget, bool) {
+func findWidget(dashboard Dashboard, id, kind string) (Page, Widget, bool) {
 	for _, page := range dashboard.Pages {
 		for _, widget := range page.Widgets {
 			if (kind == "" || widget.Kind == kind) && widget.ID == id {
-				return widget, true
+				return page, widget, true
 			}
 		}
 	}
-	return Widget{}, false
+	return Page{}, Widget{}, false
 }
 
 func (s *Service) feed(w http.ResponseWriter, r *http.Request) {

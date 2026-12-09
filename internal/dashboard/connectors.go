@@ -51,7 +51,7 @@ func (p *Place) valid() bool {
 }
 
 func validateConnector(w Widget) error {
-	if !w.Place.valid() {
+	if (!w.UsePagePlace && !w.Place.valid()) || (w.UsePagePlace && w.Place != nil) {
 		return errors.New("choose or enter valid coordinates for this place")
 	}
 	switch w.Kind {
@@ -60,7 +60,7 @@ func validateConnector(w Widget) error {
 			return errors.New("choose Celsius or Fahrenheit")
 		}
 	case "map":
-		if math.Abs(w.Place.Latitude) > 85 {
+		if w.Place != nil && math.Abs(w.Place.Latitude) > 85 {
 			return errors.New("choose a latitude between -85 and 85 for the map")
 		}
 	case "route":
@@ -184,12 +184,18 @@ func (c *connectorService) fetch(ctx context.Context, endpoint string, query url
 	return json.Unmarshal(data, result)
 }
 
-func (c *connectorService) places(ctx context.Context, provider ProviderProfile, query string) ([]Place, error) {
+type placeMatch struct {
+	Place
+	TimeZone string `json:"timeZone,omitempty"`
+}
+
+func (c *connectorService) places(ctx context.Context, provider ProviderProfile, query string) ([]placeMatch, error) {
 	var results struct {
 		Places []struct {
 			Name      string   `json:"name"`
 			Region    string   `json:"admin1"`
 			Country   string   `json:"country"`
+			TimeZone  string   `json:"timezone"`
 			Latitude  *float64 `json:"latitude"`
 			Longitude *float64 `json:"longitude"`
 		} `json:"results"`
@@ -197,7 +203,7 @@ func (c *connectorService) places(ctx context.Context, provider ProviderProfile,
 	if err := c.fetch(ctx, provider.PlacesURL, url.Values{"name": {query}, "count": {"6"}}, &results); err != nil {
 		return nil, err
 	}
-	places := make([]Place, 0, 6)
+	places := make([]placeMatch, 0, 6)
 	seen := make(map[Place]bool)
 	for _, raw := range results.Places {
 		if raw.Latitude == nil || raw.Longitude == nil || !textOK(raw.Name, 100, false, false) {
@@ -212,7 +218,11 @@ func (c *connectorService) places(ctx context.Context, provider ProviderProfile,
 		place := Place{strings.Join(parts, ", "), *raw.Latitude, *raw.Longitude}
 		if place.valid() && !seen[place] {
 			seen[place] = true
-			places = append(places, place)
+			match := placeMatch{Place: place}
+			if validPageTimeZone(raw.TimeZone) {
+				match.TimeZone = raw.TimeZone
+			}
+			places = append(places, match)
 		}
 		if len(places) == cap(places) {
 			break

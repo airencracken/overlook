@@ -15,6 +15,7 @@ Overlook serves a personal start page. The HTTP listener defaults to 127.0.0.1:8
 @menu
 * Storage::
 * Widgets::
+* Page locations and time zones::
 * App search::
 * Dashboard from curl::
 * SSH::
@@ -45,6 +46,11 @@ Timer saves its deadline across browser reloads. Photo uses a direct HTTPS image
 The Tidings reading shelf card shows Unread or Saved stories. Create a reading token in Tidings account settings.
 Configure the instance address with @env{OVERLOOK_APPS} and assign the token to the Overlook account in the private JSON file named by @env{OVERLOOK_TIDINGS_FILE}.
 Restart Overlook and add the card from the widget gallery.
+
+@node Page locations and time zones
+@chapter Page locations and time zones
+
+Open Page settings to choose a location and time zone. Weather, maps, and route destinations can follow that location. Clocks and upcoming dates can inherit the page time zone. The calendar and countdown use that page’s date.
 
 @node App search
 @chapter App search

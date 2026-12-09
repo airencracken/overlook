@@ -54,7 +54,7 @@ func (s *Service) readPage(ctx context.Context, v viewer, d Dashboard, page Page
 	fetches.SetLimit(4)
 	for i, widget := range page.Widgets {
 		fetches.Go(func() error {
-			result.Widgets[i] = s.readWidget(ctx, v, d, widget, now)
+			result.Widgets[i] = s.readWidget(ctx, v, d, page, widget, now)
 			return nil
 		})
 	}
@@ -409,12 +409,12 @@ func (s *Service) terminalHTTP(w http.ResponseWriter, r *http.Request) {
 	var data any
 	status := http.StatusOK
 	if id := r.PathValue("id"); id != "" {
-		widget, exists := findWidget(d, id, "")
+		page, widget, exists := findWidget(d, id, "")
 		if !exists {
 			http.Error(w, "Widget not found.", http.StatusNotFound)
 			return
 		}
-		result := s.readWidget(ctx, v, d, widget, time.Now())
+		result := s.readWidget(ctx, v, d, page, widget, time.Now())
 		status, data = result.status, result
 		if format != "json" {
 			if style.color {

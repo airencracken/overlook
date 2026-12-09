@@ -263,7 +263,7 @@ try {
   const sg = { label: 'Singapore', latitude: 1.2897, longitude: 103.8501 };
   await page.route('**/api/places?*', (route) => {
     assert.equal(new URL(route.request().url()).searchParams.get('q'), 'Singapore');
-    return route.fulfill({ json: [sg] });
+    return route.fulfill({ json: [{...sg,timeZone:"Asia/Singapore"}] });
   });
   let forecastRequests = 0;
   let forecastStatus = 504;
@@ -657,6 +657,44 @@ try {
   await page.getByRole('button', { name: 'Edit Headlines', exact: true }).click();
   assert.equal(await page.getByLabel('Address', { exact: true }).first().inputValue(), '');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  await editProviders();
+  await page.getByLabel('Map provider', { exact: true }).selectOption('osm');
+  await page.getByLabel('Place search provider', { exact: true }).selectOption('open-meteo');
+  await page.getByRole('button', {name:'Save',exact:true}).click();
+  await page.getByRole('dialog', {name:'Settings',exact:true}).waitFor({state:'hidden'});
+  await page.getByRole('button', { name: 'Add page', exact: true }).click();
+  await page.getByLabel('Page name').fill('Trip to Singapore');
+  await page.getByLabel('Set a page location').check();
+  await page.getByRole('group', {name:'Page location',exact:true}).getByLabel('City or postal code').fill('Singapore');
+  await page.getByRole('button', {name:'Find places',exact:true}).click();
+  await page.getByRole('button', {name:'Singapore',exact:true}).click();
+  assert.equal(await page.getByLabel('Page time zone').inputValue(), 'Asia/Singapore');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('heading', { name: 'Trip to Singapore', exact: true }).waitFor();
+  assert.equal(await page.locator('#page-context').innerText(), 'Singapore · Asia/Singapore');
+  await addWidget('Clock');
+  await saveWidget('Clock');
+  assert.equal(await page.locator('[data-clock]').getAttribute('data-clock'), 'Asia/Singapore');
+  await addWidget('Map');
+  assert.equal(await page.getByLabel('Use page location (Singapore)').isChecked(), true);
+  const tripMap = await saveWidget('Map');
+  assert.match(await tripMap.getByRole('link', { name: 'OpenStreetMap' }).getAttribute('href'), /mlon=103\.8501/);
+  const tripSettings = (await (await page.request.get(`${origin}/api/dashboard`)).json()).pages.find(({ name }) => name === 'Trip to Singapore');
+  assert.equal(tripSettings.place.label, 'Singapore');
+  assert.equal(tripSettings.timeZone, 'Asia/Singapore');
+  assert.equal(tripSettings.widgets[1].usePagePlace, true);
+  assert.equal(tripSettings.widgets[1].place, undefined);
+  await page.reload();
+  await page.getByRole('heading', { name: 'Trip to Singapore', exact: true }).waitFor();
+  assert.equal(await page.locator('[data-clock]').getAttribute('data-clock'), 'Asia/Singapore');
+  await page.locator('#edit-page').click();
+  await page.getByLabel('Set a page location').uncheck();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('Choose a location in Page settings.', { exact: true }).waitFor();
+  await assertMobileWidth();
+  await assertAccessible();
+
   await page.locator('summary').filter({ hasText: 'owner' }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   const anonymous = await page.request.get(`${origin}/api/dashboard`);

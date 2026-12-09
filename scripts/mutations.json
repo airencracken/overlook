@@ -1,5 +1,29 @@
 [
   {
+    "name": "the page time zone controls the date boundary",
+    "file": "internal/dashboard/page_context.go",
+    "before": "now.In(zone).Date()",
+    "after": "now.In(time.UTC).In(zone).UTC().Date()",
+    "package": "./internal/dashboard",
+    "run": "^TestPageContextControlsDatesAndKeepsOverrides$"
+  },
+  {
+    "name": "inherited weather uses the page's location",
+    "file": "internal/dashboard/page_context.go",
+    "before": "if widget.UsePagePlace {",
+    "after": "if widget.UsePagePlace && page.Place == nil {",
+    "package": "./internal/dashboard",
+    "run": "^TestPageContextReachesWidgetRoutesAndSharesWeatherCache$"
+  },
+  {
+    "name": "allow a stale write",
+    "file": "internal/dashboard/store.go",
+    "before": "if next.Revision != current.Revision {",
+    "after": "if next.Revision < current.Revision-1 {",
+    "package": "./internal/dashboard",
+    "run": "^TestPersistenceAndAtomicity$"
+  },
+  {
     "name": "templates preserve the original column layout",
     "file": "internal/dashboard/page_template.go",
     "before": "Columns: p.Columns",

@@ -2,7 +2,7 @@
 
 import { button, element, field, input, select } from './dom.js';
 import { widgetEditor, widgetBody, updateClocks } from './widgets.js';
-import { refreshWeather } from './place-widgets.js';
+import { pagePlaceEditor, refreshWeather } from './place-widgets.js';
 import { providerEditor } from './provider-settings.js';
 import { widgetGallery, widgetName } from './widget-gallery.js';
 import { refreshAgendas, refreshTimers } from './daily-widgets.js';
@@ -25,8 +25,8 @@ let saving = false;
 let dragged = null;
 let editor = null;
 
-function connectors() {
-  return { preferences: dashboard.providers ?? {}, choices: connectorChoices, taskSources,
+function connectors(page) {
+  return { preferences: dashboard.providers ?? {}, choices: connectorChoices, taskSources, page,
     calendarSources, calendarAccess: $('settings').hasAttribute('data-calendar-access'),
     accountKey: $('settings').dataset.accountKey };
 }
@@ -133,11 +133,13 @@ function editPage(page) {
     const name = input({ required: '', maxlength: '48', value: page?.name ?? '' });
     const columns = select([['1', 'One'], ['2', 'Two'], ['3', 'Three'], ['4', 'Four']], String(page?.columns ?? 3));
     container.append(field('Page name', name), field('Columns', columns));
+    const readContext = pagePlaceEditor(container, page, connectors());
     return async () => {
       const updated = await save((data) => {
         const target = data.pages.find((item) => item.id === id);
-        if (target) Object.assign(target, { name: name.value.trim(), columns: Number(columns.value) });
-        else data.pages.push({ id, name: name.value.trim(), columns: Number(columns.value), widgets: [] });
+        const settings = { name: name.value.trim(), columns: Number(columns.value), ...readContext() };
+        if (target) Object.assign(target, settings);
+        else data.pages.push({ id, ...settings, widgets: [] });
       }, $('editor-error'));
       if (updated) location.hash = `page-${id}`;
       return updated;
@@ -161,7 +163,7 @@ function editWidget(page, kind, widget) {
     },
   } : null;
   openEditor(widget ? 'Edit widget' : `Add ${widgetName(kind)}`, (container) => {
-    const read = widgetEditor(container, widget ?? { kind }, connectors());
+    const read = widgetEditor(container, widget ?? { kind }, connectors(page));
     return () => save((data) => {
       const target = data.pages.find((item) => item.id === page.id);
       const next = { id: widget?.id ?? newID('w-'), ...read() };
@@ -295,7 +297,7 @@ function cardFor(page, widget, position) {
   if (widget.needsSetup) body.append(element('p', { class: 'empty' }, 'Choose Edit to set up this widget.'));
   else widgetBody(body, widget, async (update) => save((data) => {
     update(data.pages.find((item) => item.id === page.id).widgets.find((item) => item.id === widget.id));
-  }), connectors());
+  }), connectors(page));
   if (!arranging) return card;
 
   header.draggable = true;
@@ -339,6 +341,7 @@ function render() {
   document.documentElement.dataset.palette = dashboard.palette ?? 'sage';
   document.title = `${page.name} | Overlook`;
   $('page-title').textContent = page.name;
+  message($('page-context'), [page.place?.label, page.timeZone].filter(Boolean).join(' · '));
   $('arrange').setAttribute('aria-pressed', String(arranging));
   $('arrange').textContent = arranging ? 'Done arranging' : 'Arrange';
   $('arrange').disabled = widgets.length < 2 && !arranging;
@@ -351,7 +354,7 @@ function render() {
   if (dashboard.pages.length < 8) $('pages').append(button('Add page', () => editPage(), { class: 'button new-page' }));
   grid.replaceChildren(...widgets.map((widget, index) => cardFor({ ...page, widgets }, widget, index)));
   if (!widgets.length) grid.append(element('p', { class: 'empty wide-empty' }, 'Add a widget to this page.'));
-  updateClocks($('today'));
+  updateClocks($('today'), currentPage().timeZone);
 }
 
 $('settings').addEventListener('click', settings);
@@ -408,7 +411,7 @@ try {
   }
   render();
   setInterval(() => {
-    updateClocks($('today'));
+    updateClocks($('today'), currentPage().timeZone);
     refreshTimers();
   }, 1000);
   setInterval(refreshAgendas, 60 * 1000);

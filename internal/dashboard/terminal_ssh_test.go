@@ -259,3 +259,17 @@ func waitForTerminal(t *testing.T, output io.Reader, target string) {
 		t.Fatalf("SSH output did not show %q", target)
 	}
 }
+
+func TestTerminalPageSwitchUsesSelectedTimeZone(t *testing.T) {
+	store := terminalStore(t, "sample")
+	data := store.Snapshot()
+	data.Pages[1].TimeZone = "Asia/Tokyo"
+	data.Pages[1].Widgets = []Widget{{ID: "destination-clock", Kind: "clock", Title: "Destination clock"}}
+	model := terminalModel{ctx: t.Context(), service: NewService(store, Config{}), viewer: viewer{Store: store},
+		dashboard: data, width: 80, height: 20}
+	next, load := model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	next, _ = next.Update(load())
+	if !strings.Contains(next.View().Content, "Asia/Tokyo") {
+		t.Fatal("the SSH dashboard used the previous page's time zone")
+	}
+}

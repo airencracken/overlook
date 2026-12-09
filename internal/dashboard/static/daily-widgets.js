@@ -10,8 +10,8 @@ function toggle(label, checked) {
 }
 
 function editAgenda(container, widget, { connectors }) {
-  const timeZone = input({ maxlength: '80', required: '', spellcheck: 'false',
-    value: widget.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC' });
+  const timeZone = input({ maxlength: '80', spellcheck: 'false',
+    value: widget.timeZone ?? (connectors.page?.timeZone ? '' : Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC') });
   const rows = element('div', { class: 'agenda-rows' });
   const events = new Map();
   const addDate = button('Add date', () => add({}, true));
@@ -34,7 +34,8 @@ function editAgenda(container, widget, { connectors }) {
   }
 
   for (const event of widget.events ?? []) add(event);
-  container.append(field('Time zone', timeZone, 'Use a time zone such as America/Los_Angeles or UTC.'), rows, addDate);
+  container.append(field('Time zone', timeZone, 'Use an IANA time zone or leave it blank to follow the page time zone.'), rows, addDate);
+
   const calendars = new Map();
   const selected = widget.calendars ?? [];
   if (connectors.calendarAccess || selected.length) {

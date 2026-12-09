@@ -2,27 +2,24 @@
 
 import { button, element, field, input, select } from './dom.js';
 import { placeEditors, placeRenderers } from './place-widgets.js';
-import { countdownEditor, dateRenderers, refreshDateWidgets } from './date-widgets.js';
+import { calendarDay, countdownEditor, dateRenderers, refreshDateWidgets } from './date-widgets.js';
 import { importFeedOptions } from './opml.js';
 import { widgetName } from './widget-gallery.js';
 import { taskList, taskListEditor } from './task-lists.js';
 import { dailyEditors, dailyRenderers } from './daily-widgets.js';
 import { tidingsEditor, tidingsWidget } from './tidings.js';
 
-const localDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
 const dateFormats = new Map();
 const feedCache = new Map();
 
-export function updateClocks(today) {
+const pageDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone: 'UTC' });
+export function updateClocks(today, timeZone) {
   const now = new Date();
-  const date = localDate.format(now);
+  const day = new Date(calendarDay(timeZone, now));
+  const date = pageDate.format(day);
   if (today.textContent !== date) {
     today.textContent = date;
-    const parts = new Intl.DateTimeFormat('en', {
-      calendar: 'gregory', numberingSystem: 'latn', year: 'numeric', month: '2-digit', day: '2-digit',
-    }).formatToParts(now);
-    const value = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-    today.dateTime = `${value.year}-${value.month}-${value.day}`;
+    today.dateTime = day.toISOString().slice(0, 10);
     refreshDateWidgets();
   }
   for (const node of document.querySelectorAll('[data-clock]')) {
@@ -116,7 +113,7 @@ const editors = {
     const zones = element('textarea', { rows: '4', maxlength: '647', spellcheck: 'false' });
     zones.value = (widget.zones ?? (widget.timeZone ? [widget.timeZone] : [])).join('\n');
     const format = select([['system', 'Browser default'], ['12', '12-hour'], ['24', '24-hour']], widget.timeFormat ?? 'system');
-    container.append(field('Time zones', zones, 'Enter one per line, such as Europe/London or Asia/Tokyo. Use Local for your browser’s time zone, or leave the list blank for a single local clock.'), field('Time format', format));
+    container.append(field('Time zones', zones, 'Enter one per line, such as Europe/London or Asia/Tokyo. Use Local for your browser’s time zone, or leave it blank to use the page time zone or your browser’s time zone.'), field('Time format', format));
     return () => ({ zones: zones.value.split('\n').map((zone) => zone.trim()).filter(Boolean).map((zone) => /^local$/i.test(zone) ? 'local' : zone), timeFormat: format.value });
   },
   tasks(container, widget) {
@@ -311,5 +308,21 @@ const renderers = {
 };
 
 export function widgetBody(container, widget, save, connectors) {
-  renderers[widget.kind](container, widget, save, connectors);
+  const page = connectors.page;
+  const effective = { ...widget };
+  if (widget.usePagePlace) {
+    effective.place = page?.place;
+    if (!effective.place) {
+      container.append(empty('Choose a location in Page settings.'));
+      return;
+    }
+  }
+  if (widget.kind === 'map' && Math.abs(effective.place.latitude) > 85) {
+    container.append(empty('Choose a map latitude between -85 and 85.'));
+    return;
+  }
+  if (!widget.timeZone && !widget.zones?.length && ['clock', 'agenda', 'calendar', 'countdown'].includes(widget.kind)) {
+    effective.timeZone = page?.timeZone;
+  }
+  renderers[widget.kind](container, effective, save, connectors);
 }

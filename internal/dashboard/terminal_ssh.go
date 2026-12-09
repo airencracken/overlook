@@ -125,13 +125,14 @@ func (m terminalModel) Init() tea.Cmd {
 
 func (m terminalModel) load() tea.Cmd {
 	d := m.dashboard
-	widgets := d.Pages[m.page].Widgets
+	page := d.Pages[m.page]
+	widgets := page.Widgets
 	if len(widgets) == 0 {
 		return nil
 	}
 	widget := widgets[m.selected]
 	return func() tea.Msg {
-		result := m.service.readWidget(m.ctx, m.viewer, d, widget, time.Now())
+		result := m.service.readWidget(m.ctx, m.viewer, d, page, widget, time.Now())
 		return terminalLoaded{m.generation, result}
 	}
 }

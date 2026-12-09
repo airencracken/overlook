@@ -4,6 +4,7 @@ package dashboard
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"time"
 )
@@ -52,10 +53,19 @@ type placeData struct {
 
 // readWidget takes a snapshot already selected for the authenticated viewer.
 // Web JSON, static output, and the SSH dashboard share these provider calls.
-func (s *Service) readWidget(ctx context.Context, v viewer, d Dashboard, widget Widget, now time.Time) widgetData {
+func (s *Service) readWidget(ctx context.Context, v viewer, d Dashboard, page Page, widget Widget, now time.Time) widgetData {
 	result := widgetData{ID: widget.ID, Kind: widget.Kind, Title: widget.Title, status: http.StatusOK, wide: widget.Wide}
 	if widget.NeedsSetup {
 		result.status, result.Error = http.StatusUnprocessableEntity, "Open this widget in the dashboard to set it up."
+		return result
+	}
+	widget = pageWidget(page, widget)
+	if widget.UsePagePlace && widget.Place == nil {
+		result.status, result.Error = http.StatusUnprocessableEntity, "Choose a location in Page settings."
+		return result
+	}
+	if widget.Kind == "map" && math.Abs(widget.Place.Latitude) > 85 {
+		result.status, result.Error = http.StatusUnprocessableEntity, "Choose a map latitude between -85 and 85."
 		return result
 	}
 	switch widget.Kind {
@@ -94,9 +104,9 @@ func (s *Service) readWidget(ctx context.Context, v viewer, d Dashboard, widget 
 	case "clock":
 		result.Data = readClocks(widget, now)
 	case "calendar":
-		result.Data = dateData{Today: now.UTC().Format(time.DateOnly)}
+		result.Data = dateData{Today: pageDay(page, now).Format(time.DateOnly)}
 	case "countdown":
-		today := now.UTC().Truncate(24 * time.Hour)
+		today := pageDay(page, now)
 		date, _ := time.Parse(time.DateOnly, widget.Date)
 		days := int((date.Unix() - today.Unix()) / 86400)
 		result.Data = dateData{Today: today.Format(time.DateOnly), Date: widget.Date, DaysRemaining: &days}
@@ -149,7 +159,7 @@ func (s *Service) readTasks(v viewer, id string) (any, int, string) {
 func (s *Service) widgetJSON(w http.ResponseWriter, r *http.Request, kind string) {
 	v := currentViewer(r)
 	d := v.Store.Snapshot()
-	widget, ok := findWidget(d, r.PathValue("id"), kind)
+	page, widget, ok := findWidget(d, r.PathValue("id"), kind)
 	if !ok {
 		message := map[string]string{
 			"weather": "Weather widget not found", "feed": "Feed widget not found",
@@ -159,7 +169,7 @@ func (s *Service) widgetJSON(w http.ResponseWriter, r *http.Request, kind string
 		sendJSON(w, http.StatusNotFound, map[string]string{"error": message[kind]})
 		return
 	}
-	result := s.readWidget(r.Context(), v, d, widget, time.Now())
+	result := s.readWidget(r.Context(), v, d, page, widget, time.Now())
 	if result.Error != "" {
 		sendJSON(w, result.status, map[string]string{"error": result.Error})
 		return

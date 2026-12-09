@@ -44,37 +44,40 @@ type Dashboard struct {
 }
 
 type Page struct {
-	ID      string   `json:"id"`
-	Name    string   `json:"name"`
-	Columns int      `json:"columns"`
-	Widgets []Widget `json:"widgets"`
+	Place    *Place   `json:"place,omitempty"`
+	TimeZone string   `json:"timeZone,omitempty"`
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Columns  int      `json:"columns"`
+	Widgets  []Widget `json:"widgets"`
 }
 
 type Widget struct {
-	ID         string        `json:"id"`
-	Kind       string        `json:"kind"`
-	Title      string        `json:"title"`
-	Wide       bool          `json:"wide,omitempty"`
-	NeedsSetup bool          `json:"needsSetup,omitempty"`
-	Links      []Link        `json:"links,omitempty"`
-	Text       string        `json:"text,omitempty"`
-	TimeZone   string        `json:"timeZone,omitempty"`
-	Zones      []string      `json:"zones,omitempty"`
-	TimeFormat string        `json:"timeFormat,omitempty"`
-	FeedURL    string        `json:"feedUrl,omitempty"`
-	Tasks      []Task        `json:"tasks,omitempty"`
-	Place      *Place        `json:"place,omitempty"`
-	Origin     *Place        `json:"origin,omitempty"`
-	Units      string        `json:"units,omitempty"`
-	Provider   string        `json:"provider,omitempty"`
-	Mode       string        `json:"mode,omitempty"`
-	Date       string        `json:"date,omitempty"`
-	Limit      int           `json:"limit,omitempty"`
-	Shelf      string        `json:"shelf,omitempty"`
-	Events     []AgendaEvent `json:"events,omitempty"`
-	Calendars  []string      `json:"calendars,omitempty"`
-	Timer      *Timer        `json:"timer,omitempty"`
-	Photo      *Photo        `json:"photo,omitempty"`
+	UsePagePlace bool          `json:"usePagePlace,omitempty"`
+	ID           string        `json:"id"`
+	Kind         string        `json:"kind"`
+	Title        string        `json:"title"`
+	Wide         bool          `json:"wide,omitempty"`
+	NeedsSetup   bool          `json:"needsSetup,omitempty"`
+	Links        []Link        `json:"links,omitempty"`
+	Text         string        `json:"text,omitempty"`
+	TimeZone     string        `json:"timeZone,omitempty"`
+	Zones        []string      `json:"zones,omitempty"`
+	TimeFormat   string        `json:"timeFormat,omitempty"`
+	FeedURL      string        `json:"feedUrl,omitempty"`
+	Tasks        []Task        `json:"tasks,omitempty"`
+	Place        *Place        `json:"place,omitempty"`
+	Origin       *Place        `json:"origin,omitempty"`
+	Units        string        `json:"units,omitempty"`
+	Provider     string        `json:"provider,omitempty"`
+	Mode         string        `json:"mode,omitempty"`
+	Date         string        `json:"date,omitempty"`
+	Limit        int           `json:"limit,omitempty"`
+	Shelf        string        `json:"shelf,omitempty"`
+	Events       []AgendaEvent `json:"events,omitempty"`
+	Calendars    []string      `json:"calendars,omitempty"`
+	Timer        *Timer        `json:"timer,omitempty"`
+	Photo        *Photo        `json:"photo,omitempty"`
 }
 
 type Link struct {
@@ -164,6 +167,12 @@ func validate(d Dashboard) error {
 			page.Columns < 1 || page.Columns > 4 || len(page.Widgets) > 24 {
 			return errors.New("invalid page name, layout, or widget count")
 		}
+		if page.Place != nil && !page.Place.valid() {
+			return errors.New("choose or enter valid coordinates for the page location")
+		}
+		if page.TimeZone != "" && !validPageTimeZone(page.TimeZone) {
+			return errors.New("choose an IANA time zone for the page, such as Asia/Tokyo")
+		}
 		ids[page.ID] = true
 		for _, widget := range page.Widgets {
 			if !idPattern.MatchString(widget.ID) || ids[widget.ID] || !textOK(widget.Title, 60, false, false) {
@@ -179,6 +188,9 @@ func validate(d Dashboard) error {
 }
 
 func validateWidget(w Widget) error {
+	if w.UsePagePlace && w.Kind != "weather" && w.Kind != "map" && w.Kind != "route" {
+		return errors.New("only weather, map, and route widgets use the page location")
+	}
 	if w.NeedsSetup {
 		if !widgetCanAwaitSetup(w.Kind) {
 			return errors.New("this widget cannot be saved as an empty template slot")
