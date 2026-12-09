@@ -158,6 +158,11 @@ func run() error {
 		if err := config.Accounts.OpenRegistration(baseURL, option("OVERLOOK_ADMIN_USER", ""), links); err != nil {
 			return fmt.Errorf("registration: %w", err)
 		}
+		// The shared household page needs more than one possible account.
+		config.Shared, err = settings.SharedPage(context.Background())
+		if err != nil {
+			return fmt.Errorf("shared page: %w", err)
+		}
 	}
 	config.Terminal, err = dashboard.OpenTerminalAccess(context.Background(), *data, option("OVERLOOK_TERMINAL_ACCESS_FILE", ""), config.Accounts, secret != "")
 	if err != nil {

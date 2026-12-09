@@ -33,7 +33,7 @@ overlook \- self-hosted start page and terminal dashboard
 .SH DESCRIPTION
 Overlook serves a personal start page. The HTTP listener defaults to 127.0.0.1:8086.
 .SH STORAGE
-Dashboards, calendar connections, registered accounts, and invitations live in settings.db in the data directory.
+Dashboards, the shared household page, calendar connections, registered accounts, and invitations live in settings.db in the data directory.
 Overlook imports legacy dashboards and registration records on first startup and keeps the original files.
 Back up the data directory while Overlook is stopped. Dashboard import and export use JSON.
 .SH WIDGETS
@@ -50,6 +50,12 @@ Timer saves its deadline across browser reloads. Photo uses a direct HTTPS image
 The Tidings reading shelf card shows Unread or Saved stories. Create a reading token in Tidings account settings.
 Configure the instance address with OVERLOOK_APPS and assign the token to the Overlook account in the private JSON file named by OVERLOOK_TIDINGS_FILE.
 Restart Overlook and add the card from the widget gallery.
+.SH "SHARED HOUSEHOLD PAGE"
+With named accounts, the admin turns on the shared page in Settings and can rename it or turn it off. Turning it off keeps its widgets.
+Everyone signed in sees it as the last tab and can edit its widgets, columns, location, and time zone.
+It offers widgets with their own content, not the Tidings reading shelf, task lists, or calendar connections.
+Each widget saves on its own. If someone else saved the same widget first, Overlook keeps their change and asks you to try again.
+In terminal views the page ID is shared. The admin can download and restore it from Settings.
 .SH "PAGE LOCATIONS AND TIME ZONES"
 Open Page settings to choose a location and time zone. Weather, maps, and route destinations can follow that location. Clocks and upcoming dates can inherit the page time zone. The calendar and countdown use that page’s date.
 .SH "APP SEARCH"

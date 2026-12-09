@@ -695,6 +695,67 @@ try {
   await assertMobileWidth();
   await assertAccessible();
 
+  // The owner turns on the shared household page and both accounts edit it.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByLabel('Show a shared page to everyone signed in').check();
+  await page.getByLabel('Shared page name').fill('Fridge door');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('link', { name: 'Fridge door Shared', exact: true }).click();
+  await page.getByRole('heading', { name: 'Fridge door', exact: true, level: 1 }).waitFor();
+  await page.getByText('Shared with everyone signed in', { exact: true }).waitFor();
+  await openGallery();
+  for (const name of ['Tidings reading shelf', 'Task list']) {
+    assert.equal(await gallery.getByRole('button', { name, exact: true }).count(), 0, `${name} is offered on the shared page`);
+  }
+  await gallery.getByRole('button', { name: 'Checklist', exact: true }).click();
+  await page.getByLabel('Title').fill('Shopping');
+  await page.getByLabel('Items').fill('Milk\n<img src=x onerror=alert(1)>');
+  const sharedList = await saveWidget('Shopping');
+  await sharedList.getByText('<img src=x onerror=alert(1)>', { exact: true }).waitFor();
+  assert.equal(await sharedList.locator('img').count(), 0);
+  await sharedList.getByText(/^Changed by owner, /).waitFor();
+  await assertAccessible();
+  const householdContext = await browser.newContext({ locale: 'en-US', timezoneId: 'UTC' });
+  const housemate = await householdContext.newPage();
+  housemate.setDefaultTimeout(8000);
+  housemate.on('pageerror', (error) => errors.push(error.message));
+  await housemate.goto(origin);
+  await housemate.getByLabel('Username').fill('guest');
+  await housemate.getByLabel('Password').fill(passwords.guest);
+  await housemate.getByRole('button', { name: 'Sign in' }).click();
+  await housemate.getByRole('link', { name: 'Fridge door Shared', exact: true }).click();
+  const theirList = housemate.getByRole('article', { name: 'Shopping', exact: true });
+  await theirList.getByText(/^Changed by owner, /).waitFor();
+  const sharedSave = (target) => target.waitForResponse((response) => response.url().startsWith(`${origin}/api/shared-page/widgets/`) &&
+    response.request().method() === 'PUT');
+  let saved = sharedSave(page);
+  await sharedList.getByRole('checkbox', { name: 'Milk', exact: true }).check();
+  assert.equal((await saved).status(), 200);
+  saved = sharedSave(housemate);
+  await theirList.getByRole('checkbox', { name: '<img src=x onerror=alert(1)>', exact: true }).check();
+  assert.equal((await saved).status(), 409);
+  await housemate.getByText('Someone else changed this widget first. Reload to see their change, then try again.', { exact: true }).waitFor();
+  assert.equal(await theirList.getByRole('checkbox', { name: 'Milk', exact: true }).isChecked(), true);
+  assert.equal(await theirList.getByRole('checkbox', { name: '<img src=x onerror=alert(1)>', exact: true }).isChecked(), false);
+  saved = sharedSave(housemate);
+  await theirList.getByRole('checkbox', { name: '<img src=x onerror=alert(1)>', exact: true }).check();
+  assert.equal((await saved).status(), 200);
+  await theirList.getByText(/^Changed by guest, /).waitFor();
+  assert.equal(await housemate.getByRole('button', { name: 'Settings', exact: true }).isEnabled(), true);
+  await householdContext.close();
+  await page.reload();
+  await page.getByRole('article', { name: 'Shopping', exact: true }).getByText(/^Changed by guest, /).waitFor();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByLabel('Show a shared page to everyone signed in').uncheck();
+  const turnedOff = page.waitForResponse((response) => response.url() === `${origin}/api/shared-page/settings`);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  assert.equal((await turnedOff).status(), 200);
+  await page.getByRole('heading', { name: 'Fridge door', exact: true, level: 1 }).waitFor({ state: 'detached' });
+  assert.equal(await page.getByRole('link', { name: 'Fridge door Shared', exact: true }).count(), 0);
+  const keptShared = await (await page.request.get(`${origin}/api/shared-page`)).json();
+  assert.equal(keptShared.enabled, false);
+  assert.equal(keptShared.name, 'Fridge door');
+
   await page.locator('summary').filter({ hasText: 'owner' }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   const anonymous = await page.request.get(`${origin}/api/dashboard`);
@@ -703,6 +764,10 @@ try {
   assert.equal(await page.getByRole('link', { name: 'Reading' }).count(), 0);
   assert.equal(await page.getByRole('link', { name: 'Daily' }).count(), 0);
   assert.equal(await page.getByRole('link', { name: 'Radio notes' }).count(), 0);
+  assert.equal(await page.getByRole('link', { name: 'Fridge door Shared', exact: true }).count(), 0);
+  const guestShared = await (await page.request.get(`${origin}/api/shared-page`)).json();
+  assert.equal(guestShared.admin, false);
+  assert.equal(guestShared.page, undefined);
   await openGallery();
   assert.equal(await gallery.getByRole('button', { name: 'Tidings reading shelf', exact: true }).count(), 0);
   await gallery.getByRole('button', { name: 'Cancel', exact: true }).click();

@@ -310,5 +310,125 @@
     "after": "span = 1",
     "package": "./internal/dashboard",
     "run": "^TestTerminalANSIUsesSavedThemePaletteAndColumns$"
+  },
+  {
+    "name": "members cannot change the shared page settings",
+    "file": "internal/dashboard/shared_page_web.go",
+    "before": "if !s.sharedAdmin(currentViewer(r)) {\n\t\tsendJSON(w, http.StatusForbidden, map[string]string{\"error\": \"Only the Overlook admin can change the shared page settings.\"})",
+    "after": "if false {\n\t\tsendJSON(w, http.StatusForbidden, map[string]string{\"error\": \"Only the Overlook admin can change the shared page settings.\"})",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageAdminControlsAndJSONContract$"
+  },
+  {
+    "name": "only the configured admin account is the shared page admin",
+    "file": "internal/dashboard/shared_page_web.go",
+    "before": "return s.sharedMember(v) && s.accounts.adminKey() != \"\" && v.accountKey() == s.accounts.adminKey()",
+    "after": "return s.sharedMember(v) && s.accounts.adminKey() != \"\"",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageAdminControlsAndJSONContract$"
+  },
+  {
+    "name": "members cannot restore the shared page",
+    "file": "internal/dashboard/shared_page_web.go",
+    "before": "if !s.sharedAdmin(v) {\n\t\tsendJSON(w, http.StatusForbidden, map[string]string{\"error\": \"Only the Overlook admin can restore the shared page.\"})",
+    "after": "if false {\n\t\tsendJSON(w, http.StatusForbidden, map[string]string{\"error\": \"Only the Overlook admin can restore the shared page.\"})",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageBackupRestoreAndAccountRemoval$"
+  },
+  {
+    "name": "members cannot download the shared page backup",
+    "file": "internal/dashboard/shared_page_web.go",
+    "before": "if !s.sharedAdmin(currentViewer(r)) {\n\t\tsendJSON(w, http.StatusForbidden, map[string]string{\"error\": \"Only the Overlook admin can back up the shared page.\"})",
+    "after": "if false {\n\t\tsendJSON(w, http.StatusForbidden, map[string]string{\"error\": \"Only the Overlook admin can back up the shared page.\"})",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageBackupRestoreAndAccountRemoval$"
+  },
+  {
+    "name": "the shared page needs a named account",
+    "file": "internal/dashboard/shared_page_web.go",
+    "before": "return s.shared != nil && s.accounts != nil && v.accountKey() != \"\"",
+    "after": "return s.shared != nil",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageRoutesExistOnlyWithNamedAccounts$"
+  },
+  {
+    "name": "shared page edits skip the update intent check",
+    "file": "internal/dashboard/shared_page_web.go",
+    "before": "if r.Header.Get(\"X-Dashboard-Request\") != \"1\" || !sameOrigin(r) {",
+    "after": "if !sameOrigin(r) {",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageRejectsAdversarialRequests$"
+  },
+  {
+    "name": "a turned-off shared page stays in reading views",
+    "file": "internal/dashboard/shared_page_web.go",
+    "before": "if !d.Enabled {\n\t\treturn Page{}, false",
+    "after": "if false {\n\t\treturn Page{}, false",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageInTerminalViewsAndWidgetRoutes$"
+  },
+  {
+    "name": "accept a stale shared widget version",
+    "file": "internal/dashboard/shared_page.go",
+    "before": "if version != current {",
+    "after": "if false {",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPagePropertyStaleVersionsAlwaysConflict$"
+  },
+  {
+    "name": "accept a stale shared widget removal",
+    "file": "internal/dashboard/shared_page.go",
+    "before": "if d.Changes[id].Version != version {",
+    "after": "if false {",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageWidgetVersionsDetectConflicts$"
+  },
+  {
+    "name": "accept a stale shared layout",
+    "file": "internal/dashboard/shared_page.go",
+    "before": "if layout.Layout != d.Layout || len(layout.Order)",
+    "after": "if len(layout.Order)",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageWidgetVersionsDetectConflicts$"
+  },
+  {
+    "name": "shared page writes check the stored revision",
+    "file": "internal/dashboard/shared_page.go",
+    "before": "WHERE id=1 AND revision=?\"",
+    "after": "WHERE id=1 AND ? IS NOT NULL\"",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageConcurrentEditsNeverClobber$"
+  },
+  {
+    "name": "shared pages accept private connector widgets",
+    "file": "internal/dashboard/shared_page.go",
+    "before": "if !sharedWidgetKind(w.Kind) {",
+    "after": "if false {",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageRejectsAdversarialRequests$"
+  },
+  {
+    "name": "shared widgets accept private calendar connections",
+    "file": "internal/dashboard/shared_page.go",
+    "before": "if len(w.Calendars) != 0 {",
+    "after": "if false {",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageRejectsAdversarialRequests$"
+  },
+  {
+    "name": "shared widgets read private connectors",
+    "file": "internal/dashboard/widget_data.go",
+    "before": "if page.shared && !sharedWidgetKind(widget.Kind) {",
+    "after": "if false {",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageNeverReadsPrivateConnectors$"
+  },
+  {
+    "name": "version 1 settings gain the shared page",
+    "file": "internal/dashboard/settings.go",
+    "before": "if version == 1 {\n\t\treturn migrateSharedPage(ctx, conn)",
+    "after": "if version == 99 {\n\t\treturn migrateSharedPage(ctx, conn)",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageSchemaConstraintsAndMigrationFromVersionOne$"
   }
 ]

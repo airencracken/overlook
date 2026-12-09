@@ -239,6 +239,9 @@ input:not([type="checkbox"]), select, textarea { min-width: 0; }
 .add-task input { width: 0; flex: 1; }
 .arranging .card-heading { cursor: grab; }
 .card.drop { outline: 2px dashed var(--focus); outline-offset: 3px; }
+.changed { margin: 0; padding: .1rem 1.1rem .75rem; color: var(--muted); font-size: .8rem; }
+.page-badge { margin-left: .15rem; font-size: .72rem; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.shared-settings { display: grid; gap: .65rem; }
 .order-controls { display: flex; gap: .25rem; border-top: 1px solid var(--line); padding: .35rem .65rem; flex-wrap: wrap; }
 .order-controls .button { padding: .35rem .48rem; }
 

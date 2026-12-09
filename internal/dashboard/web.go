@@ -36,6 +36,8 @@ type Config struct {
 	Tidings     *TidingsConnection
 	Terminal    *TerminalAccess
 	Calendars   *CalendarConnections
+	// Shared is the household page. It is offered only with named accounts.
+	Shared *SharedPage
 }
 
 const documentPolicy = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self' https:; frame-src https://www.openstreetmap.org; frame-ancestors 'none'; base-uri 'none'"
@@ -48,6 +50,7 @@ type Service struct {
 	feeds               *feeds
 	calendars           *calendarFeeds
 	calendarConnections *CalendarConnections
+	shared              *SharedPage
 	connectors          *connectorService
 	taskSources         []TaskSource
 	tidings             *TidingsConnection
@@ -71,6 +74,7 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 		owner: store, accounts: config.Accounts, terminal: config.Terminal,
 		feeds: newFeeds(), calendars: newCalendarFeeds(), apps: config.Apps, connectors: connectors,
 		calendarConnections: config.Calendars,
+		shared:              config.Shared,
 		password:            sha256.Sum256([]byte(config.Password)), protected: config.Password != "",
 		sharedSignIn: config.Accounts != nil && config.Accounts.sharedSignInEnabled(),
 		taskSources:  config.TaskSources,
@@ -121,6 +125,9 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 		}
 		if s.sharedSignIn {
 			config.Accounts.registerSharedSignIn(mux)
+		}
+		if config.Shared != nil {
+			s.registerSharedPage(mux)
 		}
 	}
 	static, _ := fs.Sub(assets, "static")
@@ -240,13 +247,15 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 		ManageInvites  bool
 		Tidings        bool
 		Calendars      bool
+		SharedPage     bool
 		AccountKey     string
 	}{
 		Theme: dashboard.Theme, Apps: s.apps, AppSearches: s.appSearches,
 		PaletteAttrs: ui.PaletteAttrs(ui.SiteDefault(dashboard.Palette, ui.Sage)),
 		User:         user, SharedSignIn: s.sharedSignIn, TerminalAccess: s.terminal != nil, ManageInvites: manageInvites,
 		Tidings: s.tidingsAccount(user) != "", AccountKey: s.authenticatedAccountKey(user),
-		Calendars: s.calendarConnections != nil && s.authenticatedAccountKey(user) != "",
+		Calendars:  s.calendarConnections != nil && s.authenticatedAccountKey(user) != "",
+		SharedPage: s.sharedMember(user),
 	}
 	if err := index.Execute(w, data); err != nil {
 		slog.Warn("could not render dashboard", "error", err)

@@ -44,6 +44,9 @@ type Dashboard struct {
 }
 
 type Page struct {
+	// shared marks the household page when it is added to a viewer's
+	// dashboard for reading. It is never stored or accepted from clients.
+	shared   bool
 	Place    *Place   `json:"place,omitempty"`
 	TimeZone string   `json:"timeZone,omitempty"`
 	ID       string   `json:"id"`
@@ -53,6 +56,8 @@ type Page struct {
 }
 
 type Widget struct {
+	// changed describes the last edit of a shared page widget for display.
+	changed      *widgetChange
 	UsePagePlace bool          `json:"usePagePlace,omitempty"`
 	ID           string        `json:"id"`
 	Kind         string        `json:"kind"`
@@ -163,25 +168,34 @@ func validate(d Dashboard) error {
 	}
 	ids := map[string]bool{}
 	for _, page := range d.Pages {
-		if !idPattern.MatchString(page.ID) || ids[page.ID] || !textOK(page.Name, 48, false, false) ||
-			page.Columns < 1 || page.Columns > 4 || len(page.Widgets) > 24 {
-			return errors.New("invalid page name, layout, or widget count")
+		if err := validatePage(page, ids, validateWidget); err != nil {
+			return err
 		}
-		if page.Place != nil && !page.Place.valid() {
-			return errors.New("choose or enter valid coordinates for the page location")
+	}
+	return nil
+}
+
+// validatePage checks one page and records its page and widget IDs in ids.
+// The shared page passes a stricter widget check.
+func validatePage(page Page, ids map[string]bool, check func(Widget) error) error {
+	if !idPattern.MatchString(page.ID) || ids[page.ID] || !textOK(page.Name, 48, false, false) ||
+		page.Columns < 1 || page.Columns > 4 || len(page.Widgets) > 24 {
+		return errors.New("invalid page name, layout, or widget count")
+	}
+	if page.Place != nil && !page.Place.valid() {
+		return errors.New("choose or enter valid coordinates for the page location")
+	}
+	if page.TimeZone != "" && !validPageTimeZone(page.TimeZone) {
+		return errors.New("choose an IANA time zone for the page, such as Asia/Tokyo")
+	}
+	ids[page.ID] = true
+	for _, widget := range page.Widgets {
+		if !idPattern.MatchString(widget.ID) || ids[widget.ID] || !textOK(widget.Title, 60, false, false) {
+			return errors.New("invalid or repeated widget")
 		}
-		if page.TimeZone != "" && !validPageTimeZone(page.TimeZone) {
-			return errors.New("choose an IANA time zone for the page, such as Asia/Tokyo")
-		}
-		ids[page.ID] = true
-		for _, widget := range page.Widgets {
-			if !idPattern.MatchString(widget.ID) || ids[widget.ID] || !textOK(widget.Title, 60, false, false) {
-				return errors.New("invalid or repeated widget")
-			}
-			ids[widget.ID] = true
-			if err := validateWidget(widget); err != nil {
-				return fmt.Errorf("%s: %w", widget.Title, err)
-			}
+		ids[widget.ID] = true
+		if err := check(widget); err != nil {
+			return fmt.Errorf("%s: %w", widget.Title, err)
 		}
 	}
 	return nil

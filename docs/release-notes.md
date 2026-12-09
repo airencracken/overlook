@@ -1,3 +1,9 @@
+# Unreleased
+
+With named accounts, the admin can turn on a shared household page in Settings. Everyone signed in sees it as a tab and can edit its notes, checklists, links, dates, and other widgets. Each widget saves on its own, a stale edit asks you to try again instead of replacing a newer change, and each card shows who changed it last. The page appears in curl, `overlook once`, and SSH as `shared`.
+
+This release upgrades `settings.db`. Back up the stopped data directory first. An older Overlook cannot open the upgraded database.
+
 # Overlook 0.6.0
 
 Choose a location and time zone in Page settings. Map and weather widgets and route destinations can inherit the location. Clocks, calendars, and upcoming dates can follow the page time zone in the browser, curl, and SSH.

@@ -47,7 +47,7 @@ func TestTerminalANSIUsesSavedThemePaletteAndColumns(t *testing.T) {
 func TestTerminalCardsFitNarrowAndWideScreensWithoutControlInjection(t *testing.T) {
 	d := pageData{
 		pageLink: pageLink{ID: "home", Title: "Dashboard\x1b[2J"},
-		Pages:    []pageLink{{"home", "Dashboard"}, {"work", "A wide name " + strings.Repeat("界", 40)}},
+		Pages:    []pageLink{{ID: "home", Title: "Dashboard"}, {ID: "work", Title: "A wide name " + strings.Repeat("界", 40)}},
 		columns:  4,
 		Widgets: []widgetData{
 			{Title: "First", Data: noteData{strings.Repeat("界xyz", 40) + "\x1b]52;c;blocked\a"}},

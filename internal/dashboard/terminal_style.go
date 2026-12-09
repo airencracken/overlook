@@ -81,7 +81,7 @@ func (style terminalStyle) widgetBody(widget widgetData, width int, afterHighlig
 	highlight := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colors.accentText)).Background(lipgloss.Color(colors.accent))
 	return calendarLines(date.Today, width, func(day string) string {
 		return highlight.Render(day) + afterHighlight
-	})
+	}) + changedLine(widget)
 }
 
 func padTerminal(text string, width int) string {
@@ -104,7 +104,7 @@ func (style terminalStyle) card(widget widgetData) []string {
 	// The highlighted day resets its colors, so restore the card colors for the rest of the row.
 	text := style.widgetBody(widget, contentWidth, body.String())
 	if weather, ok := widget.Data.(weatherData); ok && widget.Error == "" {
-		text = terminalText(weatherCardText(weather, contentWidth), true)
+		text = terminalText(weatherCardText(weather, contentWidth), true) + changedLine(widget)
 	}
 	for _, line := range strings.Split(ansi.Hardwrap(text, contentWidth, true), "\n") {
 		lines = append(lines, side+body.Styled(" "+padTerminal(line, contentWidth)+" ")+side)
@@ -233,7 +233,7 @@ func (style terminalStyle) gridPage(page pageData) string {
 			if p.ID == page.ID {
 				prefix = "> "
 			}
-			label := prefix + terminalText(p.Title, false) + " (" + p.ID + ")"
+			label := prefix + pageLabel(p)
 			fmt.Fprintln(&out, muted.Render(ansi.Hardwrap(label, style.width, true)))
 		}
 	}

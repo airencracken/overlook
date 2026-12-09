@@ -76,6 +76,17 @@ func (a *Accounts) nameForKey(key string) string {
 	return ""
 }
 
+// adminKey names the account that manages invitations and the shared page.
+func (a *Accounts) adminKey() string {
+	if a.registration != nil {
+		return a.registration.adminKey
+	}
+	if a.nameForKey("owner") != "" {
+		return "owner"
+	}
+	return ""
+}
+
 type accountSession struct {
 	user  string
 	until time.Time

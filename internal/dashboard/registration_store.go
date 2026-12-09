@@ -132,7 +132,9 @@ func existingRegistration(dataDir string) (*sql.DB, error) {
 		}
 		var version int
 		err = db.QueryRow("PRAGMA user_version").Scan(&version)
-		if err == nil && version == settingsVersion {
+		// Both versions hold the same account tables. The service upgrades
+		// version 1 when it next starts.
+		if err == nil && (version == 1 || version == settingsVersion) {
 			return db, nil
 		}
 		db.Close()

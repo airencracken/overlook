@@ -13,7 +13,7 @@
   <script src="/static/comfyware/suite.js" defer></script>
   <script type="module" src="/static/app.js"></script>
 </head>
-<body{{if .Tidings}} data-tidings{{end}}>
+<body{{if .Tidings}} data-tidings{{end}}{{if .SharedPage}} data-shared-page{{end}}>
   <a class="skip" href="#main">Skip to dashboard</a>
   <header class="header">
     <div class="shell header-content">

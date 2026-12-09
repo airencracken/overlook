@@ -57,10 +57,10 @@ const keywords = {
   route: 'travel commute route',
 };
 
-export function widgetGallery(container, choose) {
+export function widgetGallery(container, choose, allowed = () => true) {
   const search = input({ type: 'search', placeholder: 'Search widgets', maxlength: '80' });
   const group = select([['', 'All categories'], ['daily', 'Time and weather'], ['work', 'Notes and tasks'], ['reading', 'Reading and media'], ['places', 'Maps and travel']], '');
-  const choices = Object.entries(catalog).filter(([kind]) => kind !== 'tidings' || document.body.hasAttribute('data-tidings')).map(([kind, { name, preview }]) => {
+  const choices = Object.entries(catalog).filter(([kind]) => allowed(kind) && (kind !== 'tidings' || document.body.hasAttribute('data-tidings'))).map(([kind, { name, preview }]) => {
     const option = button(name, () => choose(kind), { class: 'gallery-option', 'data-widget-kind': kind });
     option.prepend(element('span', { class: 'gallery-preview', 'aria-hidden': 'true' }, preview()));
     const tile = element('li', {}, option);

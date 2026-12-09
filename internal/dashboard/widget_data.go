@@ -10,13 +10,15 @@ import (
 )
 
 type widgetData struct {
-	ID     string `json:"id"`
-	Kind   string `json:"kind"`
-	Title  string `json:"title"`
-	Data   any    `json:"data,omitempty"`
-	Error  string `json:"error,omitempty"`
-	status int
-	wide   bool
+	ID    string `json:"id"`
+	Kind  string `json:"kind"`
+	Title string `json:"title"`
+	Data  any    `json:"data,omitempty"`
+	Error string `json:"error,omitempty"`
+	// Changed shows who last edited a shared page widget, and when.
+	Changed *widgetChange `json:"changed,omitempty"`
+	status  int
+	wide    bool
 }
 
 type weatherData struct {
@@ -54,7 +56,12 @@ type placeData struct {
 // readWidget takes a snapshot already selected for the authenticated viewer.
 // Web JSON, static output, and the SSH dashboard share these provider calls.
 func (s *Service) readWidget(ctx context.Context, v viewer, d Dashboard, page Page, widget Widget, now time.Time) widgetData {
-	result := widgetData{ID: widget.ID, Kind: widget.Kind, Title: widget.Title, status: http.StatusOK, wide: widget.Wide}
+	result := widgetData{ID: widget.ID, Kind: widget.Kind, Title: widget.Title, Changed: widget.changed, status: http.StatusOK, wide: widget.Wide}
+	if page.shared && !sharedWidgetKind(widget.Kind) {
+		// Shared widgets never read one account's private connectors.
+		result.status, result.Error = http.StatusForbidden, "This widget stays on personal pages."
+		return result
+	}
 	if widget.NeedsSetup {
 		result.status, result.Error = http.StatusUnprocessableEntity, "Open this widget in the dashboard to set it up."
 		return result
@@ -158,7 +165,7 @@ func (s *Service) readTasks(v viewer, id string) (any, int, string) {
 
 func (s *Service) widgetJSON(w http.ResponseWriter, r *http.Request, kind string) {
 	v := currentViewer(r)
-	d := v.Store.Snapshot()
+	d := s.viewDashboard(v)
 	page, widget, ok := findWidget(d, r.PathValue("id"), kind)
 	if !ok {
 		message := map[string]string{

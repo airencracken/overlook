@@ -14,6 +14,7 @@ Current release **[0.6.0](https://github.com/airencracken/overlook/releases/tag/
 iGoogle inspired the personal widget page. [Glance](https://github.com/glanceapp/glance) is an inspiration for gathering feeds, weather, and other information you check throughout the day.
 
 - **Pages and layout**. Add up to eight pages, choose one to four columns, and make individual widgets span two columns. Use Arrange to drag widgets or move them with Earlier and Later.
+- **A shared household page**. With named accounts, the admin can turn on one page that everyone signed in sees and edits, like a fridge door for the shopping list and this week’s plans.
 - **Widgets**. Save bookmarks, notes, and checklists. Add clocks with up to eight time zones and 12-hour or 24-hour time, month calendars, and countdowns alongside your connectors.
 - **Search and appearance**. Choose DuckDuckGo, Google, Brave Search, Bing, Kagi, Startpage, your SearXNG instance, or a custom HTTPS search address. Comfylib supplies the search choices and the Sage and Slate color palettes, each with light, dark, and system appearance.
 - **Backups**. Download your dashboard as JSON and restore it from Settings.
@@ -33,6 +34,41 @@ the destination while keeping its own starting point. Clocks and upcoming
 dates can inherit the page time zone or use a widget-specific zone. The
 calendar and countdown use the page’s date. The same defaults apply in
 terminal views.
+
+## A shared household page
+
+When Overlook has named accounts, the admin can add one page that everyone
+signed in shares. Open **Settings**, check **Show a shared page to everyone
+signed in**, and give the page a name. It appears as the last tab, marked
+**Shared**, and in curl, `overlook once`, and SSH under the page ID `shared`.
+
+Everyone signed in can add, edit, remove, and arrange the shared widgets and
+change the page’s columns, location, and time zone. Only the admin can rename
+the page or turn it off. Turning it off hides the page and keeps its widgets
+for when you turn it back on. The admin is the account named by
+`OVERLOOK_ADMIN_USER`, or the account with the `owner` key.
+
+The shared page offers widgets that keep their own content or use settings
+for the whole installation: notes, checklists, quick links, clocks, the
+calendar, countdowns, upcoming dates, timers, weather, maps, directions,
+photos, feeds, headlines, and Comfyware apps. Weather uses each viewer’s own
+provider choice. The Tidings reading shelf, task lists, and calendar
+connections depend on one person’s token or access, so they stay on personal
+pages. A shared Upcoming dates widget holds the dates you type into it.
+
+Each widget saves on its own, so two people can edit different widgets at the
+same time. If someone else saved the same widget after you opened it, Overlook
+keeps their change and asks you to try again on the refreshed page. A small
+line under each card shows who changed it last and when. An open page checks
+for other people’s changes every minute.
+
+The admin can download and restore the shared page from Settings. Personal
+backups do not include it. The shared page lives in `settings.db`, so a
+server backup of the data directory keeps it. Removing an account keeps the
+shared page and that person’s edits, shown as changed by a former member.
+**Download page template** works on the shared page too. The single-password
+setup and the loopback setup without sign-in have one account, so they do not
+offer a shared page.
 
 ## Run locally
 

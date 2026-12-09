@@ -15,7 +15,8 @@ overlook once --widget notes --format json
 ```
 
 The last two commands use IDs from the initial dashboard. Your own pages and
-widgets may have different IDs. Find them under `pages` and `widgets` in
+widgets may have different IDs. When the admin turns on the shared household
+page, it is the last page, with the ID `shared`. Find them under `pages` and `widgets` in
 `overlook once --format json`. Once you know a page ID, request that page to
 find the IDs of its widgets. You can have multiple instances of the same kind.
 
@@ -45,7 +46,9 @@ dark variant. Cards follow the page’s saved column count and wide-widget
 settings, with fewer columns on narrow terminals.
 
 A JSON widget has `id`, `kind`, `title`, and structured `data`.
-Provider failures can return an `error`. A page response includes its
+Provider failures can return an `error`. Shared page widgets add `changed`,
+with the name of the account that last edited it in `by` and the time in `at`.
+The shared page is marked `"shared": true` in the `pages` index. A page response includes its
 `id`, `title`, a `pages` index, and a `widgets` array. A page can still
 return its other widgets when one provider is unavailable. Weather output
 includes the forecast timestamp, any cached-data warning, and `sunrise` and

@@ -18,10 +18,15 @@ import (
 )
 
 const settingsFile = "settings.db"
-const settingsVersion = 1
+const settingsVersion = 2
 
 //go:embed settings.sql
 var settingsSchema string
+
+// Version 2 adds the installation's shared household page.
+//
+//go:embed settings_shared.sql
+var sharedPageSchema string
 
 type Settings struct {
 	db *sql.DB
@@ -63,6 +68,9 @@ func migrateSettings(ctx context.Context, db *sql.DB, directory string) (failure
 	if version == settingsVersion {
 		return nil
 	}
+	if version == 1 {
+		return migrateSharedPage(ctx, conn)
+	}
 	if version != 0 {
 		return fmt.Errorf("unsupported settings database version %d", version)
 	}
@@ -88,6 +96,9 @@ func migrateSettings(ctx context.Context, db *sql.DB, directory string) (failure
 	if _, err := tx.ExecContext(ctx, settingsSchema); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, sharedPageSchema); err != nil {
+		return err
+	}
 	if legacy != "" {
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO registration_policy (id,mode) SELECT id,mode FROM legacy_registration.registration_policy;
@@ -103,6 +114,22 @@ INSERT INTO invitations (id,token_hash,label,expires_at,used,revoked)
 	}
 	if err := importDashboards(ctx, tx, directory); err != nil {
 		return err
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", settingsVersion)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// migrateSharedPage upgrades a version 1 settings database in one transaction.
+func migrateSharedPage(ctx context.Context, conn *sql.Conn) error {
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, sharedPageSchema); err != nil {
+		return fmt.Errorf("add the shared page: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", settingsVersion)); err != nil {
 		return err

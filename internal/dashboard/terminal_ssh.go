@@ -71,7 +71,7 @@ func (s *Service) sshSession(next ssh.Handler) ssh.Handler {
 		if !hasTerminal || pty.Term == "" || pty.Term == "dumb" {
 			ctx, cancel := context.WithTimeout(session.Context(), 17*time.Second)
 			defer cancel()
-			d := v.Store.Snapshot()
+			d := s.viewDashboard(v)
 			page, _ := findPage(d, "")
 			data := s.readPage(ctx, v, d, page)
 			_, _ = io.WriteString(session, (terminalStyle{width: 80}).page(data))
@@ -85,7 +85,7 @@ func (s *Service) sshModel(session ssh.Session) (tea.Model, []tea.ProgramOption)
 	v, _ := s.accountViewer(session.User())
 	pty, _, _ := session.Pty()
 	return terminalModel{
-		ctx: session.Context(), service: s, viewer: v, dashboard: v.Store.Snapshot(),
+		ctx: session.Context(), service: s, viewer: v, dashboard: s.viewDashboard(v),
 		width: pty.Window.Width, height: pty.Window.Height,
 		color: !hasNoColor(session.Environ()),
 	}, nil
@@ -192,7 +192,7 @@ func (m terminalModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *terminalModel) reload() {
 	oldPage := m.dashboard.Pages[m.page]
 	oldSelected := m.selected
-	next := m.viewer.Store.Snapshot()
+	next := m.service.viewDashboard(m.viewer)
 	m.page, m.selected = 0, 0
 	for index, page := range next.Pages {
 		if page.ID != oldPage.ID {

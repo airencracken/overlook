@@ -19,8 +19,9 @@ import (
 )
 
 type pageLink struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Shared bool   `json:"shared,omitempty"`
 }
 
 type pageData struct {
@@ -41,13 +42,13 @@ func findPage(d Dashboard, id string) (Page, bool) {
 
 func (s *Service) readPage(ctx context.Context, v viewer, d Dashboard, page Page) pageData {
 	result := pageData{
-		pageLink: pageLink{page.ID, page.Name},
+		pageLink: pageLink{page.ID, page.Name, page.shared},
 		Widgets:  make([]widgetData, len(page.Widgets)),
 		Pages:    make([]pageLink, 0, len(d.Pages)),
 		columns:  page.Columns,
 	}
 	for _, p := range d.Pages {
-		result.Pages = append(result.Pages, pageLink{p.ID, p.Name})
+		result.Pages = append(result.Pages, pageLink{p.ID, p.Name, p.shared})
 	}
 	now := time.Now()
 	var fetches errgroup.Group
@@ -85,9 +86,9 @@ func terminalText(value string, multiline bool) string {
 func widgetText(widget widgetData, width int) string {
 	body := strings.TrimSpace(terminalText(widgetLines(widget, width), true))
 	if body == "" {
-		return "No content."
+		body = "No content."
 	}
-	return body
+	return body + changedLine(widget)
 }
 
 func (style terminalStyle) widget(widget widgetData) string {
@@ -106,9 +107,24 @@ func (style terminalStyle) page(data pageData) string {
 	}
 	fmt.Fprintln(&out, "\nPages:")
 	for _, page := range data.Pages {
-		fmt.Fprintln(&out, ansi.Hardwrap("  "+terminalText(page.Title, false)+" ("+page.ID+")", style.width, true))
+		fmt.Fprintln(&out, ansi.Hardwrap("  "+pageLabel(page), style.width, true))
 	}
 	return out.String()
+}
+
+func pageLabel(page pageLink) string {
+	if page.Shared {
+		return terminalText(page.Title, false) + " (" + page.ID + ", for everyone signed in)"
+	}
+	return terminalText(page.Title, false) + " (" + page.ID + ")"
+}
+
+// changedLine is the quiet note under a shared widget.
+func changedLine(widget widgetData) string {
+	if widget.Changed == nil {
+		return ""
+	}
+	return "\n\nChanged by " + terminalText(widget.Changed.By, false) + " on " + widget.Changed.At.UTC().Format("2006-01-02 15:04") + " UTC"
 }
 
 func widgetLines(widget widgetData, width int) string {
@@ -401,7 +417,7 @@ func (s *Service) terminalHTTP(w http.ResponseWriter, r *http.Request) {
 		width = n
 	}
 	v := currentViewer(r)
-	d := v.Store.Snapshot()
+	d := s.viewDashboard(v)
 	ctx, cancel := context.WithTimeout(r.Context(), 17*time.Second)
 	defer cancel()
 	style := terminalStyle{width: width, color: format == "ansi", palette: d.Palette, theme: d.Theme}
