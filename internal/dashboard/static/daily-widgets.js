@@ -9,7 +9,7 @@ function toggle(label, checked) {
   return [control, element('label', { class: 'wide-toggle' }, control, ` ${label}`)];
 }
 
-function editAgenda(container, widget) {
+function editAgenda(container, widget, { connectors }) {
   const timeZone = input({ maxlength: '80', required: '', spellcheck: 'false',
     value: widget.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC' });
   const rows = element('div', { class: 'agenda-rows' });
@@ -35,10 +35,29 @@ function editAgenda(container, widget) {
 
   for (const event of widget.events ?? []) add(event);
   container.append(field('Time zone', timeZone, 'Use a time zone such as America/Los_Angeles or UTC.'), rows, addDate);
+  const calendars = new Map();
+  const selected = widget.calendars ?? [];
+  if (connectors.calendarAccess || selected.length) {
+    const group = element('fieldset', { class: 'agenda-calendars' }, element('legend', {}, 'Calendars'));
+    const options = [...connectors.calendarSources];
+    for (const id of selected) {
+      if (!options.some((calendar) => calendar.id === id)) options.push({ id, label: 'Disconnected calendar' });
+    }
+    for (const { id, label } of options) {
+      const [check, field] = toggle(label, selected.includes(id));
+      calendars.set(id, check);
+      group.append(field);
+    }
+    if (connectors.calendarAccess) {
+      group.append(element('a', { href: '/settings/calendars' }, 'Manage calendar connections'));
+    }
+    container.append(group);
+  }
   return () => ({
     timeZone: timeZone.value.trim(),
     events: Array.from(events.values(), ({ label, date, yearly }) =>
       ({ label: label.value.trim(), date: date.value, yearly: yearly.checked })),
+    calendars: Array.from(calendars, ([id, check]) => check.checked ? id : null).filter(Boolean),
   });
 }
 
@@ -69,16 +88,21 @@ function agenda(container, widget) {
   const message = (text) => element('p', { class: 'empty' }, text);
   const reload = button('Refresh dates', load);
   let dateFormat;
+  let timeFormat;
   try {
-    dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone: widget.timeZone ?? 'UTC' });
+    const timeZone = widget.timeZone ?? 'UTC';
+    dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone });
+    timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'short', timeZone });
   } catch {
     // The server has newer zone data than this browser. Keep manual refresh available.
   }
   let checkedDay;
+  let checkedAt;
 
   async function load() {
     if (reload.disabled) return;
     checkedDay = dateFormat?.format();
+    checkedAt = Date.now();
     reload.disabled = true;
     list.replaceChildren(message('Loading dates…'));
     try {
@@ -86,9 +110,15 @@ function agenda(container, widget) {
       if (!response.ok) throw new Error('Agenda request failed');
       const data = await response.json();
       list.replaceChildren(data.events.length ? element('ul', { class: 'agenda-list' },
-        ...data.events.map(({ date, label }) => element('li', {}, element('time', { datetime: date },
-          date === data.today ? 'Today' : formatDate.format(new Date(`${date}T00:00:00Z`))), element('span', {}, label))))
-        : message('No upcoming dates.'));
+        ...data.events.map(({ date, label, startsAt, calendar }) => {
+          let day = date === data.today ? 'Today' : formatDate.format(new Date(`${date}T00:00:00Z`));
+          if (startsAt) day += `, ${timeFormat?.format(new Date(startsAt)) ?? startsAt.slice(11, 16)}`;
+          const name = element('span', {}, label);
+          if (calendar) name.append(element('small', { class: 'agenda-calendar-name' }, calendar));
+          return element('li', {}, element('time', { datetime: startsAt ?? date }, day), name);
+        })) : message('No upcoming dates.'));
+      for (const warning of data.warnings ?? []) list.append(message(warning));
+      if (data.more) list.append(message('Showing the first 40 dates.'));
     } catch {
       list.replaceChildren(message('Could not load dates. Try refreshing.'));
     } finally {
@@ -98,7 +128,7 @@ function agenda(container, widget) {
 
   container.dataset.agenda = '';
   container.addEventListener('agenda-tick', () => {
-    if (checkedDay !== dateFormat?.format()) void load();
+    if (checkedDay !== dateFormat?.format() || (widget.calendars?.length && Date.now() - checkedAt >= 300_000)) void load();
   });
   container.append(list, reload);
   void load();

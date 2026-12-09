@@ -27,7 +27,7 @@ func TestSharedSignInIsOptional(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "shared-identities.db")); !os.IsNotExist(err) {
 		t.Fatal("local-only mode created identity storage", err)
 	}
-	store, err := Open(dir, nil)
+	store, err := openTestDashboard(t, dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,11 +78,11 @@ func TestSharedSignInRoutesAndIdentityRoster(t *testing.T) {
 	t.Setenv("OVERLOOK_SHARED_CLIENT_ID", "fixture")
 	t.Setenv("OVERLOOK_SHARED_CLIENT_SECRET", "test-only-secret")
 	dir := t.TempDir()
-	store, err := Open(dir, nil)
+	store, err := openTestDashboard(t, dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	accounts := &Accounts{users: map[string]account{"owner": {store: store}, "guest": {store: store}}, sessions: map[string]accountSession{}}
+	accounts := &Accounts{settings: store.settings, users: map[string]account{"owner": {store: store}, "guest": {store: store}}, sessions: map[string]accountSession{}}
 	db, err := OpenSharedSignIn(dir, "http://localhost:8086", accounts)
 	if err != nil {
 		t.Fatal(err)
@@ -155,11 +155,9 @@ func TestSharedSignInRoutesAndIdentityRoster(t *testing.T) {
 	if err != nil || queryErr != nil || readded["guest"] == id || remaining != 0 {
 		t.Fatal("removed account inherited its previous identity on re-add", err, queryErr)
 	}
-	registration, err := accounts.OpenRegistration(dir, "http://localhost:8086", "", nil)
-	if err != nil {
+	if err := accounts.OpenRegistration("http://localhost:8086", "", nil); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { registration.Close() })
 	if err := accounts.joinAccount(t.Context(), "new-member", registrationPassword, ""); err != errInvite {
 		t.Fatalf("the configured issuer changed the invitation requirement: %v", err)
 	}

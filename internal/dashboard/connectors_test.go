@@ -81,7 +81,7 @@ func TestPlaceAndConnectorValidation(t *testing.T) {
 }
 
 func TestConnectorRoutesAndCache(t *testing.T) {
-	store, err := Open(t.TempDir(), nil)
+	store, err := openTestDashboard(t, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,8 +153,8 @@ func TestConnectorRoutesAndCache(t *testing.T) {
 			if result.Days[0].Sunrise != "07:01" || result.Days[0].Sunset != "16:49" || result.Days[1].Sunrise != "" || result.Days[1].Sunset != "" {
 				t.Fatal("invalid or missing provider daylight values changed the forecast", result.Days)
 			}
-			terminal := widgetLines(widgetData{Data: weatherData{forecast: result}})
-			if !strings.Contains(terminal, "Sunrise 07:01 local") || !strings.Contains(terminal, "Sunset  16:49 local") {
+			terminal := widgetLines(widgetData{Data: weatherData{forecast: result}}, 80)
+			if !strings.Contains(terminal, "Sunrise 07:01  Sunset 16:49") {
 				t.Fatal("terminal lost the normalized forecast times", terminal)
 			}
 		}
@@ -226,7 +226,7 @@ func forecastResponse(r *http.Request, status int, body string) *http.Response {
 }
 
 func TestForecastFailureContract(t *testing.T) {
-	store, err := Open(t.TempDir(), nil)
+	store, err := openTestDashboard(t, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -24,7 +24,7 @@ import (
 	"github.com/airencracken/comfylib/websearch"
 )
 
-//go:embed index.html login.html join.html invitations.html credentials.html static/*
+//go:embed index.html login.html join.html invitations.html credentials.html calendars.html static/*
 var assets embed.FS
 
 type Config struct {
@@ -35,24 +35,27 @@ type Config struct {
 	TaskSources []TaskSource
 	Tidings     *TidingsConnection
 	Terminal    *TerminalAccess
+	Calendars   *CalendarConnections
 }
 
 const documentPolicy = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self' https:; frame-src https://www.openstreetmap.org; frame-ancestors 'none'; base-uri 'none'"
 
 type Service struct {
-	handler      http.Handler
-	owner        *Store
-	accounts     *Accounts
-	terminal     *TerminalAccess
-	feeds        *feeds
-	connectors   *connectorService
-	taskSources  []TaskSource
-	tidings      *TidingsConnection
-	apps         []suite.App
-	appSearches  []appSearch
-	sharedSignIn bool
-	password     [sha256.Size]byte
-	protected    bool
+	handler             http.Handler
+	owner               *Store
+	accounts            *Accounts
+	terminal            *TerminalAccess
+	feeds               *feeds
+	calendars           *calendarFeeds
+	calendarConnections *CalendarConnections
+	connectors          *connectorService
+	taskSources         []TaskSource
+	tidings             *TidingsConnection
+	apps                []suite.App
+	appSearches         []appSearch
+	sharedSignIn        bool
+	password            [sha256.Size]byte
+	protected           bool
 }
 
 func NewHandler(store *Store, config Config) http.Handler {
@@ -66,8 +69,9 @@ func NewService(store *Store, config Config) *Service {
 func newHandler(store *Store, config Config, connectors *connectorService) *Service {
 	s := &Service{
 		owner: store, accounts: config.Accounts, terminal: config.Terminal,
-		feeds: newFeeds(), apps: config.Apps, connectors: connectors,
-		password: sha256.Sum256([]byte(config.Password)), protected: config.Password != "",
+		feeds: newFeeds(), calendars: newCalendarFeeds(), apps: config.Apps, connectors: connectors,
+		calendarConnections: config.Calendars,
+		password:            sha256.Sum256([]byte(config.Password)), protected: config.Password != "",
 		sharedSignIn: config.Accounts != nil && config.Accounts.sharedSignInEnabled(),
 		taskSources:  config.TaskSources,
 		tidings:      config.Tidings,
@@ -78,11 +82,14 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 	mux.HandleFunc("GET /terminal", s.terminalHTTP)
 	mux.HandleFunc("GET /settings/terminal", s.credentialSettings)
 	mux.HandleFunc("POST /settings/terminal/{action}", s.credentialSettings)
+	mux.HandleFunc("GET /settings/calendars", s.calendarSettings)
+	mux.HandleFunc("POST /settings/calendars/{action}", s.calendarSettings)
 	mux.HandleFunc("GET /terminal/pages/{page}", s.terminalHTTP)
 	mux.HandleFunc("GET /terminal/widgets/{id}", s.terminalHTTP)
 	mux.HandleFunc("GET /api/dashboard", s.dashboard)
 	mux.HandleFunc("PUT /api/dashboard", s.save)
 	mux.HandleFunc("GET /api/export", s.export)
+	mux.HandleFunc("GET /api/pages/{page}/template", s.exportPageTemplate)
 	mux.HandleFunc("GET /api/feeds/{id}", s.feed)
 	mux.HandleFunc("GET /api/headlines/{id}", func(w http.ResponseWriter, r *http.Request) {
 		s.widgetJSON(w, r, "headlines")
@@ -100,6 +107,7 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 		sendJSON(w, http.StatusOK, websearch.BrowserProviders())
 	})
 	mux.HandleFunc("GET /api/task-sources", s.taskSourceChoices)
+	mux.HandleFunc("GET /api/calendar-sources", s.calendarSourceChoices)
 	mux.HandleFunc("GET /api/tasks/{id}", s.taskList)
 	if config.Accounts != nil {
 		mux.HandleFunc("GET /login", config.Accounts.login)
@@ -231,12 +239,14 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 		TerminalAccess bool
 		ManageInvites  bool
 		Tidings        bool
+		Calendars      bool
 		AccountKey     string
 	}{
 		Theme: dashboard.Theme, Apps: s.apps, AppSearches: s.appSearches,
 		PaletteAttrs: ui.PaletteAttrs(ui.SiteDefault(dashboard.Palette, ui.Sage)),
 		User:         user, SharedSignIn: s.sharedSignIn, TerminalAccess: s.terminal != nil, ManageInvites: manageInvites,
 		Tidings: s.tidingsAccount(user) != "", AccountKey: s.authenticatedAccountKey(user),
+		Calendars: s.calendarConnections != nil && s.authenticatedAccountKey(user) != "",
 	}
 	if err := index.Execute(w, data); err != nil {
 		slog.Warn("could not render dashboard", "error", err)

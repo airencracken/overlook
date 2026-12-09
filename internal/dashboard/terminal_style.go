@@ -75,7 +75,7 @@ func (style terminalStyle) title(text string) string {
 func (style terminalStyle) widgetBody(widget widgetData, width int, afterHighlight string) string {
 	date, ok := widget.Data.(dateData)
 	if !style.color || !ok || date.DaysRemaining != nil || widget.Error != "" || width < len("Today  00 UTC") {
-		return widgetText(widget)
+		return widgetText(widget, width)
 	}
 	colors := style.colors()
 	highlight := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colors.accentText)).Background(lipgloss.Color(colors.accent))
@@ -141,11 +141,7 @@ func weatherCardText(weather weatherData, width int) string {
 		out.WriteByte('\n')
 	}
 	for _, day := range weather.Days {
-		label := day.Date
-		if date, err := time.Parse(time.DateOnly, day.Date); err == nil {
-			label = date.Format("Mon")
-		}
-		fmt.Fprintf(&out, "%s  %3.0f° / %3.0f°  %s\n", label, day.Low, day.High, weatherCondition(day.Code))
+		writeForecastDay(&out, day, fmt.Sprintf("%.0f° / %.0f°", day.Low, day.High), width)
 	}
 	if weather.Warning != "" {
 		fmt.Fprintf(&out, "\nCached %s\n%s", weather.UpdatedAt.UTC().Format(time.RFC3339), weather.Warning)

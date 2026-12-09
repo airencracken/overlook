@@ -22,11 +22,11 @@ func TestAgendaDatesAndAnniversaries(t *testing.T) {
 	}}
 	now := time.Date(2026, 12, 9, 1, 0, 0, 0, time.UTC)
 	got := readAgenda(widget, now)
-	want := []AgendaEvent{
-		{Label: "A birthday", Date: "2026-12-08", Yearly: true},
-		{Label: "Another event", Date: "2026-12-08"},
-		{Label: "Next week", Date: "2026-12-15"},
-		{Label: "Leap birthday", Date: "2028-02-29", Yearly: true},
+	want := []agendaEntry{
+		{AgendaEvent: AgendaEvent{Label: "A birthday", Date: "2026-12-08", Yearly: true}},
+		{AgendaEvent: AgendaEvent{Label: "Another event", Date: "2026-12-08"}},
+		{AgendaEvent: AgendaEvent{Label: "Next week", Date: "2026-12-15"}},
+		{AgendaEvent: AgendaEvent{Label: "Leap birthday", Date: "2028-02-29", Yearly: true}},
 	}
 	if got.Today != "2026-12-08" || !reflect.DeepEqual(got.Events, want) {
 		t.Fatalf("agenda = %#v, want local December 8 and %v", got, want)
@@ -64,7 +64,7 @@ func TestTimerUsesAnAbsoluteDeadline(t *testing.T) {
 
 func TestNewWidgetSchemaAndAtomicSaves(t *testing.T) {
 	dir := t.TempDir()
-	store, err := Open(dir, nil)
+	store, err := openTestDashboard(t, dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,6 +89,8 @@ func TestNewWidgetSchemaAndAtomicSaves(t *testing.T) {
 		{"invalid headline count", Widget{Kind: "headlines", Limit: 13, Links: []Link{{"News", "https://example.org/feed"}}}},
 		{"invalid date", Widget{Kind: "agenda", Events: []AgendaEvent{{Label: "Invalid leap day", Date: "2026-02-29"}}}},
 		{"invalid time zone", Widget{Kind: "agenda", TimeZone: "../local"}},
+		{"unsupported calendar reference", Widget{Kind: "agenda", Calendars: []string{"https://example.org/secret"}}},
+		{"repeated calendar reference", Widget{Kind: "agenda", Calendars: []string{"calendar-a", "calendar-a"}}},
 		{"invalid duration", Widget{Kind: "timer", Timer: &Timer{Minutes: -1}}},
 		{"invalid deadline", Widget{Kind: "timer", Timer: &Timer{Minutes: 4, EndsAt: -1}}},
 		{"script URL", Widget{Kind: "photo", Photo: &Photo{Description: "Photo", ImageURL: "javascript:alert(1)"}}},
@@ -117,7 +119,7 @@ func TestNewWidgetSchemaAndAtomicSaves(t *testing.T) {
 	if _, err := store.Save(saved); !errors.Is(err, errConflict) {
 		t.Fatalf("stale copy overwrote the timer: %v", err)
 	}
-	reloaded, err := Open(dir, nil)
+	reloaded, err := openTestDashboard(t, dir, nil)
 	if err != nil || !reflect.DeepEqual(reloaded.Snapshot(), store.Snapshot()) {
 		t.Fatalf("saved widget settings did not survive reopen: %v", err)
 	}
@@ -163,7 +165,7 @@ func TestTimerAndPhotoTerminalOutput(t *testing.T) {
 		{timerData{Timer: Timer{Minutes: 1, EndsAt: 1800000000}}, "Finished  0s"},
 		{Photo{Description: "Snow \x1b[31m on the ridge", ImageURL: "https://photos.example/snow.jpg", LinkURL: "https://photos.example/a/winter"}, "Open  https://photos.example/a/winter"},
 	} {
-		got := widgetLines(widgetData{Data: sample.data})
+		got := widgetLines(widgetData{Data: sample.data}, 80)
 		if !strings.Contains(got, sample.want) || strings.Contains(got, "\x1b") {
 			t.Errorf("terminal rendered %q, want %q", got, sample.want)
 		}

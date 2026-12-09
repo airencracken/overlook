@@ -16,7 +16,7 @@ const { chromium } = require(dependencies ? join(dependencies, 'playwright') : '
 const { AxeBuilder } = require(dependencies ? join(dependencies, '@axe-core/playwright') : '@axe-core/playwright');
 const data = await mkdtemp(join(tmpdir(), 'overlook-test-'));
 const binary = fileURLToPath(new URL('../../bin/overlook', import.meta.url));
-const users = join(data, 'users.txt');
+const users = join(data, 'users');
 const profiles = join(data, 'providers.json');
 const taskSources = join(data, 'task-sources.json');
 const tidingsFile = join(data, 'tidings.json');
@@ -31,6 +31,20 @@ await writeFile(profiles, JSON.stringify([{
 const passwords = { owner: 'fixture-owner-password', guest: 'fixture-guest-password' };
 await writeFile(users, Object.entries(passwords).map(([name, password]) => execFileSync(binary,
   ['user-hash', '--password-stdin', name], { input: `${password}\n`, encoding: 'utf8' })).join(''), { mode: 0o600 });
+const legacyDashboard = JSON.stringify({
+  schema: 1, revision: 7, theme: 'system', search: 'duckduckgo',
+  pages: [{id: 'home', name: 'Home', columns: 3, widgets: [
+    {id: 'quick-links', kind: 'links', title: 'Quick links', links: [
+      {label: 'Tidings', url: 'https://tidings.example.com/reader'},
+      {label: 'Imvault', url: 'https://imvault.example.com/photo'},
+    ]},
+    {id: 'notes', kind: 'notes', title: 'Notes'},
+    {id: 'clock', kind: 'clock', title: 'Clock'},
+    {id: 'checklist', kind: 'tasks', title: 'Checklist'},
+  ]}],
+}, null, 2);
+const legacyDashboardPath = join(data, 'dashboard.json');
+await writeFile(legacyDashboardPath, legacyDashboard, {mode: 0o600});
 const server = spawn(binary, ['-addr', '127.0.0.1:0', '-data-dir', data], {
   env: {
     ...process.env,
@@ -81,6 +95,7 @@ try {
     await page.getByRole('heading', { name: 'Quick links' }).waitFor();
   }
   await signIn('owner');
+  assert.equal((await (await context.request.get(`${origin}/api/dashboard`)).json()).revision, 7);
   await page.locator('summary').filter({ hasText: /^owner$/ }).click();
   await page.getByRole('link', { name: 'Invitations', exact: true }).click();
   const joinMode = page.getByLabel('Who can create an account');
@@ -115,6 +130,18 @@ try {
   await page.getByRole('button', { name: 'Revoke Test reader' }).click();
   await page.getByText('You have no terminal credentials.').waitFor();
   assert.equal((await terminal()).status(), 401, 'Revoked token stops working immediately');
+  await page.getByRole('link', { name: 'Back to dashboard' }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('link', { name: 'Calendar connections', exact: true }).click();
+  const privateCalendarURL = 'webcal://calendar.example/private-browser-test.ics';
+  await page.getByLabel('Calendar name', { exact: true }).fill('Personal calendar');
+  await page.getByLabel('Calendar address', { exact: true }).fill(privateCalendarURL);
+  await page.getByRole('button', { name: 'Connect calendar', exact: true }).click();
+  await page.locator('summary').filter({hasText: /^Personal calendar$/}).waitFor();
+  assert.ok(!(await page.content()).includes('private-browser-test'));
+  const calendarChoices = await (await context.request.get(origin + '/api/calendar-sources')).json();
+  assert.equal(calendarChoices.length, 1);
+  assert.deepEqual(Object.keys(calendarChoices[0]).sort(), ['id', 'label']);
   await page.getByRole('link', { name: 'Back to dashboard' }).click();
   await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
   await page.getByRole('heading', { name: 'Quick links' }).waitFor();
@@ -281,6 +308,21 @@ try {
   await weather.getByText('Rain', { exact: true }).waitFor();
   await weather.getByText('Sunrise 06:47', { exact: true }).waitFor();
   await weather.getByText('Sunset 17:08', { exact: true }).waitFor();
+  const originalSize = page.viewportSize();
+  for (const width of [320, originalSize.width]) {
+    await page.setViewportSize({ ...originalSize, width });
+    const layout = await weather.locator('.forecast li').first().evaluate(row => {
+      const daylight = row.lastElementChild;
+      const summaryBottom = Math.max(...Array.from(row.children).slice(0, -1).map(part => part.getBoundingClientRect().bottom));
+      const lines = Array.from(daylight.children, part => {
+        const range = document.createRange();
+        range.selectNodeContents(part);
+        return range.getClientRects().length;
+      });
+      return { separateRow: daylight.getBoundingClientRect().top >= summaryBottom, lines, overflows: row.scrollWidth > row.clientWidth };
+    });
+    assert.deepEqual(layout, { separateRow: true, lines: [1, 1], overflows: false }, `forecast at ${width}px`);
+  }
   assert.equal(await weather.locator('[data-condition="partly-cloudy"][aria-hidden="true"]').count(), 1);
   assert.equal(await weather.locator('[data-condition="rain"][aria-hidden="true"]').count(), 1);
   forecastWarning = 'Open-Meteo returned HTTP 503 for the forecast.';
@@ -415,7 +457,7 @@ try {
   const invalidBackup = { ...backup, schema: 99 };
   for (const [payload, accepted] of [[invalidBackup, false], [{ ...backup, theme: 'light' }, true]]) {
     page.once('dialog', (modal) => modal.accept());
-    await page.locator('input[type=file]').setInputFiles({
+    await page.locator('#dashboard-backup-file').setInputFiles({
       name: 'overlook.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(payload)),
     });
     if (!accepted) await page.getByRole('alert').filter({ hasText: 'unsupported dashboard schema' }).waitFor();
@@ -519,6 +561,22 @@ try {
   await page.getByLabel('Repeat yearly', { exact: true }).check();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('Radio club anniversary', { exact: true }).waitFor();
+  await page.route('**/api/agenda/*', (route) => route.fulfill({json: {
+    today: '2026-12-01', timeZone: 'UTC',
+    events: [
+      {date: '2026-12-01', label: 'Calendar appointment', startsAt: '2026-12-01T14:45:00Z', calendar: 'Personal calendar'},
+      {date: '2026-12-27', label: 'Radio club anniversary', yearly: true},
+    ],
+  }}));
+  await page.getByRole('button', { name: 'Edit Upcoming dates', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Personal calendar', exact: true }).check();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const connectedAgenda = page.getByRole('article', { name: 'Upcoming dates', exact: true });
+  await connectedAgenda.getByText('Personal calendar', { exact: true }).waitFor();
+  assert.equal(await connectedAgenda.locator('time[datetime="2026-12-01T14:45:00Z"]').innerText(), 'Today, 2:45 PM');
+  const dashboardBackup = await (await context.request.get(origin + '/api/export')).text();
+  assert.ok(dashboardBackup.includes(calendarChoices[0].id));
+  assert.ok(!dashboardBackup.includes('private-browser-test'));
 
   await addWidget('Timer');
   await page.getByLabel('Duration in minutes', { exact: true }).fill('1');
@@ -588,6 +646,17 @@ try {
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.screenshot({ path: process.env.OVERLOOK_NEW_WIDGETS_SCREENSHOT });
   }
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const exportedLayout = await (await context.request.get(new URL(await page.getByRole('link', {name: 'Download page template'}).getAttribute('href'), origin).href)).text();
+  assert.ok(exportedLayout.includes('"kind":"headlines"') && !exportedLayout.includes('https://news.example.org/feed'));
+  await page.locator('#page-template-file').setInputFiles({
+    name: 'overlook-page.json', mimeType: 'application/json', buffer: Buffer.from(exportedLayout),
+  });
+  await page.getByRole('heading', { name: 'Imported page', exact: true }).waitFor();
+  assert.ok(await page.getByText('Choose Edit to set up this widget.').count() > 0);
+  await page.getByRole('button', { name: 'Edit Headlines', exact: true }).click();
+  assert.equal(await page.getByLabel('Address', { exact: true }).first().inputValue(), '');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.locator('summary').filter({ hasText: 'owner' }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   const anonymous = await page.request.get(`${origin}/api/dashboard`);
@@ -599,6 +668,7 @@ try {
   await openGallery();
   assert.equal(await gallery.getByRole('button', { name: 'Tidings reading shelf', exact: true }).count(), 0);
   await gallery.getByRole('button', { name: 'Cancel', exact: true }).click();
+  assert.equal(await readFile(legacyDashboardPath, 'utf8'), legacyDashboard);
   assert.equal(await page.locator('html').getAttribute('data-palette'), 'sage');
   assert.deepEqual(errors, []);
   console.log('Overlook browser and accessibility checks passed.');

@@ -47,7 +47,7 @@ func TestTaskSourceAuthorizationAndReload(t *testing.T) {
 	if err != nil || len(sources) != 1 {
 		t.Fatalf("could not load task source: %v", err)
 	}
-	store, err := Open(dir, nil)
+	store, err := openTestDashboard(t, dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

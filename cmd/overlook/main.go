@@ -139,22 +139,25 @@ func run() error {
 		return err
 	}
 	defer lock.Close()
-	store, err := dashboard.Open(*data, links)
+	settings, err := dashboard.OpenSettings(context.Background(), *data)
+	if err != nil {
+		return fmt.Errorf("settings: %w", err)
+	}
+	defer settings.Close()
+	store, err := settings.Owner(context.Background(), links)
 	if err != nil {
 		return err
 	}
 	config := dashboard.Config{Password: secret, Apps: apps, Providers: providers, TaskSources: taskSources, Tidings: tidings}
 	baseURL := option("OVERLOOK_BASE_URL", "")
 	if userFile != "" {
-		config.Accounts, err = dashboard.OpenAccounts(userFile, *data, store, links)
+		config.Accounts, err = dashboard.OpenAccounts(userFile, store, links)
 		if err != nil {
 			return fmt.Errorf("OVERLOOK_USERS_FILE: %w", err)
 		}
-		registrationDB, err := config.Accounts.OpenRegistration(*data, baseURL, option("OVERLOOK_ADMIN_USER", ""), links)
-		if err != nil {
+		if err := config.Accounts.OpenRegistration(baseURL, option("OVERLOOK_ADMIN_USER", ""), links); err != nil {
 			return fmt.Errorf("registration: %w", err)
 		}
-		defer registrationDB.Close()
 	}
 	config.Terminal, err = dashboard.OpenTerminalAccess(context.Background(), *data, option("OVERLOOK_TERMINAL_ACCESS_FILE", ""), config.Accounts, secret != "")
 	if err != nil {
@@ -162,6 +165,9 @@ func run() error {
 	}
 	if config.Terminal != nil {
 		defer config.Terminal.Close()
+	}
+	if config.Accounts != nil || secret != "" {
+		config.Calendars = settings.CalendarConnections()
 	}
 	identityDB, err := dashboard.OpenSharedSignIn(*data, baseURL, config.Accounts)
 	if err != nil {

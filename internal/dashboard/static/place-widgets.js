@@ -245,12 +245,15 @@ function weather(container, widget, _save, connectors) {
       }
       const degrees = (value) => `${temperature.format(value)}°${scale}`;
       const days = data.days.map((day) => {
-        const daylight = [day.sunrise && `Sunrise ${day.sunrise}`, day.sunset && `Sunset ${day.sunset}`];
-        return element('li', {},
+        const row = element('li', {},
           element('time', { datetime: day.date }, weekday.format(new Date(`${day.date}T00:00:00Z`))),
           weatherCondition(day.code, 'weather-condition'),
-          element('span', {}, `${degrees(day.low)} to ${degrees(day.high)}`),
-          ...daylight.filter(Boolean).map((label) => element('span', { class: 'forecast-daylight' }, label)));
+          element('span', {}, `${degrees(day.low)} to ${degrees(day.high)}`));
+        const daylight = [];
+        if (day.sunrise) daylight.push(element('span', {}, `Sunrise ${day.sunrise}`));
+        if (day.sunset) daylight.push(element('span', {}, `Sunset ${day.sunset}`));
+        if (daylight.length) row.append(element('div', { class: 'forecast-daylight' }, ...daylight));
+        return row;
       });
       result.replaceChildren(element('div', { class: 'weather-current' }, element('p', { class: 'clock' }, degrees(data.temperature)),
         weatherCondition(data.code, 'weather-condition')),

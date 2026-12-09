@@ -37,7 +37,7 @@ func TestAppSearchTargets(t *testing.T) {
 }
 
 func TestDashboardRendersAppSearchForConfiguredApps(t *testing.T) {
-	store, err := Open(t.TempDir(), nil)
+	store, err := openTestDashboard(t, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

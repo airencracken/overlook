@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en" data-theme="{{.Theme}}" {{.Palette}}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Calendar connections · Overlook</title>
+  <link rel="stylesheet" href="/static/comfyware/components.css">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/comfyware/palettes.css">
+</head>
+<body>
+  <main class="shell credential-settings">
+    <p><a href="/">Back to dashboard</a></p>
+    <h1>Calendar connections</h1>
+    <p>Connect a read-only calendar and choose it when editing an Upcoming dates widget.</p>
+    {{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+    {{if .Sources}}
+    <section class="fields" aria-labelledby="connected">
+      <h2 id="connected">Connected calendars</h2>
+      {{range .Sources}}
+      <details>
+        <summary>{{.Label}}</summary>
+        <form method="post" action="/settings/calendars/save" autocomplete="off">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="id" value="{{.ID}}">
+          <label>Calendar name <input name="label" value="{{.Label}}" required maxlength="64"></label>
+          <label>New calendar address <input name="address" type="password" maxlength="2048" spellcheck="false" autocomplete="off"></label>
+          <p class="help">Leave the address blank to keep the saved connection.</p>
+          <button type="submit">Save calendar</button>
+          <button class="quiet" type="submit" formaction="/settings/calendars/remove" formnovalidate>Disconnect {{.Label}}</button>
+        </form>
+      </details>
+      {{end}}
+    </section>
+    {{end}}
+    {{if .CanAdd}}
+    <section class="fields" aria-labelledby="connect">
+      <h2 id="connect">Connect a calendar</h2>
+      <p>Use Google Calendar’s secret iCal address, a public Apple iCloud calendar link, or another HTTPS iCalendar feed.</p>
+      <form method="post" action="/settings/calendars/save" autocomplete="off">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label>Calendar name <input name="label" required maxlength="64" placeholder="Personal"></label>
+        <label>Calendar address <input name="address" type="password" required maxlength="2048" spellcheck="false" autocomplete="off"></label>
+        <button type="submit">Connect calendar</button>
+      </form>
+    </section>
+    {{else}}<p>Disconnect a calendar to make room for another.</p>{{end}}
+  </main>
+</body>
+</html>

@@ -18,6 +18,7 @@ const searchTarget = $('search-target');
 let dashboard;
 let connectorChoices;
 let taskSources;
+let calendarSources;
 let searchProviders;
 let arranging = false;
 let saving = false;
@@ -26,6 +27,7 @@ let editor = null;
 
 function connectors() {
   return { preferences: dashboard.providers ?? {}, choices: connectorChoices, taskSources,
+    calendarSources, calendarAccess: $('settings').hasAttribute('data-calendar-access'),
     accountKey: $('settings').dataset.accountKey };
 }
 
@@ -169,6 +171,27 @@ function editWidget(page, kind, widget) {
   }, { removal, back: widget ? undefined : () => chooseWidget(page, kind) });
 }
 
+function pageFromTemplate(data) {
+  const selfContained = new Set(['links', 'notes', 'tasks', 'clock', 'calendar', 'apps', 'agenda', 'timer']);
+  const connectors = new Set(['weather', 'map', 'route', 'feed', 'headlines', 'tidings', 'countdown', 'photo', 'task-list']);
+  if (!data || data.version !== 1 || !Number.isInteger(data.columns) || data.columns < 1 || data.columns > 4 ||
+      !Array.isArray(data.widgets) || data.widgets.length > 24) {
+    throw new Error('Choose a valid Overlook page template.');
+  }
+  if (dashboard.pages.length >= 8) throw new Error('Remove a page before importing another.');
+  const widgets = data.widgets.map((slot) => {
+    if (!slot || (!selfContained.has(slot.kind) && !connectors.has(slot.kind)) ||
+        (slot.wide !== undefined && typeof slot.wide !== 'boolean')) {
+      throw new Error('The template contains an unknown widget or layout.');
+    }
+    const widget = {id: newID('w-'), kind: slot.kind, title: widgetName(slot.kind), wide: Boolean(slot.wide)};
+    if (connectors.has(slot.kind)) widget.needsSetup = true;
+    if (slot.kind === 'timer') widget.timer = {minutes: 5};
+    return widget;
+  });
+  return {id: newID('p-'), name: 'Imported page', columns: data.columns, widgets};
+}
+
 function settings() {
   openEditor('Settings', (container) => {
     const theme = select([['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], dashboard.theme);
@@ -184,7 +207,7 @@ function settings() {
     provider.addEventListener('change', showCustom);
     showCustom();
     const backup = element('a', { class: 'button quiet', href: '/api/export', download: 'overlook.json' }, 'Download backup');
-    const upload = input({ type: 'file', accept: '.json,application/json', hidden: '' });
+    const upload = input({ id: 'dashboard-backup-file', type: 'file', accept: '.json,application/json', hidden: '' });
     upload.addEventListener('change', async () => {
       const file = upload.files[0];
       upload.value = '';
@@ -202,10 +225,36 @@ function settings() {
     });
     const actions = element('div', { class: 'preferences-actions' }, backup,
       button('Restore backup', () => upload.click()), upload);
+    const pageTemplate = element('a', {
+      class: 'button quiet', href: `/api/pages/${encodeURIComponent(currentPage().id)}/template`, download: 'overlook-page.json',
+    }, 'Download page template');
+    const templateFile = input({ id: 'page-template-file', type: 'file', accept: '.json,application/json', hidden: '' });
+    templateFile.addEventListener('change', async () => {
+      const file = templateFile.files[0];
+      templateFile.value = '';
+      if (!file) return;
+      try {
+        if (file.size > 8192) throw new Error('Choose an Overlook page template under 8 KiB.');
+        const data = JSON.parse(await file.text());
+        const page = pageFromTemplate(data);
+        if (!dialog.open || editor.submit !== submit) return;
+        if (await save((draft) => { draft.pages.push(page); }, $('editor-error'))) {
+          dialog.close();
+          location.hash = `page-${page.id}`;
+        }
+      } catch (error) {
+        message($('editor-error'), error instanceof SyntaxError ? 'Choose a valid Overlook page template.' : error.message);
+      }
+    });
+    actions.append(pageTemplate, button('Import page template', () => templateFile.click()), templateFile);
+    container.append(element('p', { class: 'help' }, 'Page templates share the layout and widget types. Import a template to add a new page.'));
     container.append(field('Theme', theme), field('Colors', palette), field('Search provider', provider), custom);
     const readProviders = providerEditor(container, connectors());
     if ($('settings').hasAttribute('data-terminal-access')) {
       actions.append(element('a', { class: 'button quiet', href: '/settings/terminal' }, 'Terminal access'));
+    }
+    if ($('settings').hasAttribute('data-calendar-access')) {
+      actions.append(element('a', { class: 'button quiet', href: '/settings/calendars' }, 'Calendar connections'));
     }
     container.append(actions);
     function submit() {
@@ -243,7 +292,8 @@ function cardFor(page, widget, position) {
   const card = element('article', {
     class: widget.wide ? 'card wide' : 'card', 'data-id': widget.id, 'aria-labelledby': titleID,
   }, header, body);
-  widgetBody(body, widget, async (update) => save((data) => {
+  if (widget.needsSetup) body.append(element('p', { class: 'empty' }, 'Choose Edit to set up this widget.'));
+  else widgetBody(body, widget, async (update) => save((data) => {
     update(data.pages.find((item) => item.id === page.id).widgets.find((item) => item.id === widget.id));
   }), connectors());
   if (!arranging) return card;
@@ -346,8 +396,9 @@ window.addEventListener('hashchange', () => {
 });
 
 try {
-  [dashboard, connectorChoices, taskSources, searchProviders] = await Promise.all([
+  [dashboard, connectorChoices, taskSources, searchProviders, calendarSources] = await Promise.all([
     request('/api/dashboard'), request('/api/providers'), request('/api/task-sources'), request('/api/search-providers'),
+    $('settings').hasAttribute('data-calendar-access') ? request('/api/calendar-sources').catch(() => []) : [],
   ]);
   $('settings').disabled = false;
   $('edit-page').disabled = false;

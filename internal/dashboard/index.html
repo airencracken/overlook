@@ -40,7 +40,7 @@
           </div>
         </details>
         {{end}}
-        <button id="settings" class="button quiet" type="button"{{if .TerminalAccess}} data-terminal-access{{end}}{{if .AccountKey}} data-account-key="{{.AccountKey}}"{{end}} disabled>Settings</button>
+        <button id="settings" class="button quiet" type="button"{{if .TerminalAccess}} data-terminal-access{{end}}{{if .Calendars}} data-calendar-access{{end}}{{if .AccountKey}} data-account-key="{{.AccountKey}}"{{end}} disabled>Settings</button>
       </div>
     </div>
   </header>

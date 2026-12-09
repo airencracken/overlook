@@ -72,22 +72,40 @@ func TestTerminalCardsFitNarrowAndWideScreensWithoutControlInjection(t *testing.
 	}
 }
 
-func TestTerminalWeatherCardRendersConditionsAndDailyRange(t *testing.T) {
+func TestTerminalWeatherKeepsWeekdaysAndDaylightReadable(t *testing.T) {
 	widget := widgetData{Title: "Weather", Data: weatherData{
 		Place: "Example", Units: "fahrenheit", forecast: forecast{
 			Temperature: 61, Code: 0,
-			Days: []forecastDay{{Date: "2026-12-04", High: 64, Low: 50, Code: 63}},
+			Days: []forecastDay{
+				{Date: "2026-12-04", High: 64, Low: 50, Code: 95, Sunrise: "07:01", Sunset: "16:49"},
+				{Date: "2026-12-05", High: 62, Low: 49, Code: 63, Sunset: "16:51"},
+			},
 		},
 	}}
 	wide := ansi.Strip(strings.Join((terminalStyle{width: 48, color: true}).card(widget), "\n"))
-	for _, want := range []string{"Example", "61°F  Clear", "- O -", "Fri", "50° /  64°  Rain"} {
+	for _, want := range []string{"Example", "61°F  Clear", "- O -", "Fri  50° / 64°  Thunderstorms", "Sunrise 07:01  Sunset 16:49"} {
 		if !strings.Contains(wide, want) {
 			t.Errorf("weather card is missing %q", want)
 		}
 	}
-	narrow := ansi.Strip(strings.Join((terminalStyle{width: 20, color: true}).card(widget), "\n"))
-	if strings.Contains(narrow, "- O -") || !strings.Contains(narrow, "61°F  Clear") {
-		t.Fatalf("compact weather output is unreadable: %q", narrow)
+	for _, output := range []string{
+		strings.Join((terminalStyle{width: 20, color: true}).card(widget), "\n"),
+		(terminalStyle{width: 20}).widget(widget),
+	} {
+		plain := ansi.Strip(output)
+		for _, want := range []string{"Fri  50", "Sat  49", "Thunderstorms", "Sunrise 07:01", "Sunset 16:49", "Sunset 16:51"} {
+			if !strings.Contains(plain, want) {
+				t.Errorf("compact forecast split or omitted %q: %q", want, plain)
+			}
+		}
+		if strings.Contains(plain, "- O -") || strings.Count(plain, "Sunrise") != 1 {
+			t.Errorf("compact forecast had a glyph or an invented time: %q", plain)
+		}
+		for _, line := range strings.Split(output, "\n") {
+			if ansi.StringWidth(line) > 20 {
+				t.Errorf("forecast exceeds 20 columns: %q", line)
+			}
+		}
 	}
 }
 

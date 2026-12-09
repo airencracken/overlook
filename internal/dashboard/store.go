@@ -8,11 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -58,6 +55,7 @@ type Widget struct {
 	Kind       string        `json:"kind"`
 	Title      string        `json:"title"`
 	Wide       bool          `json:"wide,omitempty"`
+	NeedsSetup bool          `json:"needsSetup,omitempty"`
 	Links      []Link        `json:"links,omitempty"`
 	Text       string        `json:"text,omitempty"`
 	TimeZone   string        `json:"timeZone,omitempty"`
@@ -74,6 +72,7 @@ type Widget struct {
 	Limit      int           `json:"limit,omitempty"`
 	Shelf      string        `json:"shelf,omitempty"`
 	Events     []AgendaEvent `json:"events,omitempty"`
+	Calendars  []string      `json:"calendars,omitempty"`
 	Timer      *Timer        `json:"timer,omitempty"`
 	Photo      *Photo        `json:"photo,omitempty"`
 }
@@ -97,93 +96,6 @@ func initial(appLinks []Link) Dashboard {
 			{ID: "checklist", Kind: "tasks", Title: "Checklist"},
 		},
 	}}}
-}
-
-type Store struct {
-	mu   sync.RWMutex
-	path string
-	data []byte
-}
-
-func Open(directory string, links []Link) (*Store, error) {
-	if err := os.MkdirAll(directory, 0700); err != nil {
-		return nil, err
-	}
-	s := &Store{path: filepath.Join(directory, "dashboard.json")}
-	file, err := os.Open(s.path)
-	if errors.Is(err, os.ErrNotExist) {
-		data := initial(links)
-		if err := validate(data); err != nil {
-			return nil, err
-		}
-		s.data, err = json.Marshal(data)
-		if err != nil {
-			return nil, err
-		}
-		return s, writeFile(s.path, s.data)
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	data, err := decode(file)
-	if err != nil {
-		return nil, fmt.Errorf("read saved dashboard: %w", err)
-	}
-	s.data, err = json.Marshal(data)
-	return s, err
-}
-
-func (s *Store) Snapshot() Dashboard {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	var data Dashboard
-	// Every write stores only successfully encoded Dashboard values.
-	_ = json.Unmarshal(s.data, &data)
-	return data
-}
-
-func (s *Store) Save(next Dashboard) (Dashboard, error) {
-	if err := validate(next); err != nil {
-		return Dashboard{}, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var current struct{ Revision uint64 }
-	_ = json.Unmarshal(s.data, &current)
-	if next.Revision != current.Revision {
-		return Dashboard{}, errConflict
-	}
-	if next.Revision == maxRevision {
-		return Dashboard{}, errors.New("dashboard revision limit reached")
-	}
-	next.Revision++
-	encoded, err := json.Marshal(next)
-	if err != nil {
-		return Dashboard{}, err
-	}
-	if len(encoded) > maxStateBytes {
-		return Dashboard{}, errTooLarge
-	}
-	if err := writeFile(s.path, encoded); err != nil {
-		return Dashboard{}, err
-	}
-	s.data = encoded
-	return next, nil
-}
-
-func writeFile(path string, data []byte) error {
-	file, err := os.CreateTemp(filepath.Dir(path), ".dashboard-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	_, writeErr := file.Write(data)
-	syncErr := file.Sync()
-	if err := errors.Join(writeErr, syncErr, file.Close()); err != nil {
-		return err
-	}
-	return os.Rename(file.Name(), path)
 }
 
 func decode(r io.Reader) (Dashboard, error) {
@@ -267,6 +179,12 @@ func validate(d Dashboard) error {
 }
 
 func validateWidget(w Widget) error {
+	if w.NeedsSetup {
+		if !widgetCanAwaitSetup(w.Kind) {
+			return errors.New("this widget cannot be saved as an empty template slot")
+		}
+		return nil
+	}
 	switch w.Kind {
 	case "links":
 		if len(w.Links) > 30 {

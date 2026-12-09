@@ -73,7 +73,7 @@ func TestReadProviderProfiles(t *testing.T) {
 }
 
 func TestProviderSelectionAndSecrets(t *testing.T) {
-	store, err := Open(t.TempDir(), nil)
+	store, err := openTestDashboard(t, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

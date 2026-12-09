@@ -79,7 +79,12 @@ func TestOnceRejectsUnsafeTargets(t *testing.T) {
 
 func TestOnceCalendarUsesTheServerHighlight(t *testing.T) {
 	t.Setenv("OVERLOOK_TOKEN_FILE", "")
-	store, err := dashboard.Open(t.TempDir(), nil)
+	settings, err := dashboard.OpenSettings(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = settings.Close() })
+	store, err := settings.Owner(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

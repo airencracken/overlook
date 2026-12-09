@@ -1,5 +1,69 @@
 [
   {
+    "name": "templates preserve the original column layout",
+    "file": "internal/dashboard/page_template.go",
+    "before": "Columns: p.Columns",
+    "after": "Columns: 1",
+    "package": "./internal/dashboard",
+    "run": "^TestPageTemplateExportsOnlyLayoutAndWidgetKinds$"
+  },
+  {
+    "name": "the account roster can share the old users directory name",
+    "file": "internal/dashboard/settings.go",
+    "before": "if !info.IsDir() {",
+    "after": "if false && !info.IsDir() {",
+    "package": "./internal/dashboard",
+    "run": "^TestMigrationAllowsUsersRosterInsideDataDirectory$"
+  },
+  {
+    "name": "dashboard edits check the persisted revision",
+    "file": "internal/dashboard/settings.go",
+    "before": "WHERE account_key=? AND revision=?",
+    "after": "WHERE account_key=? AND ? IS NOT NULL",
+    "package": "./internal/dashboard",
+    "run": "^TestPersistenceAndAtomicity$"
+  },
+  {
+    "name": "invalid dashboards abort the entire import",
+    "file": "internal/dashboard/settings.go",
+    "before": "if err := importDashboards(ctx, tx, directory); err != nil {\n\t\treturn err\n\t}",
+    "after": "if err := importDashboards(ctx, tx, directory); err != nil {\n\t\t_ = tx.Commit()\n\t\treturn err\n\t}",
+    "package": "./internal/dashboard",
+    "run": "^TestSettingsMigrationRollsBackWhenOneDashboardIsInvalid$"
+  },
+  {
+    "name": "private calendar caches are isolated by account",
+    "file": "internal/dashboard/calendar_fetch.go",
+    "before": "account + \"\\x00\" + source.ID",
+    "after": "\"\" + \"\\x00\" + source.ID",
+    "package": "./internal/dashboard",
+    "run": "^TestCalendarCacheCoalescesWithinAccount$"
+  },
+  {
+    "name": "calendar reads are scoped to the signed-in account",
+    "file": "internal/dashboard/calendar_sources.go",
+    "before": "SELECT id,label,address FROM calendar_connections WHERE account_key=? ORDER BY",
+    "after": "SELECT id,label,address FROM calendar_connections WHERE account_key=coalesce(nullif(?,'guest'),account_key) ORDER BY",
+    "package": "./internal/dashboard",
+    "run": "^TestCalendarConnectionsRemainPrivateAcrossInterfaces$"
+  },
+  {
+    "name": "calendar expansions omit cancelled occurrences",
+    "file": "internal/dashboard/calendar_ical.go",
+    "before": "if event.Status() == \"CANCELLED\" {",
+    "after": "if false && event.Status() == \"CANCELLED\" {",
+    "package": "./internal/dashboard",
+    "run": "^TestCalendarFeedTimeZonesExceptionsAndSanitization$"
+  },
+  {
+    "name": "narrow forecasts use abbreviated weekday names",
+    "file": "internal/dashboard/terminal_render.go",
+    "before": "label = date.Format(\"Mon\")",
+    "after": "label = date.Format(\"Monday\")",
+    "package": "./internal/dashboard",
+    "run": "^TestTerminalWeatherKeepsWeekdaysAndDaylightReadable$"
+  },
+  {
     "name": "forecasts retain actual sunrise and sunset times",
     "file": "internal/dashboard/connectors.go",
     "before": "return stamp.Format(\"15:04\")",
@@ -70,14 +134,6 @@
     "after": "user != \"\"",
     "package": "./internal/dashboard",
     "run": "^Test(TaskSourceAuthorizationAndReload|TerminalTaskAuthorization)$"
-  },
-  {
-    "name": "allow a stale write",
-    "file": "internal/dashboard/store.go",
-    "before": "if next.Revision != current.Revision {",
-    "after": "if next.Revision < current.Revision-1 {",
-    "package": "./internal/dashboard",
-    "run": "^TestPersistenceAndAtomicity$"
   },
   {
     "name": "skip update intent check",

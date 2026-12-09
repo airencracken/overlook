@@ -38,7 +38,7 @@ func TestRenameAccountKeepsDashboardTerminalCredentialsAndIdentity(t *testing.T)
 	t.Setenv("OVERLOOK_SHARED_CLIENT_ID", "overlook")
 	t.Setenv("OVERLOOK_SHARED_CLIENT_SECRET", "fixture-secret")
 	const base = "https://overlook.example.test"
-	store, err := Open(dir, nil)
+	store, err := openTestDashboard(t, dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestRenameAccountKeepsDashboardTerminalCredentialsAndIdentity(t *testing.T)
 	if _, err := store.Save(view); err != nil {
 		t.Fatal(err)
 	}
-	accounts, err := OpenAccounts(path, dir, store, nil)
+	accounts, err := OpenAccounts(path, store, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestRenameAccountKeepsDashboardTerminalCredentialsAndIdentity(t *testing.T)
 	if names, err := AccountNames(path); err != nil || !slices.Equal(names, []string{"guest", "personal"}) {
 		t.Fatalf("unexpected names: %v, %v", names, err)
 	}
-	accounts, err = OpenAccounts(path, dir, store, nil)
+	accounts, err = OpenAccounts(path, store, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

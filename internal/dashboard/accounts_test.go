@@ -17,7 +17,7 @@ import (
 
 func TestNamedAccountsKeepDashboardsSeparate(t *testing.T) {
 	directory := t.TempDir()
-	owner, err := Open(directory, nil)
+	owner, err := openTestDashboard(t, directory, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestNamedAccountsKeepDashboardsSeparate(t *testing.T) {
 	if err := os.WriteFile(filePath, []byte(lines.String()), 0600); err != nil {
 		t.Fatal(err)
 	}
-	accounts, err := OpenAccounts(filePath, directory, owner, nil)
+	accounts, err := OpenAccounts(filePath, owner, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestNamedAccountsKeepDashboardsSeparate(t *testing.T) {
 	if owner.Snapshot().Pages[0].Name != previous.Pages[0].Name {
 		t.Fatal("guest was able to change the owner dashboard")
 	}
-	reopened, err := Open(filepath.Join(directory, "users", "guest"), nil)
+	reopened, err := openTestSettings(t, directory).dashboard(t.Context(), "guest", nil)
 	if err != nil || reopened.Snapshot().Pages[0].Name != newGuest.Pages[0].Name {
 		t.Fatalf("guest's change was not stored separately: %v", err)
 	}

@@ -102,16 +102,20 @@ func dialFeed(ctx context.Context, network, address string) (net.Conn, error) {
 	return nil, errors.New("could not connect to the feed")
 }
 
-func newFeeds() *feeds {
+func publicFeedTransport() *http.Transport {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	transport.DialContext = dialFeed
 	transport.MaxResponseHeaderBytes = 64 << 10
+	return transport
+}
+
+func newFeeds() *feeds {
 	return &feeds{
 		cache: make(map[string]cachedFeed),
 		slots: make(chan struct{}, 8),
 		client: &http.Client{
-			Transport: transport, Timeout: 8 * time.Second,
+			Transport: publicFeedTransport(), Timeout: 8 * time.Second,
 			CheckRedirect: func(r *http.Request, previous []*http.Request) error {
 				if len(previous) >= 4 {
 					return errors.New("too many redirects")

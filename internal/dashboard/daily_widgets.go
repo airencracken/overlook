@@ -14,10 +14,18 @@ type AgendaEvent struct {
 	Yearly bool   `json:"yearly,omitempty"`
 }
 
+type agendaEntry struct {
+	AgendaEvent
+	StartsAt *time.Time `json:"startsAt,omitempty"`
+	Calendar string     `json:"calendar,omitempty"`
+}
+
 type agendaData struct {
 	Today    string        `json:"today"`
 	TimeZone string        `json:"timeZone"`
-	Events   []AgendaEvent `json:"events"`
+	Events   []agendaEntry `json:"events"`
+	Warnings []string      `json:"warnings,omitempty"`
+	More     bool          `json:"more,omitempty"`
 }
 
 func agendaZone(w Widget) string {
@@ -30,6 +38,16 @@ func agendaZone(w Widget) string {
 func validateAgenda(w Widget) error {
 	if len(w.Events) > 20 {
 		return errors.New("use up to 20 dates per agenda")
+	}
+	if len(w.Calendars) > maxCalendarSources {
+		return errCalendarLimit
+	}
+	seen := make(map[string]bool, len(w.Calendars))
+	for _, id := range w.Calendars {
+		if !ValidDashboardID(id) || seen[id] {
+			return errors.New("choose distinct calendar connections")
+		}
+		seen[id] = true
 	}
 	zone := agendaZone(w)
 	if zone == "Local" || !textOK(zone, 80, false, false) {
@@ -66,7 +84,7 @@ func readAgenda(w Widget, now time.Time) agendaData {
 		name, location = "UTC", time.UTC
 	}
 	today, _ := time.Parse(time.DateOnly, now.In(location).Format(time.DateOnly))
-	data := agendaData{Today: today.Format(time.DateOnly), TimeZone: name, Events: make([]AgendaEvent, 0, len(w.Events))}
+	data := agendaData{Today: today.Format(time.DateOnly), TimeZone: name, Events: make([]agendaEntry, 0, len(w.Events))}
 	for _, event := range w.Events {
 		date, _ := time.Parse(time.DateOnly, event.Date)
 		if event.Yearly {
@@ -78,7 +96,7 @@ func readAgenda(w Widget, now time.Time) agendaData {
 			event.Date = date.Format(time.DateOnly)
 		}
 		if !date.Before(today) {
-			data.Events = append(data.Events, event)
+			data.Events = append(data.Events, agendaEntry{AgendaEvent: event})
 		}
 	}
 	sort.SliceStable(data.Events, func(i, j int) bool { return data.Events[i].Date < data.Events[j].Date })

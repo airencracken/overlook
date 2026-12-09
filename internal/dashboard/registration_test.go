@@ -26,7 +26,7 @@ const registrationPassword = "fixture password for testing"
 func testRegistration(t *testing.T) (*Accounts, *Store, string) {
 	t.Helper()
 	dir := t.TempDir()
-	owner := terminalStore(t, "private owner note")
+	owner := terminalStoreIn(t, dir, "private owner note")
 	hash, err := bcrypt.GenerateFromPassword([]byte(registrationPassword), 10)
 	if err != nil {
 		t.Fatal(err)
@@ -35,15 +35,13 @@ func testRegistration(t *testing.T) (*Accounts, *Store, string) {
 	if err := os.WriteFile(file, []byte("marcus:"+string(hash)+":owner\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	accounts, err := OpenAccounts(file, dir, owner, nil)
+	accounts, err := OpenAccounts(file, owner, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := accounts.OpenRegistration(dir, registrationOrigin, "", nil)
-	if err != nil {
+	if err := accounts.OpenRegistration(registrationOrigin, "", nil); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close() })
 	return accounts, owner, dir
 }
 
@@ -165,7 +163,7 @@ func TestRegistrationRoutesAndModes(t *testing.T) {
 }
 
 func TestRegistrationInviteRedemptionIsAtomic(t *testing.T) {
-	accounts, _, dir := testRegistration(t)
+	accounts, _, _ := testRegistration(t)
 	r := accounts.registration
 	if err := accounts.joinAccount(t.Context(), "uninvited", registrationPassword, ""); !errors.Is(err, errInvite) {
 		t.Fatalf("invite-only mode created an uninvited account: %v", err)
@@ -175,14 +173,19 @@ func TestRegistrationInviteRedemptionIsAtomic(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A failed dashboard initialization rolls back the invitation consumption.
-	blocker := filepath.Join(dir, "users")
-	if err := os.WriteFile(blocker, nil, 0600); err != nil {
+	if _, err := r.db.Exec(`CREATE TRIGGER reject_dashboard BEFORE INSERT ON dashboard_documents
+		BEGIN SELECT RAISE(ABORT,'test dashboard failure'); END`); err != nil {
 		t.Fatal(err)
 	}
 	if err := accounts.joinAccount(t.Context(), "broken", registrationPassword, code); err == nil {
 		t.Fatal("signup continued after it failed to make a private dashboard")
 	}
-	if err := os.Remove(blocker); err != nil {
+	var enrolled, used int
+	if err := r.db.QueryRow(`SELECT (SELECT count(*) FROM registered_accounts WHERE username='broken'),
+		(SELECT used FROM invitations WHERE token_hash=?)`, token.Hash(code)).Scan(&enrolled, &used); err != nil || enrolled != 0 || used != 0 {
+		t.Fatalf("failed signup changed the registration database: enrolled %d, invite used %d, %v", enrolled, used, err)
+	}
+	if _, err := r.db.Exec("DROP TRIGGER reject_dashboard"); err != nil {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
@@ -268,7 +271,7 @@ func TestRegistrationRejectsAdversarialForms(t *testing.T) {
 }
 
 func TestRegisteredAccountRecoveryPreservesDashboard(t *testing.T) {
-	accounts, owner, dir := testRegistration(t)
+	accounts, _, dir := testRegistration(t)
 	if err := accounts.registration.setMode(t.Context(), joinOpen); err != nil {
 		t.Fatal(err)
 	}
@@ -287,23 +290,26 @@ func TestRegisteredAccountRecoveryPreservesDashboard(t *testing.T) {
 		t.Fatal(err)
 	}
 	localFile := filepath.Join(dir, "users-file")
-	loaded, err := OpenAccounts(localFile, dir, owner, nil)
+	owner, err := openTestDashboard(t, dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := loaded.OpenRegistration(dir, registrationOrigin, "", nil)
+	loaded, err := OpenAccounts(localFile, owner, nil)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := loaded.OpenRegistration(registrationOrigin, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	restored, ok := loaded.findAccount("sam")
-	if !ok || restored.key != user.key || restored.store.path != user.store.path ||
+	if !ok || restored.key != user.key || restored.store.key != user.store.key ||
 		bcrypt.CompareHashAndPassword(restored.hash, []byte(newPassword)) != nil {
 		t.Error("account rename or reset broke its password or dashboard binding")
 	}
 	if mode, err := loaded.registration.mode(t.Context()); err != nil || mode != joinOpen {
 		t.Errorf("registration setting did not survive restart: %q %v", mode, err)
 	}
-	if err := db.Close(); err != nil {
+	if err := owner.settings.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if err := RemoveRegisteredAccount(dir, "sam"); err != nil {
@@ -312,7 +318,8 @@ func TestRegisteredAccountRecoveryPreservesDashboard(t *testing.T) {
 	if names, err := RegisteredAccountNames(dir); err != nil || len(names) != 0 {
 		t.Errorf("removed account is still enrolled: %v %v", names, err)
 	}
-	if _, err := os.Stat(user.store.path); err != nil {
-		t.Errorf("revoking access lost the dashboard file: %v", err)
+	var preserved string
+	if err := openTestSettings(t, dir).db.QueryRow("SELECT account_key FROM dashboard_documents WHERE account_key=?", user.key).Scan(&preserved); err != nil {
+		t.Errorf("revoking access lost the dashboard: %v", err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,7 +75,30 @@ func TestSSHAuthenticatesExistingAccountsAndServesPlainSnapshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = access.Close() })
-	service := NewService(owner, Config{Accounts: accounts, Terminal: access})
+	calendars := openTestSettings(t, t.TempDir()).CalendarConnections()
+	const calendarURL = "https://calendar.example/private-ssh-fixture.ics"
+	if err := calendars.update(t.Context(), "alice-previous", "save", "", "Personal", calendarURL); err != nil {
+		t.Fatal(err)
+	}
+	choices, err := calendars.choices(t.Context(), "alice-previous")
+	if err != nil || len(choices) != 1 {
+		t.Fatalf("calendar fixture: %v, %v", choices, err)
+	}
+	d := alice.Snapshot()
+	d.Pages[0].Widgets = append(d.Pages[0].Widgets, Widget{ID: "dates", Kind: "agenda", Title: "Dates",
+		Calendars: []string{choices[0].ID}})
+	if _, err := alice.Save(d); err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(owner, Config{Accounts: accounts, Terminal: access, Calendars: calendars})
+	service.calendars.client.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() != calendarURL {
+			t.Error("SSH fetched the wrong calendar")
+		}
+		date := time.Now().UTC().AddDate(0, 0, 1).Format("20060102")
+		body := calendarFixture("BEGIN:VEVENT\nUID:date\nDTSTART;VALUE=DATE:" + date + "\nSUMMARY:SSH calendar appointment\nEND:VEVENT")
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})
 	server, err := service.NewSSHServer(filepath.Join(t.TempDir(), "host-key"))
 	if err != nil {
 		t.Fatal(err)
@@ -131,6 +155,7 @@ func TestSSHAuthenticatesExistingAccountsAndServesPlainSnapshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := session.Wait(); err != nil || !strings.Contains(snapshot.String(), "alice clipboard") ||
+		!strings.Contains(snapshot.String(), "SSH calendar appointment") || strings.Contains(snapshot.String(), calendarURL) ||
 		strings.Contains(snapshot.String(), "owner clipboard") || strings.ContainsRune(snapshot.String(), '\x1b') {
 		t.Fatalf("unexpected SSH snapshot, err=%v", err)
 	}

@@ -22,7 +22,12 @@ import (
 
 func terminalStore(t *testing.T, title string) *Store {
 	t.Helper()
-	store, err := Open(t.TempDir(), nil)
+	return terminalStoreIn(t, t.TempDir(), title)
+}
+
+func terminalStoreIn(t *testing.T, directory, title string) *Store {
+	t.Helper()
+	store, err := openTestDashboard(t, directory, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

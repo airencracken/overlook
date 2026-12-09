@@ -33,6 +33,8 @@ go build -o overlook ./cmd/overlook
 
 Open [Overlook on port 8086](http://127.0.0.1:8086) and set that address as your browser homepage. The binary includes the interface and saves dashboards under `./data`. Web searches go to your chosen provider on submit. Overlook uses no analytics.
 
+You can share a dashboard layout from **Settings → Download page template**. A template carries the column count, widget types, order, and widths. **Import page template** adds a fresh page. Edit the empty weather, feed, and other connector widgets to connect your own data.
+
 ## Use Overlook from a terminal
 
 Run `overlook once` to print your first dashboard page from the local service.
@@ -44,7 +46,17 @@ See the [terminal guide](docs/terminal.md) for curl, account enrollment, and Wis
 
 Open **Add widget** to browse previews and choose a card to configure.
 
-**Upcoming dates** keeps up to 20 events in date order in a time zone you choose. Mark a birthday or anniversary to repeat yearly. February 29 dates appear in leap years.
+**Upcoming dates** keeps up to 20 manually entered events in a time zone you choose. Mark a birthday or anniversary to repeat yearly. February 29 dates appear in leap years.
+
+Sign in and open **Settings → Calendar connections** to connect up to eight read-only calendars. Then edit an **Upcoming dates** widget and check the calendars you want to see together.
+
+- In Google Calendar, copy the **Secret address in iCal format** under the calendar’s **Integrate calendar** section. Treat this URL like a password. [Google Calendar help](https://support.google.com/calendar/answer/37648)
+- For an Apple iCloud calendar you already share publicly, copy its **Public Calendar** link. Private iCloud calendars require an authenticated integration. [Apple iCloud calendar sharing](https://support.apple.com/en-ca/guide/icloud/mm6b1a9479/1.0/icloud/1.0)
+- Other providers can use a public-network HTTPS iCalendar feed or a `webcal://` subscription address. Overlook opens `webcal://` links over HTTPS.
+
+Upcoming dates shows up to 40 entries, including calendar starts from the next 90 days. It supports all-day dates, timed events, and daily through yearly recurrences with single-event changes and cancellations. It uses known time zone IDs and shows a message if any events could not be included. Web, SSH, curl, and the CLI use the same server-side cache, which keeps a feed for up to five minutes.
+
+Calendar URLs live in `settings.db` in Overlook’s private data directory. Dashboard JSON backups contain the calendar selections, so copy the private SQLite database as part of a server migration to retain the connections.
 
 **Timer** runs for 1 to 1,440 minutes. Start, reset, or restart it from the card. The timer keeps its deadline across reloads and shows its remaining time in the terminal.
 
@@ -118,7 +130,7 @@ Use `overlook list-users` to see local logins. Stop Overlook before running
 `overlook reset-password USERNAME`, `overlook rename-user OLD_NAME NEW_NAME`, or
 `overlook remove-user USERNAME`, then start it again. Pass `--users-file` and
 `--data-dir` when the service settings are unavailable in your shell. `remove-user`
-revokes access for a web-created account and retains its dashboard files. Manage
+revokes access for a web-created account and retains its dashboard data. Manage
 the manually provisioned accounts in the users file. Resetting in single-password
 mode uses `owner` and `OVERLOOK_PASSWORD_FILE` or `--owner-password-file`.
 
@@ -126,7 +138,9 @@ A rename keeps the account's dashboard, task-source access, terminal credentials
 and linked Community sign-in identity. The command retains the original account
 key as a third field in the users file. Keep that field when editing the file.
 
-Each user has separate pages, preferences, widgets, and JSON backups. The account with the `owner` key uses `data/dashboard.json`, including the existing dashboard if you are adding named accounts to an instance. Other dashboards live under `data/users/<account-key>/dashboard.json`. The users file controls access for manually provisioned accounts.
+Each user has separate pages, preferences, widgets, and JSON exports. Overlook stores dashboards by stable account key in `settings.db`. The account with the `owner` key uses the same dashboard in single-password and named-account installations. The users file controls access for manually provisioned accounts.
+
+On first start after upgrading, Overlook imports the old dashboard JSON files and `registration.db` together. It reports an error and rolls back the import if it cannot read a saved dashboard. The original files are kept as pre-upgrade copies. For a server backup, copy the data directory while Overlook is stopped. For portable dashboard exports, use **Settings → Download backup**.
 
 ### Invitations and registration
 
@@ -141,7 +155,7 @@ up to 3,650 days or leave it blank or zero for no expiry. Copy the link when it
 appears. You can revoke it at any time.
 
 Overlook stores web-created accounts, invitations, and the current registration
-mode in `registration.db` in its data directory. Back it up with the rest of the
+mode in `settings.db` in its data directory. Back it up with the rest of the
 data directory. Single-password and loopback-only installations can switch to
 named accounts to use registration.
 

@@ -135,6 +135,9 @@ func openDashboardDB(dataDir, name string) (*sql.DB, error) {
 		return nil, fmt.Errorf("%s must be a private regular file", name)
 	}
 	fileURL := url.URL{Scheme: "file", Path: path, RawQuery: "_pragma=foreign_keys(1)"}
+	if name == settingsFile {
+		fileURL.RawQuery += "&_pragma=busy_timeout(5000)"
+	}
 	db, err := sql.Open("sqlite", fileURL.String())
 	if err != nil {
 		return nil, err

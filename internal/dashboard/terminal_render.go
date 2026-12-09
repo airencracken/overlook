@@ -82,8 +82,8 @@ func terminalText(value string, multiline bool) string {
 	}, ansi.Strip(value))
 }
 
-func widgetText(widget widgetData) string {
-	body := strings.TrimSpace(terminalText(widgetLines(widget), true))
+func widgetText(widget widgetData, width int) string {
+	body := strings.TrimSpace(terminalText(widgetLines(widget, width), true))
 	if body == "" {
 		return "No content."
 	}
@@ -111,7 +111,7 @@ func (style terminalStyle) page(data pageData) string {
 	return out.String()
 }
 
-func widgetLines(widget widgetData) string {
+func widgetLines(widget widgetData, width int) string {
 	if widget.Error != "" {
 		return widget.Error
 	}
@@ -124,13 +124,7 @@ func widgetLines(widget widgetData) string {
 		}
 		fmt.Fprintf(&b, "%s  %.0f %s  %s\n", data.Place, data.Temperature, unit, weatherCondition(data.Code))
 		for _, day := range data.Days {
-			fmt.Fprintf(&b, "%s  %.0f / %.0f %s  %s\n", day.Date, day.Low, day.High, unit, weatherCondition(day.Code))
-			if day.Sunrise != "" {
-				fmt.Fprintf(&b, "  Sunrise %s local\n", day.Sunrise)
-			}
-			if day.Sunset != "" {
-				fmt.Fprintf(&b, "  Sunset  %s local\n", day.Sunset)
-			}
+			writeForecastDay(&b, day, fmt.Sprintf("%.0f / %.0f %s", day.Low, day.High, unit), width)
 		}
 		if data.Warning != "" {
 			fmt.Fprintf(&b, "Cached forecast from %s\n%s", data.UpdatedAt.UTC().Format(time.RFC3339), data.Warning)
@@ -164,10 +158,24 @@ func widgetLines(widget widgetData) string {
 	case agendaData:
 		fmt.Fprintf(&b, "Today  %s (%s)\n", data.Today, data.TimeZone)
 		for _, event := range data.Events {
-			fmt.Fprintf(&b, "%s  %s\n", event.Date, terminalText(event.Label, false))
+			datetime := event.Date
+			if event.StartsAt != nil {
+				datetime += " " + event.StartsAt.Format("15:04")
+			}
+			fmt.Fprintf(&b, "%s  %s", datetime, terminalText(event.Label, false))
+			if event.Calendar != "" {
+				fmt.Fprintf(&b, " [%s]", terminalText(event.Calendar, false))
+			}
+			b.WriteByte('\n')
 		}
 		if len(data.Events) == 0 {
 			b.WriteString("No upcoming dates.\n")
+		}
+		for _, warning := range data.Warnings {
+			fmt.Fprintln(&b, terminalText(warning, false))
+		}
+		if data.More {
+			b.WriteString("Showing the first 40 dates.\n")
 		}
 	case timerData:
 		state := "Ready"
@@ -229,6 +237,45 @@ func widgetLines(widget widgetData) string {
 		}
 	}
 	return b.String()
+}
+
+func writeForecastDay(out *strings.Builder, day forecastDay, temperatures string, width int) {
+	label := day.Date
+	if date, err := time.Parse(time.DateOnly, day.Date); err == nil {
+		label = date.Format("Mon")
+	}
+	summary := label + "  " + temperatures
+	condition := weatherCondition(day.Code)
+	if ansi.StringWidth(summary)+2+len(condition) <= width {
+		fmt.Fprintln(out, summary+"  "+condition)
+	} else {
+		fmt.Fprintln(out, summary)
+		writeForecastDetail(out, condition, width)
+	}
+	var daylight []string
+	if day.Sunrise != "" {
+		daylight = append(daylight, "Sunrise "+day.Sunrise)
+	}
+	if day.Sunset != "" {
+		daylight = append(daylight, "Sunset "+day.Sunset)
+	}
+	if len(daylight) == 0 {
+		return
+	}
+	if line := strings.Join(daylight, "  "); len(line) <= width {
+		writeForecastDetail(out, line, width)
+	} else {
+		for _, line := range daylight {
+			writeForecastDetail(out, line, width)
+		}
+	}
+}
+
+func writeForecastDetail(out *strings.Builder, line string, width int) {
+	if len(line)+2 <= width {
+		out.WriteString("  ")
+	}
+	fmt.Fprintln(out, line)
 }
 
 const calendarWeek = "Su Mo Tu We Th Fr Sa"

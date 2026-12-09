@@ -13,19 +13,40 @@ import (
 	"testing"
 )
 
-func TestPersistenceAndAtomicity(t *testing.T) {
-	directory := t.TempDir()
-	store, err := Open(directory, []Link{{Label: "Tidings", URL: "http://localhost:8080"}})
+func openTestSettings(t *testing.T, directory string) *Settings {
+	t.Helper()
+	settings, err := OpenSettings(t.Context(), directory)
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, second := store.Snapshot(), store.Snapshot()
+	t.Cleanup(func() { _ = settings.Close() })
+	return settings
+}
+
+func openTestDashboard(t *testing.T, directory string, links []Link) (*Store, error) {
+	t.Helper()
+	return openTestSettings(t, directory).Owner(t.Context(), links)
+}
+
+func TestPersistenceAndAtomicity(t *testing.T) {
+	directory := t.TempDir()
+	settings := openTestSettings(t, directory)
+	store, err := settings.Owner(t.Context(), []Link{{Label: "Tidings", URL: "http://localhost:8080"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := openTestSettings(t, directory)
+	parallel, err := other.Owner(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := store.Snapshot(), parallel.Snapshot()
 	first.Theme = "light"
 	second.Theme = "dark"
 	outcomes := make(chan error, 2)
-	for _, candidate := range []Dashboard{first, second} {
+	for i, candidate := range []Dashboard{first, second} {
 		go func() {
-			_, err := store.Save(candidate)
+			_, err := []*Store{store, parallel}[i].Save(candidate)
 			outcomes <- err
 		}()
 	}
@@ -43,7 +64,7 @@ func TestPersistenceAndAtomicity(t *testing.T) {
 	if successes != 1 || conflicts != 1 {
 		t.Fatalf("got %d saves and %d conflicts", successes, conflicts)
 	}
-	persisted, err := Open(directory, nil)
+	persisted, err := openTestDashboard(t, directory, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,31 +72,27 @@ func TestPersistenceAndAtomicity(t *testing.T) {
 	if snapshot.Revision != 2 || !reflect.DeepEqual(snapshot, persisted.Snapshot()) || snapshot.Pages[0].Widgets[0].Links[0].Label != "Tidings" {
 		t.Fatalf("unexpected saved dashboard %#v", snapshot)
 	}
-	originalPath := store.path
-	info, err := os.Stat(originalPath)
+	info, err := os.Stat(filepath.Join(directory, settingsFile))
 	if err != nil || info.Mode().Perm() != 0600 {
 		t.Fatalf("unexpected private file info %v, error %v", info, err)
 	}
-	store.path = filepath.Join(directory, "occupied")
-	if err := os.Mkdir(store.path, 0700); err != nil {
+	if _, err := settings.db.Exec("CREATE TRIGGER reject_write BEFORE UPDATE ON dashboard_documents BEGIN SELECT RAISE(ABORT,'fixture write failure'); END"); err != nil {
 		t.Fatal(err)
 	}
 	change := store.Snapshot()
 	change.Pages[0].Name = "A rejected change"
 	if _, err := store.Save(change); err == nil {
-		t.Fatal("saving onto a directory succeeded")
+		t.Fatal("database failure did not reach the caller")
 	}
 	if !reflect.DeepEqual(snapshot, store.Snapshot()) {
 		t.Fatal("a failed write changed the live dashboard")
 	}
-	store.path = originalPath
-	persisted, err = Open(directory, nil)
+	persisted, err = openTestDashboard(t, directory, nil)
 	if err != nil || !reflect.DeepEqual(snapshot, persisted.Snapshot()) {
 		t.Fatalf("a failed write changed the saved dashboard: %v", err)
 	}
-	leftovers, err := filepath.Glob(filepath.Join(directory, ".dashboard-*"))
-	if err != nil || len(leftovers) > 0 {
-		t.Fatalf("temporary files left after write failure: %v (%v)", leftovers, err)
+	if _, err := os.Stat(filepath.Join(directory, "dashboard.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("new dashboards should persist in SQLite, got %v", err)
 	}
 }
 

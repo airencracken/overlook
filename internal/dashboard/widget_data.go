@@ -54,6 +54,10 @@ type placeData struct {
 // Web JSON, static output, and the SSH dashboard share these provider calls.
 func (s *Service) readWidget(ctx context.Context, v viewer, d Dashboard, widget Widget, now time.Time) widgetData {
 	result := widgetData{ID: widget.ID, Kind: widget.Kind, Title: widget.Title, status: http.StatusOK, wide: widget.Wide}
+	if widget.NeedsSetup {
+		result.status, result.Error = http.StatusUnprocessableEntity, "Open this widget in the dashboard to set it up."
+		return result
+	}
 	switch widget.Kind {
 	case "weather":
 		provider := s.connectors.provider(d.Providers.Weather)
@@ -74,7 +78,7 @@ func (s *Service) readWidget(ctx context.Context, v viewer, d Dashboard, widget 
 	case "tidings":
 		result.Data, result.status, result.Error = s.readTidings(ctx, v, widget)
 	case "agenda":
-		result.Data = readAgenda(widget, now)
+		result.Data = s.readUpcomingDates(ctx, v, widget, now)
 	case "timer":
 		result.Data = readTimer(*widget.Timer, now)
 	case "photo":

@@ -32,9 +32,19 @@ overlook \- self-hosted start page and terminal dashboard
 .I username
 .SH DESCRIPTION
 Overlook serves a personal start page. The HTTP listener defaults to 127.0.0.1:8086.
+.SH STORAGE
+Dashboards, calendar connections, registered accounts, and invitations live in settings.db in the data directory.
+Overlook imports legacy dashboards and registration records on first startup and keeps the original files.
+Back up the data directory while Overlook is stopped. Dashboard import and export use JSON.
 .SH WIDGETS
 Use Add widget to find cards. Headlines combines up to six public feeds, with optional selection from an OPML file.
 Upcoming dates lists events in a chosen time zone, with an option to repeat yearly.
+.PP
+To subscribe to a calendar, sign in and open Calendar connections under Settings.
+Paste Google Calendar's secret iCal address, an Apple iCloud Public Calendar link, or another HTTPS or webcal calendar feed.
+Edit an Upcoming dates widget to choose which connections to show.
+The server fetches calendar feeds for the browser, SSH, and terminal output.
+Private calendar URLs are kept in settings.db in the data directory.
 Timer saves its deadline across browser reloads. Photo uses a direct HTTPS image and can link to its original page or album.
 .PP
 The Tidings reading shelf card shows Unread or Saved stories. Create a reading token in Tidings account settings.
@@ -110,7 +120,7 @@ Restart after the change.
 The dashboard, terminal credentials, and linked Community sign\-in identity stay with the account after a rename.
 Resetting prompts for a new password with echo disabled.
 For a single\-password installation, use owner with \-\-owner\-password\-file.
-Use remove\-user to revoke a web account while retaining its dashboard files.
+Use remove\-user to revoke a web account while retaining its dashboard data.
 .SH COMMANDS
 .TP
 .B once

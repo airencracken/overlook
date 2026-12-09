@@ -76,7 +76,7 @@ func manageAccounts(command string, args []string, out io.Writer) error {
 		if err := dashboard.RemoveRegisteredAccount(*data, name); err != nil {
 			return err
 		}
-		_, err := fmt.Fprintf(out, "Removed access for %s. The dashboard files are retained.\n", name)
+		_, err := fmt.Fprintf(out, "Removed access for %s. The dashboard is retained.\n", name)
 		return err
 	}
 	if command == "rename-user" {

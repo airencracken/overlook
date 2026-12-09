@@ -18,9 +18,15 @@ commands. For a manual Info installation, build `docs/overlook.texi` with
 `makeinfo --no-split docs/overlook.texi`.
 
 Back up `/var/lib/overlook` and your private configuration while Overlook is
-stopped. This includes `registration.db` for web-created accounts and invites,
-and `shared-identities.db` if you use Community sign-in. You can also export and
-restore an individual dashboard from Settings.
+stopped. The data directory includes `settings.db` for dashboards, calendar
+connections, web-created accounts, and invitations. It includes
+`shared-identities.db` if you use Community sign-in. You can also export and
+restore an individual dashboard as JSON from Settings.
+
+On the first startup after this upgrade, Overlook imports `dashboard.json`,
+`users/<account-key>/dashboard.json`, and `registration.db` into `settings.db`
+in one transaction. The original files stay available for a pre-upgrade restore.
+Export any dashboard you edited after upgrading before rolling back.
 
 For curl and SSH access, sign in and enroll credentials under **Settings** →
 **Terminal access**. Enable the SSH listener in the service configuration.

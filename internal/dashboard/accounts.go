@@ -3,13 +3,13 @@
 package dashboard
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html/template"
 	"log/slog"
 	"net"
 	"net/http"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -82,6 +82,7 @@ type accountSession struct {
 }
 
 type Accounts struct {
+	settings     *Settings
 	shared       *suite.Auth
 	registration *registration
 	users        map[string]account
@@ -93,7 +94,7 @@ type Accounts struct {
 
 // OpenAccounts reads an operator-managed bcrypt user file. The owner account
 // uses the prototype dashboard, so enabling accounts preserves existing data.
-func OpenAccounts(filePath, dataDir string, owner *Store, appLinks []Link) (*Accounts, error) {
+func OpenAccounts(filePath string, owner *Store, appLinks []Link) (*Accounts, error) {
 	raw, _, err := readAccountFile(filePath, maxUsersFileBytes)
 	if err != nil {
 		return nil, err
@@ -107,13 +108,14 @@ func OpenAccounts(filePath, dataDir string, owner *Store, appLinks []Link) (*Acc
 		return nil, err
 	}
 	a := &Accounts{
-		users: make(map[string]account, len(users)), sessions: make(map[string]accountSession), dummy: dummy,
+		settings: owner.settings,
+		users:    make(map[string]account, len(users)), sessions: make(map[string]accountSession), dummy: dummy,
 		attempts: ratelimit.NewWindow(ratelimit.WindowConfig{Attempts: 20, Interval: time.Minute, Capacity: 2048, RejectNew: true}),
 	}
 	for username, user := range users {
 		store := owner
 		if key := user.accountKey(username); key != "owner" {
-			store, err = Open(filepath.Join(dataDir, "users", key), appLinks)
+			store, err = a.settings.dashboard(context.Background(), key, appLinks)
 			if err != nil {
 				return nil, fmt.Errorf("open dashboard for %s: %w", username, err)
 			}

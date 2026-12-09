@@ -36,93 +36,83 @@ var (
 )
 
 type registration struct {
-	db                         *sql.DB
-	dataDir, baseURL, adminKey string
-	links                      []Link
-	attempts                   *ratelimit.Window
+	db                *sql.DB
+	baseURL, adminKey string
+	links             []Link
+	attempts          *ratelimit.Window
 }
 
 // OpenRegistration loads accounts created through the website. The operator's
 // users file remains the authority for manually managed accounts and the owner.
 // Like the other state stores, it runs under the service's data directory lock.
-func (a *Accounts) OpenRegistration(dataDir, baseURL, adminUser string, appLinks []Link) (*sql.DB, error) {
+func (a *Accounts) OpenRegistration(baseURL, adminUser string, appLinks []Link) error {
 	var adminKey string
 	if adminUser != "" {
 		admin, ok := a.findAccount(adminUser)
 		if !ok {
-			return nil, errors.New("OVERLOOK_ADMIN_USER must name an account in OVERLOOK_USERS_FILE")
+			return errors.New("OVERLOOK_ADMIN_USER must name an account in OVERLOOK_USERS_FILE")
 		}
 		adminKey = admin.accountKey(adminUser)
 	} else if a.nameForKey("owner") != "" {
 		adminKey = "owner"
 	}
 	if baseURL != "" && !validSharedBaseURL(baseURL) {
-		return nil, errors.New("OVERLOOK_BASE_URL must be an HTTPS origin or an HTTP loopback origin")
+		return errors.New("OVERLOOK_BASE_URL must be an HTTPS origin or an HTTP loopback origin")
 	}
-	db, err := openDashboardDB(dataDir, registrationFile)
-	if err != nil {
-		return nil, err
-	}
-	setup := func() error {
-		if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS registration_policy (
-			id INTEGER PRIMARY KEY CHECK(id=1),
-			mode TEXT NOT NULL CHECK(mode IN ('invite','open','closed'))
-		);
-		INSERT INTO registration_policy(id,mode) VALUES(1,'invite') ON CONFLICT(id) DO NOTHING;
-		CREATE TABLE IF NOT EXISTS registered_accounts (
-			username TEXT PRIMARY KEY NOT NULL,
-			account_key TEXT NOT NULL UNIQUE,
-			password_hash BLOB NOT NULL CHECK(length(password_hash)=60)
-		);
-		CREATE TABLE IF NOT EXISTS invitations (
-			id INTEGER PRIMARY KEY,
-			token_hash TEXT NOT NULL UNIQUE CHECK(length(token_hash)=64),
-			label TEXT NOT NULL,
-			expires_at INTEGER,
-			used INTEGER NOT NULL DEFAULT 0 CHECK(used IN (0,1)),
-			revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1))
-		);`); err != nil {
-			return err
-		}
-		return a.loadRegistered(db, dataDir, appLinks)
-	}
-	if err := setup(); err != nil {
-		db.Close()
-		return nil, err
+	if err := a.loadRegistered(context.Background(), appLinks); err != nil {
+		return err
 	}
 	a.registration = &registration{
-		db: db, dataDir: dataDir, baseURL: strings.TrimRight(baseURL, "/"), adminKey: adminKey, links: appLinks,
+		db: a.settings.db, baseURL: strings.TrimRight(baseURL, "/"), adminKey: adminKey, links: appLinks,
 		attempts: ratelimit.NewWindow(ratelimit.WindowConfig{Attempts: 10, Interval: 15 * time.Minute, Capacity: 2048, RejectNew: true}),
 	}
-	return db, nil
+	return nil
 }
 
-func (a *Accounts) loadRegistered(db *sql.DB, dataDir string, links []Link) error {
-	rows, err := db.Query("SELECT username, account_key, password_hash FROM registered_accounts")
+func (a *Accounts) loadRegistered(ctx context.Context, links []Link) error {
+	members, err := registeredAccounts(ctx, a.settings.db)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var username string
-		var user account
-		if err := rows.Scan(&username, &user.key, &user.hash); err != nil {
-			return err
-		}
-		cost, err := bcrypt.Cost(user.hash)
-		if !ValidUsername(username) || username == "owner" || !validMemberKey(user.key) || err != nil || cost < 10 || cost > 14 {
-			return errors.New("invalid registered account")
-		}
+	for _, member := range members {
+		username, user := member.username, member.account
 		if _, exists := a.users[username]; exists || a.nameForKey(user.key) != "" {
 			return fmt.Errorf("registered account %q conflicts with OVERLOOK_USERS_FILE", username)
 		}
-		user.store, err = Open(filepath.Join(dataDir, "users", user.key), links)
+		user.store, err = a.settings.dashboard(ctx, user.key, links)
 		if err != nil {
 			return fmt.Errorf("open dashboard for %s: %w", username, err)
 		}
 		a.users[username] = user
 	}
-	return rows.Err()
+	return nil
+}
+
+type registeredAccount struct {
+	username string
+	account
+}
+
+// Close the metadata query before loading dashboards through the same connection pool.
+func registeredAccounts(ctx context.Context, db *sql.DB) ([]registeredAccount, error) {
+	rows, err := db.QueryContext(ctx, "SELECT username, account_key, password_hash FROM registered_accounts")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var members []registeredAccount
+	for rows.Next() {
+		var member registeredAccount
+		if err := rows.Scan(&member.username, &member.key, &member.hash); err != nil {
+			return nil, err
+		}
+		cost, err := bcrypt.Cost(member.hash)
+		if !ValidUsername(member.username) || member.username == "owner" || !validMemberKey(member.key) || err != nil || cost < 10 || cost > 14 {
+			return nil, errors.New("invalid registered account")
+		}
+		members = append(members, member)
+	}
+	return members, rows.Err()
 }
 
 func validMemberKey(key string) bool {
@@ -130,12 +120,30 @@ func validMemberKey(key string) bool {
 }
 
 func existingRegistration(dataDir string) (*sql.DB, error) {
-	if _, err := os.Lstat(filepath.Join(dataDir, registrationFile)); errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	} else if err != nil {
-		return nil, err
+	for _, name := range []string{settingsFile, registrationFile} {
+		if _, err := os.Lstat(filepath.Join(dataDir, name)); errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		db, err := openDashboardDB(dataDir, name)
+		if err != nil || name == registrationFile {
+			return db, err
+		}
+		var version int
+		err = db.QueryRow("PRAGMA user_version").Scan(&version)
+		if err == nil && version == settingsVersion {
+			return db, nil
+		}
+		db.Close()
+		if err != nil {
+			return nil, err
+		}
+		if version != 0 {
+			return nil, fmt.Errorf("unsupported settings database version %d", version)
+		}
 	}
-	return openDashboardDB(dataDir, registrationFile)
+	return nil, nil
 }
 
 // RegisteredAccountNames returns the accounts enrolled through the web. A
@@ -191,7 +199,7 @@ func ChangeRegisteredAccount(dataDir, previous, next, secret string) error {
 }
 
 // RemoveRegisteredAccount revokes a web account while retaining its dashboard
-// files for recovery. The caller must hold the data directory lock.
+// data for recovery. The caller must hold the data directory lock.
 func RemoveRegisteredAccount(dataDir, username string) error {
 	db, err := existingRegistration(dataDir)
 	if err != nil {
@@ -319,28 +327,19 @@ func (a *Accounts) joinAccount(ctx context.Context, username, secret, code strin
 	if _, err := tx.ExecContext(ctx, "INSERT INTO registered_accounts(username,account_key,password_hash) VALUES(?,?,?)", username, key, hash); err != nil {
 		return err
 	}
-	dir := filepath.Join(r.dataDir, "users", key)
-	if err := os.MkdirAll(filepath.Dir(dir), 0700); err != nil {
-		return err
-	}
-	if err := os.Mkdir(dir, 0700); err != nil {
-		return err
-	}
-	committed := false
-	defer func() {
-		if !committed {
-			_ = os.Remove(filepath.Join(dir, "dashboard.json"))
-			_ = os.Remove(dir)
-		}
-	}()
-	store, err := Open(dir, r.links)
+	d := initial(r.links)
+	encoded, err := encodeDashboard(d)
 	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO dashboard_documents (account_key,revision,document)
+		VALUES (?,?,?)`, key, d.Revision, string(encoded)); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	committed = true
+	store := &Store{settings: a.settings, key: key, data: encoded}
 	a.users[username] = account{key: key, store: store, hash: hash}
 	return nil
 }

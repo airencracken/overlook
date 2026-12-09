@@ -17,7 +17,7 @@ import (
 )
 
 func TestSharedPalettesAndLookoutAssets(t *testing.T) {
-	store, err := Open(t.TempDir(), nil)
+	store, err := openTestDashboard(t, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestSharedPalettesAndLookoutAssets(t *testing.T) {
 }
 
 func TestRoutesAndContract(t *testing.T) {
-	store, err := Open(t.TempDir(), nil)
+	store, err := openTestDashboard(t, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestRoutesAndContract(t *testing.T) {
 }
 
 func TestPrivateAccess(t *testing.T) {
-	store, err := Open(t.TempDir(), nil)
+	store, err := openTestDashboard(t, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
