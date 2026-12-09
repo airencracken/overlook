@@ -193,7 +193,9 @@ func TestSharedPageSchemaConstraintsAndMigrationFromVersionOne(t *testing.T) {
 	if _, err := settings.db.Exec("DROP TABLE shared_page; PRAGMA user_version = 1"); err != nil {
 		t.Fatal(err)
 	}
-	settings.Close()
+	if err := settings.Close(); err != nil {
+		t.Fatal(err)
+	}
 	upgraded := openTestSettings(t, dir)
 	var version int
 	if err := upgraded.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != settingsVersion {
@@ -239,7 +241,9 @@ func TestSharedPageSchemaConstraintsAndMigrationFromVersionOne(t *testing.T) {
 	if err != nil || db == nil {
 		t.Fatalf("account tools rejected a version 1 database: %v", err)
 	}
-	db.Close()
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := upgraded.db.Exec("PRAGMA user_version = 3"); err != nil {
 		t.Fatal(err)
 	}
@@ -255,16 +259,18 @@ func TestSharedPageMigrationRollsBackOnFailure(t *testing.T) {
 	if _, err := settings.db.Exec("DROP TABLE shared_page; CREATE VIEW shared_page AS SELECT 1; PRAGMA user_version = 1"); err != nil {
 		t.Fatal(err)
 	}
-	settings.Close()
+	if err := settings.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if s, err := OpenSettings(t.Context(), dir); err == nil {
-		s.Close()
+		_ = s.Close()
 		t.Fatal("a failed upgrade was reported as successful")
 	}
 	db, err := openDashboardDB(dir, settingsFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	var version int
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 1 {
 		t.Fatalf("a failed upgrade changed the settings version to %d: %v", version, err)

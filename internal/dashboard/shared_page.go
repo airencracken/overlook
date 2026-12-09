@@ -24,6 +24,9 @@ const (
 	maxSharedItems = 24
 )
 
+// These are shown to people as they are, so they are written as sentences.
+//
+//nolint:staticcheck // ST1005: user-facing sentences.
 var (
 	errSharedOff     = errors.New("The shared page is turned off.")
 	errSharedWidget  = errors.New("Someone else changed this widget first. Reload to see their change, then try again.")

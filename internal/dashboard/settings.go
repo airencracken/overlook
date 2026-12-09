@@ -92,7 +92,7 @@ func migrateSettings(ctx context.Context, db *sql.DB, directory string) (failure
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, settingsSchema); err != nil {
 		return err
 	}
@@ -127,7 +127,7 @@ func migrateSharedPage(ctx context.Context, conn *sql.Conn) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, sharedPageSchema); err != nil {
 		return fmt.Errorf("add the shared page: %w", err)
 	}

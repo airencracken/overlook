@@ -64,7 +64,7 @@ func healthyServer(t *testing.T, hits *atomic.Int64, version string) *httptest.S
 		if version != "" {
 			w.Header().Set(healthVersionHeader, version)
 		}
-		w.Write([]byte("ok\n"))
+		_, _ = w.Write([]byte("ok\n"))
 	}))
 	t.Cleanup(server.Close)
 	return server
@@ -76,7 +76,7 @@ func TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins(t *testing.T) {
 	var internalHits atomic.Int64
 	internal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		internalHits.Add(1)
-		w.Write([]byte("ok"))
+		_, _ = w.Write([]byte("ok"))
 	}))
 	defer internal.Close()
 	release := make(chan struct{})
@@ -93,26 +93,26 @@ func TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins(t *testing.T) {
 	}{
 		{name: "healthy with a version", up: true, version: "0.9.0", handler: func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set(healthVersionHeader, "0.9.0")
-			w.Write([]byte("ok\n"))
+			_, _ = w.Write([]byte("ok\n"))
 		}},
-		{name: "healthy without a version", up: true, handler: func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) }},
+		{name: "healthy without a version", up: true, handler: func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) }},
 		{name: "unsafe version header", up: true, handler: func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set(healthVersionHeader, "1.0 <script>"+strings.Repeat("x", 40))
-			w.Write([]byte("ok"))
+			_, _ = w.Write([]byte("ok"))
 		}},
 		{name: "configured with a path", up: true, handler: func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/healthz" {
 				http.NotFound(w, r)
 				return
 			}
-			w.Write([]byte("ok"))
+			_, _ = w.Write([]byte("ok"))
 		}, url: "/reader/library"},
 		{name: "same-origin redirect", up: true, handler: func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/healthz" {
 				http.Redirect(w, r, "/healthz/ready", http.StatusFound)
 				return
 			}
-			w.Write([]byte("ok"))
+			_, _ = w.Write([]byte("ok"))
 		}},
 		{name: "redirect to an internal address", reason: "The health check was redirected to another address, so Overlook stopped.",
 			handler: func(w http.ResponseWriter, r *http.Request) {
@@ -128,13 +128,13 @@ func TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins(t *testing.T) {
 			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
 		}},
 		{name: "sign-in page instead of health", reason: "The health endpoint gave an unexpected answer.",
-			handler: func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("<html>Sign in</html>")) }},
+			handler: func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("<html>Sign in</html>")) }},
 		{name: "huge response", reason: "The health response was larger than expected.", handler: func(w http.ResponseWriter, r *http.Request) {
-			w.Write(bytes.Repeat([]byte("ok "), 1<<20))
+			_, _ = w.Write(bytes.Repeat([]byte("ok "), 1<<20))
 		}},
 		{name: "huge headers", reason: "Could not connect to the app.", handler: func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("X-Padding", strings.Repeat("a", 64<<10))
-			w.Write([]byte("ok"))
+			_, _ = w.Write([]byte("ok"))
 		}},
 		{name: "hanging endpoint", reason: "No answer within 300 milliseconds.", handler: func(w http.ResponseWriter, r *http.Request) {
 			select {
@@ -143,7 +143,7 @@ func TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins(t *testing.T) {
 			}
 		}},
 		{name: "slow body", reason: "No answer within 300 milliseconds.", handler: func(w http.ResponseWriter, r *http.Request) {
-			w.Write([]byte("o"))
+			_, _ = w.Write([]byte("o"))
 			w.(http.Flusher).Flush()
 			select {
 			case <-release:
@@ -233,7 +233,7 @@ func TestAppHealthConcurrentReadersShareOneCheck(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		<-gate
-		w.Write([]byte("ok"))
+		_, _ = w.Write([]byte("ok"))
 	}))
 	defer server.Close()
 	f := newHealthFixture(t, suite.App{ID: "folkweave", URL: server.URL})
@@ -303,7 +303,7 @@ func TestAppHealthLogsChangesWithoutResponseData(t *testing.T) {
 	var healthy atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if healthy.Load() {
-			w.Write([]byte("ok"))
+			_, _ = w.Write([]byte("ok"))
 			return
 		}
 		http.Error(w, "private-detail from the response body", http.StatusServiceUnavailable)

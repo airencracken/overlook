@@ -168,7 +168,7 @@ func (h *healthChecker) check(ctx context.Context, app suite.App) appHealth {
 		result.Reason = h.failure(err)
 		return result
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(response.Body, healthBodyLimit+1))
 	elapsed := time.Since(started)
 	switch {
