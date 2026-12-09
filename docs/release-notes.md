@@ -1,5 +1,9 @@
-# Overlook 0.5.0
+# Overlook 0.6.0
 
-See local sunrise and sunset on the weather card, in SSH, and in HTTP output when your provider supplies the times.
+Choose a location and time zone in Page settings. Map and weather widgets and route destinations can inherit the location. Clocks, calendars, and upcoming dates can follow the page time zone in the browser, curl, and SSH.
 
-Add the Tidings reading shelf, upcoming dates, headlines, a timer, or a converter. Search your Imvault gallery or Tidings reader from the dashboard.
+Connect Google Calendar, Apple Calendar, Folkweave, or another iCalendar subscription to Upcoming dates. Export and share a page layout with its widget types, order, and widths.
+
+Overlook imports existing dashboard settings into `settings.db`. Back up the private data directory before upgrading and include the SQLite database in future server backups.
+
+This release uses Comfylib 0.13.0.

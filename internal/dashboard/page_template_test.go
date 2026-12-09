@@ -55,7 +55,7 @@ func TestPageTemplateExportsOnlyLayoutAndWidgetKinds(t *testing.T) {
 	if err := validateWidget(widget); err != nil {
 		t.Fatal(err)
 	}
-	view := service.readWidget(t.Context(), viewer{Store: store}, data, widget, time.Now())
+	view := service.readWidget(t.Context(), viewer{Store: store}, data, data.Pages[0], widget, time.Now())
 	if view.Data != nil || view.Error == "" {
 		t.Fatal("empty weather slot tried to load data")
 	}

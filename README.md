@@ -9,7 +9,7 @@ Overlook is a self-hosted home page from Comfyware to check throughout the day. 
 
 [Comfyware](https://comfyware.org/) · [Project page](https://comfyware.org/overlook/) · [Help and bugs](https://github.com/airencracken/overlook/issues) · [Sponsor on Ko-fi](https://ko-fi.com/airencracken)
 
-Current release **[0.5.0](https://github.com/airencracken/overlook/releases/tag/v0.5.0)** · [Release notes](docs/release-notes.md)
+Current release **[0.6.0](https://github.com/airencracken/overlook/releases/tag/v0.6.0)** · [Release notes](docs/release-notes.md)
 
 iGoogle inspired the personal widget page. [Glance](https://github.com/glanceapp/glance) is an inspiration for gathering feeds, weather, and other information you check throughout the day.
 
