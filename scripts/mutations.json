@@ -506,8 +506,8 @@
   {
     "name": "version 1 settings gain the shared page",
     "file": "internal/dashboard/settings.go",
-    "before": "if version == 1 {\n\t\treturn migrateSharedPage(ctx, conn)",
-    "after": "if version == 99 {\n\t\treturn migrateSharedPage(ctx, conn)",
+    "before": "if version < 2 {\n\t\tif _, err := tx.ExecContext(ctx, sharedPageSchema); err != nil {",
+    "after": "if version < 1 {\n\t\tif _, err := tx.ExecContext(ctx, sharedPageSchema); err != nil {",
     "package": "./internal/dashboard",
     "run": "^TestSharedPageSchemaConstraintsAndMigrationFromVersionOne$"
   },
@@ -598,5 +598,261 @@
     "after": "case !app.Up:",
     "package": "./internal/dashboard",
     "run": "^TestAppHealthLogsChangesWithoutResponseData$"
+  },
+  {
+    "name": "accept an Imvault key that holds more than read",
+    "file": "internal/dashboard/imvault.go",
+    "before": "if len(scopes) == 1 && scopes[0] == imvaultReadScope {",
+    "after": "if slices.Contains(scopes, imvaultReadScope) {",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultConnectAcceptsOnlyReadOnlyKeys$"
+  },
+  {
+    "name": "send a malformed Imvault key to Imvault",
+    "file": "internal/dashboard/imvault.go",
+    "before": "if !imvaultKeyShape(key) {",
+    "after": "if false {",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultRefusesForgedKeysWithoutContactingImvault$"
+  },
+  {
+    "name": "save Imvault settings without the session proof",
+    "file": "internal/dashboard/imvault_web.go",
+    "before": "if len(r.PostForm[\"csrf\"]) != 1 || !token.Equal(csrf, r.PostForm.Get(\"csrf\")) {",
+    "after": "if false {",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultSettingsRequireIntentAndSignIn$"
+  },
+  {
+    "name": "share the Imvault proof with calendar settings",
+    "file": "internal/dashboard/imvault_web.go",
+    "before": "const imvaultCSRFPurpose = \"overlook-imvault-connection\"",
+    "after": "const imvaultCSRFPurpose = \"overlook-calendar-connections\"",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultSettingsRequireIntentAndSignIn$"
+  },
+  {
+    "name": "save Imvault settings from another site",
+    "file": "internal/dashboard/accounts.go",
+    "before": "if !sameOrigin(r) || r.Header.Get(\"Sec-Fetch-Site\") == \"cross-site\" {",
+    "after": "if r.Header.Get(\"Sec-Fetch-Site\") == \"cross-site\" {",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultSettingsRequireIntentAndSignIn$"
+  },
+  {
+    "name": "read Imvault with another account's key",
+    "file": "internal/dashboard/imvault_web.go",
+    "before": "conn, err := s.imvault.connections.get(ctx, account)",
+    "after": "conn, err := s.imvault.connections.get(ctx, \"alice\")",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultAccountsNeverSeeEachOthersPhotos$"
+  },
+  {
+    "name": "share cached Imvault covers across keys",
+    "file": "internal/dashboard/imvault.go",
+    "before": "cacheKey := keyID(conn.key) + \"\\n\" + mode + \"\\n\" + album",
+    "after": "cacheKey := mode + \"\\n\" + album",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultAccountsNeverSeeEachOthersPhotos$"
+  },
+  {
+    "name": "share cached Imvault tiles across keys",
+    "file": "internal/dashboard/imvault.go",
+    "before": "cacheKey := keyID(conn.key) + \"\\n\" + thumb.id + \"\\n\" + thumb.version",
+    "after": "cacheKey := thumb.id + \"\\n\" + thumb.version",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultAccountsNeverSeeEachOthersPhotos$"
+  },
+  {
+    "name": "follow Imvault redirects with the key",
+    "file": "internal/dashboard/imvault.go",
+    "before": "CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },",
+    "after": "CheckRedirect: nil,",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultUpstreamAdversarialReplies$"
+  },
+  {
+    "name": "send Imvault keys through an environment proxy",
+    "file": "internal/dashboard/imvault.go",
+    "before": "\ttransport.Proxy = nil\n\ttransport.MaxResponseHeaderBytes = 64 << 10\n\treturn &Imvault{",
+    "after": "\ttransport.MaxResponseHeaderBytes = 64 << 10\n\treturn &Imvault{",
+    "package": "./internal/dashboard",
+    "run": "^TestNewImvaultChecksTheConfiguredOrigin$"
+  },
+  {
+    "name": "send Imvault keys over plain HTTP",
+    "file": "internal/dashboard/imvault.go",
+    "before": "if base.Scheme != \"https\" && !ip.Unmap().IsLoopback() {\n\t\treturn nil, errors.New(\"the Imvault address",
+    "after": "if base.Scheme != \"https\" && ip.IsValid() {\n\t\treturn nil, errors.New(\"the Imvault address",
+    "package": "./internal/dashboard",
+    "run": "^TestNewImvaultChecksTheConfiguredOrigin$"
+  },
+  {
+    "name": "accept any Imvault thumbnail route",
+    "file": "internal/dashboard/imvault.go",
+    "before": "parts[len(parts)-3] != \"f\" || parts[len(parts)-1] != \"thumb\" ||",
+    "after": "parts[len(parts)-3] != \"f\" ||",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultUpstreamAdversarialReplies$"
+  },
+  {
+    "name": "accept extra query parameters on Imvault thumbnails",
+    "file": "internal/dashboard/imvault.go",
+    "before": "len(query) != 1 || len(query[\"v\"]) != 1 ||",
+    "after": "len(query[\"v\"]) != 1 ||",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultUpstreamAdversarialReplies$"
+  },
+  {
+    "name": "read unbounded Imvault JSON",
+    "file": "internal/dashboard/imvault.go",
+    "before": "if err != nil || len(raw) > imvaultMaxJSON || json.Unmarshal(raw, into) != nil {",
+    "after": "if err != nil || json.Unmarshal(raw, into) != nil {",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultUpstreamAdversarialReplies$"
+  },
+  {
+    "name": "accept Imvault JSON of any content type",
+    "file": "internal/dashboard/imvault.go",
+    "before": "if media, _, err := mime.ParseMediaType(response.Header.Get(\"Content-Type\")); err != nil || media != \"application/json\" {",
+    "after": "if false {",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultUpstreamAdversarialReplies$"
+  },
+  {
+    "name": "accept an Imvault album with an unsafe slug",
+    "file": "internal/dashboard/imvault.go",
+    "before": "if !textOK(reply.Title, 200, false, false) || !validImvaultAlbum(reply.Slug) || reply.Tiles == nil ||",
+    "after": "if !textOK(reply.Title, 200, false, false) || reply.Tiles == nil ||",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultUpstreamAdversarialReplies$"
+  },
+  {
+    "name": "accept Imvault titles with control characters",
+    "file": "internal/dashboard/imvault.go",
+    "before": "if !textOK(reply.Title, 200, false, false) || !validImvaultAlbum(reply.Slug) || reply.Tiles == nil ||",
+    "after": "if !validImvaultAlbum(reply.Slug) || reply.Tiles == nil ||",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultUpstreamAdversarialReplies$"
+  },
+  {
+    "name": "accept an On this day thumbnail for another photo",
+    "file": "internal/dashboard/imvault.go",
+    "before": "if !ok || thumb.id != item.ID || item.YearsAgo < 1 || item.YearsAgo > 10000 {",
+    "after": "if !ok || item.YearsAgo < 1 || item.YearsAgo > 10000 {",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultUpstreamAdversarialReplies$"
+  },
+  {
+    "name": "accept a tile of any content type",
+    "file": "internal/dashboard/imvault.go",
+    "before": "if err != nil || (media != \"image/jpeg\" && media != \"image/png\") || response.ContentLength > imvaultMaxTileBytes {",
+    "after": "if response.ContentLength > imvaultMaxTileBytes {",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultUpstreamAdversarialReplies$"
+  },
+  {
+    "name": "read a tile Imvault declared too large",
+    "file": "internal/dashboard/imvault.go",
+    "before": "if err != nil || (media != \"image/jpeg\" && media != \"image/png\") || response.ContentLength > imvaultMaxTileBytes {",
+    "after": "if err != nil || (media != \"image/jpeg\" && media != \"image/png\") {",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultRefusesADeclaredOversizedTileWithoutReadingIt$"
+  },
+  {
+    "name": "read unbounded tiles",
+    "file": "internal/dashboard/imvault.go",
+    "before": "if err != nil || len(raw) > imvaultMaxTileBytes {",
+    "after": "if err != nil {",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultUpstreamAdversarialReplies$"
+  },
+  {
+    "name": "decode tiles of any dimensions",
+    "file": "internal/dashboard/imvault.go",
+    "before": "config.Width > imvaultMaxTileSide || config.Height > imvaultMaxTileSide",
+    "after": "false",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultUpstreamAdversarialReplies$"
+  },
+  {
+    "name": "pass Imvault's tile bytes to the browser",
+    "file": "internal/dashboard/imvault.go",
+    "before": "return imvaultTile{contentType: media, body: out.Bytes()}, nil",
+    "after": "return imvaultTile{contentType: media, body: raw}, nil",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultWidgetContractAndTiles$"
+  },
+  {
+    "name": "let browsers keep Imvault tiles",
+    "file": "internal/dashboard/imvault_web.go",
+    "before": "w.Header().Set(\"Cache-Control\", \"private, no-store\")",
+    "after": "w.Header().Set(\"Cache-Control\", \"public, max-age=3600\")",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultWidgetContractAndTiles$"
+  },
+  {
+    "name": "serve tiles for the shared page",
+    "file": "internal/dashboard/imvault_web.go",
+    "before": "\tcase page.shared:\n\t\treturn Widget{}, http.StatusForbidden,",
+    "after": "\tcase page.shared && false:\n\t\treturn Widget{}, http.StatusForbidden,",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultTileWidgetStaysPersonal$"
+  },
+  {
+    "name": "serve tiles for a widget awaiting setup",
+    "file": "internal/dashboard/imvault_web.go",
+    "before": "\tcase widget.NeedsSetup:\n",
+    "after": "\tcase false:\n",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultTileWidgetStaysPersonal$"
+  },
+  {
+    "name": "allow the Imvault widget on the shared page",
+    "file": "internal/dashboard/shared_page.go",
+    "before": "\"weather\", \"map\", \"route\", \"photo\", \"feed\", \"headlines\", \"apps\", \"app-health\":",
+    "after": "\"weather\", \"map\", \"route\", \"photo\", \"feed\", \"headlines\", \"apps\", \"app-health\", \"imvault\":",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultStaysOffTheSharedPage$"
+  },
+  {
+    "name": "accept an unsafe Imvault album in a widget",
+    "file": "internal/dashboard/imvault_web.go",
+    "before": "case w.Mode == imvaultAlbum && validImvaultAlbum(w.Album):",
+    "after": "case w.Mode == imvaultAlbum && w.Album != \"\":",
+    "package": "./internal/dashboard",
+    "run": "^TestValidateImvaultWidget$"
+  },
+  {
+    "name": "accept Imvault album slugs with slashes",
+    "file": "internal/dashboard/imvault.go",
+    "before": "return r == '-' || unicode.IsDigit(r) ||",
+    "after": "return r == '-' || r == '/' || unicode.IsDigit(r) ||",
+    "package": "./internal/dashboard",
+    "run": "^TestValidImvaultAlbum$"
+  },
+  {
+    "name": "keep Imvault tiles past the cache budget",
+    "file": "internal/dashboard/imvault.go",
+    "before": "for len(m.tiles) > 0 && (len(m.tiles) >= imvaultMaxTiles || m.tileBytes+len(tile.body) > imvaultMaxTileMemory) {",
+    "after": "for len(m.tiles) > 0 && len(m.tiles) >= imvaultMaxTiles {",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultTileCacheStaysWithinBudget$"
+  },
+  {
+    "name": "skip the Imvault table when upgrading version 2 settings",
+    "file": "internal/dashboard/settings.go",
+    "before": "if version == 1 || version == 2 {",
+    "after": "if version == 1 {",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultSettingsUpgradeFromVersionTwo$"
+  },
+  {
+    "name": "store Imvault keys with NUL bytes",
+    "file": "internal/dashboard/settings_imvault.sql",
+    "before": "\n        AND instr(CAST(api_key AS BLOB), x'00') = 0),",
+    "after": "),",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultConnectionSchema$"
   }
 ]

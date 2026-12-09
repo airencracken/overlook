@@ -52,9 +52,9 @@ The shared page offers widgets that keep their own content or use settings
 for the whole installation: notes, checklists, quick links, clocks, the
 calendar, countdowns, upcoming dates, timers, weather, maps, directions,
 photos, feeds, headlines, and Comfyware apps. Weather uses each viewer’s own
-provider choice. The Tidings reading shelf, task lists, and calendar
-connections depend on one person’s token or access, so they stay on personal
-pages. A shared Upcoming dates widget holds the dates you type into it.
+provider choice. The Tidings reading shelf, Imvault photos, task lists, and
+calendar connections depend on one person’s token or access, so they stay on
+personal pages. A shared Upcoming dates widget holds the dates you type into it.
 
 Each widget saves on its own, so two people can edit different widgets at the
 same time. If someone else saved the same widget after you opened it, Overlook
@@ -115,6 +115,7 @@ Calendar URLs live in `settings.db` in Overlook’s private data directory. Dash
 | RSS or Atom feed | Shows headlines from a public feed. Pick a subscription from a Tidings or other OPML export, or paste an address. | The server fetches the selected feed and caches it for five minutes. OPML is read in your browser. |
 | Headlines | Shows up to 12 stories from up to six public feeds. It takes a headline from each source in turn and shows each story URL once. Paste feed URLs or pick them from a Tidings OPML export. | The server uses the same cache as the single-feed card. If a feed is unavailable, other sources still display. |
 | Tidings reading shelf | Shows the Unread or Saved shelf from your Tidings account. Open a story directly and return to that shelf from Tidings. | Overlook requests the shelf using a read-only token and caches it for 30 seconds per account and shelf. |
+| Imvault photos | Shows **On this day** from your Imvault gallery or the cover of one of your albums, drawn as the same collage Imvault uses. Choose the card to open the album or gallery in Imvault. | The server reads your Imvault with your read-only key, caches the cover for a minute and each thumbnail for ten minutes per key, and serves thumbnails to your browser from Overlook. |
 | Photo | Shows an image from a direct HTTPS address, such as an Imvault thumbnail. Optionally link it to the original photo or an album. | The browser contacts the image host when you choose **Show photo** or enable automatic loading. Use an image the browser can open directly. |
 | Weather | Shows current conditions and a three-day forecast in Celsius or Fahrenheit, with local sunrise and sunset when available. | The server sends the saved coordinates to your weather provider and caches forecasts for 15 minutes. Place search contacts its own provider when you submit a city or postal code. |
 | Map | Keeps a place handy with an interactive OpenStreetMap preview or a link to Google Maps or a custom map. | The browser loads the chosen provider when you select **Show map** or follow the link. |
@@ -141,6 +142,15 @@ When `OVERLOOK_APPS` includes Imvault or Tidings, use **Search in** to search yo
 4. Restart Overlook and sign in to the configured account. In **Add widget**, choose **Tidings reading shelf**, then **Unread** or **Saved**. Add two cards to see both shelves. The card also works in terminal views. Story links use your browser’s normal Tidings sign-in.
 
 Keep the connection file private. Dashboard backups contain only widget settings. To disconnect, revoke the token in Tidings. Overlook’s cached shelf expires within 30 seconds.
+
+### Show your Imvault photos
+
+1. Include your Imvault instance in `OVERLOOK_APPS`, for example `[{"id":"imvault","url":"https://photos.example.org"}]`. Use HTTPS, or an HTTP loopback IP for a same-machine connection; with any other address Overlook logs a warning and leaves the widget off, because the address would carry keys in the clear. Overlook sign-in must be configured.
+2. In Imvault, open **API keys** and create a key with only the **Read** permission.
+3. In Overlook, open **Settings → Imvault connection** and paste the key. Overlook asks Imvault what the key may do and refuses a key that can also upload or change your photos, or one from an Imvault too old to say. A key kept on a server should not be able to add, change, or delete anything if that server is ever broken into.
+4. In **Add widget**, choose **Imvault photos**, then **On this day** or **Album**. For an album, paste its address from Imvault or the part after `/a/`. Only your own albums appear.
+
+Each account connects its own key, and nobody else can see your photos through Overlook, even with the same widget. Overlook contacts only the Imvault address in `OVERLOOK_APPS`, sends the key in a header and never in a link, does not follow redirects, and fetches thumbnails only from Imvault’s thumbnail route, whatever a reply names. It re-encodes each thumbnail, at most 2 MiB and 2048 pixels on a side, so your browser receives only plain JPEG or PNG pixels without camera details. Terminal views show the album title, photo count, and dates. The key is kept in `settings.db` in the data directory, outside dashboard exports, and is never shown again or logged. To disconnect, choose **Disconnect Imvault** or revoke the key in Imvault.
 
 Custom map URLs use `{latitude}` and `{longitude}`. Custom directions URLs use `{origin}` and `{destination}` as `latitude,longitude` pairs, plus an optional `{mode}`. Overlook URL-encodes the values and opens the link in the browser.
 

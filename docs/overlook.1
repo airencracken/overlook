@@ -51,10 +51,14 @@ App health shows whether each app in OVERLOOK_APPS answers /healthz, with its re
 The Tidings reading shelf card shows Unread or Saved stories. Create a reading token in Tidings account settings.
 Configure the instance address with OVERLOOK_APPS and assign the token to the Overlook account in the private JSON file named by OVERLOOK_TIDINGS_FILE.
 Restart Overlook and add the card from the widget gallery.
+.PP
+The Imvault photos card shows On this day or the cover of one of your albums. Include Imvault in OVERLOOK_APPS with an HTTPS or HTTP loopback IP address.
+Create an Imvault key with only the Read permission and paste it in Settings, Imvault connection. Overlook refuses keys that can also upload or change photos.
+The server reads Imvault with the key, which is kept in settings.db and never shown to the browser, and serves re-encoded thumbnails from Overlook.
 .SH "SHARED HOUSEHOLD PAGE"
 With named accounts, the admin turns on the shared page in Settings and can rename it or turn it off. Turning it off keeps its widgets.
 Everyone signed in sees it as the last tab and can edit its widgets, columns, location, and time zone.
-It offers widgets with their own content, not the Tidings reading shelf, task lists, or calendar connections.
+It offers widgets with their own content, not the Tidings reading shelf, Imvault photos, task lists, or calendar connections.
 Each widget saves on its own. If someone else saved the same widget first, Overlook keeps their change and asks you to try again.
 In terminal views the page ID is shared. The admin can download and restore it from Settings.
 .SH "PAGE LOCATIONS AND TIME ZONES"

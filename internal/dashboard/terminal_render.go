@@ -171,6 +171,8 @@ func widgetLines(widget widgetData, width int) string {
 			b.WriteString("More in Tidings\n")
 		}
 		b.WriteString(terminalText(data.URL, false))
+	case imvaultCover:
+		return imvaultLines(data)
 	case agendaData:
 		fmt.Fprintf(&b, "Today  %s (%s)\n", data.Today, data.TimeZone)
 		for _, event := range data.Events {

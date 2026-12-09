@@ -171,6 +171,13 @@ func run() error {
 	}
 	if config.Accounts != nil || secret != "" {
 		config.Calendars = settings.CalendarConnections()
+		// Keys are personal, so the widget needs Overlook sign-in.
+		// An Imvault address that would carry keys in the clear turns the
+		// widget off rather than stopping an installation that never used it.
+		config.Imvault, err = dashboard.NewImvault(apps, settings.ImvaultConnections())
+		if err != nil {
+			slog.Warn("the Imvault widget is unavailable", "reason", err)
+		}
 	}
 	identityDB, err := dashboard.OpenSharedSignIn(*data, baseURL, config.Accounts)
 	if err != nil {

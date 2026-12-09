@@ -48,7 +48,12 @@ settings, with fewer columns on narrow terminals.
 A JSON widget has `id`, `kind`, `title`, and structured `data`.
 Provider failures can return an `error`. App health `data` has `checkedAt` and an `apps` list with `id`, `name`,
 `url`, and `up`. A healthy app adds `responseMs` and `version` when published.
-An app that is down adds a plain `reason`. Shared page widgets add `changed`,
+An app that is down adds a plain `reason`. Imvault `data` has `mode`
+(`album` or `on-this-day`), `count`, `more`, `tiles`, and the Imvault `url` to
+open. An album adds its `title`; On this day adds the `date`, `yearsAgo`, and
+`off` when it is turned off in Imvault. `tiles` are Overlook addresses that
+need your Overlook sign-in; text and ANSI output show only titles, counts, and
+dates. Shared page widgets add `changed`,
 with the name of the account that last edited it in `by` and the time in `at`.
 The shared page is marked `"shared": true` in the `pages` index. A page response includes its
 `id`, `title`, a `pages` index, and a `widgets` array. A page can still

@@ -24,7 +24,7 @@ import (
 	"github.com/airencracken/comfylib/websearch"
 )
 
-//go:embed index.html login.html join.html invitations.html credentials.html calendars.html static/*
+//go:embed index.html login.html join.html invitations.html credentials.html calendars.html imvault.html static/*
 var assets embed.FS
 
 type Config struct {
@@ -36,6 +36,8 @@ type Config struct {
 	Tidings     *TidingsConnection
 	Terminal    *TerminalAccess
 	Calendars   *CalendarConnections
+	// Imvault reads each account's photos with its own read-only key.
+	Imvault *Imvault
 	// Shared is the household page. It is offered only with named accounts.
 	Shared *SharedPage
 }
@@ -55,6 +57,7 @@ type Service struct {
 	health              *healthChecker
 	taskSources         []TaskSource
 	tidings             *TidingsConnection
+	imvault             *Imvault
 	apps                []suite.App
 	appSearches         []appSearch
 	sharedSignIn        bool
@@ -80,6 +83,7 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 		sharedSignIn: config.Accounts != nil && config.Accounts.sharedSignInEnabled(),
 		taskSources:  config.TaskSources,
 		tidings:      config.Tidings,
+		imvault:      config.Imvault,
 		appSearches:  appSearches(config.Apps),
 		health:       newHealthChecker(config.Apps),
 	}
@@ -90,6 +94,8 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 	mux.HandleFunc("POST /settings/terminal/{action}", s.credentialSettings)
 	mux.HandleFunc("GET /settings/calendars", s.calendarSettings)
 	mux.HandleFunc("POST /settings/calendars/{action}", s.calendarSettings)
+	mux.HandleFunc("GET /settings/imvault", s.imvaultSettings)
+	mux.HandleFunc("POST /settings/imvault/{action}", s.imvaultSettings)
 	mux.HandleFunc("GET /terminal/pages/{page}", s.terminalHTTP)
 	mux.HandleFunc("GET /terminal/widgets/{id}", s.terminalHTTP)
 	mux.HandleFunc("GET /api/dashboard", s.dashboard)
@@ -106,6 +112,10 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 	mux.HandleFunc("GET /api/tidings/{id}", func(w http.ResponseWriter, r *http.Request) {
 		s.widgetJSON(w, r, "tidings")
 	})
+	mux.HandleFunc("GET /api/imvault/{id}", func(w http.ResponseWriter, r *http.Request) {
+		s.widgetJSON(w, r, "imvault")
+	})
+	mux.HandleFunc("GET /api/imvault/{id}/tiles/{n}", s.imvaultTile)
 	mux.HandleFunc("GET /api/app-health/{id}", func(w http.ResponseWriter, r *http.Request) {
 		s.widgetJSON(w, r, "app-health")
 	})
@@ -252,6 +262,7 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 		ManageInvites  bool
 		Tidings        bool
 		Calendars      bool
+		Imvault        bool
 		SharedPage     bool
 		AccountKey     string
 	}{
@@ -260,6 +271,7 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 		User:         user, SharedSignIn: s.sharedSignIn, TerminalAccess: s.terminal != nil, ManageInvites: manageInvites,
 		Tidings: s.tidingsAccount(user) != "", AccountKey: s.authenticatedAccountKey(user),
 		Calendars:  s.calendarConnections != nil && s.authenticatedAccountKey(user) != "",
+		Imvault:    s.imvault != nil && s.authenticatedAccountKey(user) != "",
 		SharedPage: s.sharedMember(user),
 	}
 	if err := index.Execute(w, data); err != nil {

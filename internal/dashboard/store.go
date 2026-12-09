@@ -83,6 +83,8 @@ type Widget struct {
 	Calendars    []string      `json:"calendars,omitempty"`
 	Timer        *Timer        `json:"timer,omitempty"`
 	Photo        *Photo        `json:"photo,omitempty"`
+	// Album is the Imvault album an Imvault widget shows, by number or slug.
+	Album string `json:"album,omitempty"`
 }
 
 type Link struct {
@@ -279,6 +281,8 @@ func validateWidget(w Widget) error {
 		if (w.Shelf != "unread" && w.Shelf != "saved") || w.Limit < 1 || w.Limit > tidingsShelfLimit {
 			return errors.New("choose the Unread or Saved shelf and show between one and twelve stories")
 		}
+	case "imvault":
+		return validateImvaultWidget(w)
 	case "agenda":
 		return validateAgenda(w)
 	case "timer":

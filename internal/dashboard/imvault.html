@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" data-theme="{{.Theme}}" {{.Palette}}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Imvault connection · Overlook</title>
+  <link rel="stylesheet" href="/static/comfyware/components.css">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/comfyware/palettes.css">
+</head>
+<body>
+  <main class="shell credential-settings">
+    <p><a href="/">Back to dashboard</a></p>
+    <h1>Imvault connection</h1>
+    <p>Connect your Imvault account to show On this day or an album’s cover in an Imvault widget. Only you see your photos; they stay off the shared household page.</p>
+    {{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+    {{if .Username}}
+    <section class="fields" aria-labelledby="connected">
+      <h2 id="connected">Connected as {{.Username}}</h2>
+      <p>Overlook reads your photos with a key that can only view them. Connect a new key to replace it.</p>
+      <form method="post" action="/settings/imvault/disconnect">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button class="quiet" type="submit">Disconnect Imvault</button>
+      </form>
+    </section>
+    {{end}}
+    <section class="fields" aria-labelledby="connect">
+      <h2 id="connect">{{if .Username}}Replace the key{{else}}Connect Imvault{{end}}</h2>
+      <p>In Imvault, open <a href="{{.KeysURL}}" rel="noreferrer">API keys</a> and create a key with only the <strong>Read</strong> permission. Overlook refuses a key that can also upload or change your photos, so a key kept here can never be used to add, change, or delete anything.</p>
+      <form method="post" action="/settings/imvault/connect" autocomplete="off">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label>Imvault API key <input name="key" type="password" required maxlength="128" spellcheck="false" autocomplete="off"></label>
+        <button type="submit">{{if .Username}}Replace key{{else}}Connect Imvault{{end}}</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

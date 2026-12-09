@@ -94,6 +94,8 @@ func (s *Service) readWidget(ctx context.Context, v viewer, d Dashboard, page Pa
 		result.Data = s.feeds.headlines(ctx, widget.Links, widget.Limit)
 	case "tidings":
 		result.Data, result.status, result.Error = s.readTidings(ctx, v, widget)
+	case "imvault":
+		result.Data, result.status, result.Error = s.readImvault(ctx, v, widget)
 	case "agenda":
 		result.Data = s.readUpcomingDates(ctx, v, widget, now)
 	case "timer":
@@ -179,7 +181,7 @@ func (s *Service) widgetJSON(w http.ResponseWriter, r *http.Request, kind string
 			"weather": "Weather widget not found", "feed": "Feed widget not found",
 			"task-list": "This task list’s source is unavailable.", "headlines": "Headlines widget not found",
 			"agenda": "Upcoming dates widget not found", "tidings": "Tidings widget not found",
-			"app-health": "App health widget not found",
+			"app-health": "App health widget not found", "imvault": "Imvault widget not found",
 		}
 		sendJSON(w, http.StatusNotFound, map[string]string{"error": message[kind]})
 		return

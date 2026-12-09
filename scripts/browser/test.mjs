@@ -207,7 +207,7 @@ try {
   page.on('request', trackGalleryTraffic);
   await openGallery();
   const previewNames = ['Quick links', 'Notes', 'Checklist', 'Task list', 'Clock', 'Weather', 'RSS or Atom feed',
-    'Headlines', 'Tidings reading shelf', 'Calendar', 'Countdown', 'Upcoming dates', 'Timer', 'Photo', 'Map', 'Directions', 'Comfyware apps', 'App health'];
+    'Headlines', 'Tidings reading shelf', 'Imvault photos', 'Calendar', 'Countdown', 'Upcoming dates', 'Timer', 'Photo', 'Map', 'Directions', 'Comfyware apps', 'App health'];
   for (const name of previewNames) {
     const tile = gallery.getByRole('button', { name, exact: true });
     assert.equal(await tile.locator('.gallery-preview').count(), 1);
@@ -710,6 +710,66 @@ try {
   await health.getByText(/^Checked /).waitFor();
   await assertAccessible();
 
+  // The Imvault widget draws Comfylib's collage from tiles Overlook serves. The
+  // key checks and the tile proxy are covered by the Go tests, so the browser
+  // gets fixed answers here.
+  const tile = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4UWFzosKGAUIBACvOBfFN/kCrAAAAAElFTkSuQmCC', 'base64');
+  let imvaultAlbumID = '';
+  const tileRequests = [];
+  await page.route('**/api/imvault/*/tiles/*', (route) => {
+    tileRequests.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 200, contentType: 'image/png', body: tile });
+  });
+  await page.route('**/api/imvault/*', (route) => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-1);
+    const album = id === imvaultAlbumID;
+    if (!album) return route.fulfill({ status: 404, json: { error: 'Connect Imvault in Settings to show your photos.' } });
+    return route.fulfill({ json: { mode: 'album', title: 'Summer <b>trip</b>', count: 5, more: 1, url: 'https://imvault.example.com/photo/a/summer-2026',
+      tiles: [0, 1, 2, 3].map((n) => `/api/imvault/${id}/tiles/${n}`) } });
+  });
+  await addWidget('Imvault photos');
+  await page.getByLabel('Show', { exact: true }).selectOption('album');
+  await page.getByLabel('Album', { exact: true }).fill('https://imvault.example.com/photo/a/Summer-2026?view=grid');
+  await page.getByLabel('Title').fill('Summer');
+  const imvaultSaved = page.waitForResponse((response) => response.url() === `${origin}/api/dashboard` && response.request().method() === 'PUT');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  assert.equal((await imvaultSaved).status(), 200);
+  const storedAlbum = (await (await page.request.get(`${origin}/api/dashboard`)).json()).pages.flatMap(({ widgets }) => widgets).find(({ kind }) => kind === 'imvault');
+  assert.equal(storedAlbum.mode, 'album');
+  assert.equal(storedAlbum.album, 'summer-2026');
+  imvaultAlbumID = storedAlbum.id;
+  await page.reload();
+  const albumCard = page.getByRole('article', { name: 'Summer', exact: true });
+  const albumLink = albumCard.getByRole('link', { name: 'Summer <b>trip</b> · 5 photos', exact: true });
+  await albumLink.waitFor();
+  assert.equal(await albumLink.getAttribute('href'), 'https://imvault.example.com/photo/a/summer-2026');
+  const collage = albumCard.locator('.comfy-collage');
+  assert.equal(await collage.getAttribute('data-tiles'), '4');
+  assert.equal(await collage.getAttribute('aria-hidden'), 'true');
+  assert.equal(await collage.locator('.comfy-collage-more').textContent(), '+1');
+  assert.equal(await albumCard.locator('b').count(), 0);
+  await page.waitForFunction((id) => [...document.querySelectorAll(`img[src^="/api/imvault/${id}/tiles/"]`)].every((img) => img.complete && img.naturalWidth === 2), imvaultAlbumID);
+  assert.equal(new Set(tileRequests).size, 4);
+  await addWidget('Imvault photos');
+  assert.equal(await page.getByLabel('Album', { exact: true }).isVisible(), false);
+  const memories = await saveWidget('Imvault photos');
+  await memories.getByText('Connect Imvault in Settings to show your photos.', { exact: true }).waitFor();
+  assert.equal(await memories.getByRole('link', { name: 'Imvault settings', exact: true }).getAttribute('href'), '/settings/imvault');
+  await assertAccessible();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  assert.equal(await page.getByRole('link', { name: 'Imvault connection', exact: true }).getAttribute('href'), '/settings/imvault');
+  await page.keyboard.press('Escape');
+  await page.goto(`${origin}/settings/imvault`);
+  await page.getByRole('heading', { name: 'Imvault connection', exact: true }).waitFor();
+  assert.equal(await page.getByRole('link', { name: 'API keys', exact: true }).getAttribute('href'), 'https://imvault.example.com/photo/settings/api-keys');
+  await page.getByLabel('Imvault API key').fill('imv_not_a_real_key');
+  await page.getByRole('button', { name: 'Connect Imvault', exact: true }).click();
+  await page.getByText(/is not an Imvault API key/).waitFor();
+  assert.equal(await page.getByLabel('Imvault API key').inputValue(), '');
+  await assertAccessible();
+  await page.goto(origin);
+  await page.getByRole('button', { name: 'Settings', exact: true }).waitFor();
+
   // The owner turns on the shared household page and both accounts edit it.
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Show a shared page to everyone signed in').check();
@@ -719,7 +779,7 @@ try {
   await page.getByRole('heading', { name: 'Fridge door', exact: true, level: 1 }).waitFor();
   await page.getByText('Shared with everyone signed in', { exact: true }).waitFor();
   await openGallery();
-  for (const name of ['Tidings reading shelf', 'Task list']) {
+  for (const name of ['Tidings reading shelf', 'Task list', 'Imvault photos']) {
     assert.equal(await gallery.getByRole('button', { name, exact: true }).count(), 0, `${name} is offered on the shared page`);
   }
   await gallery.getByRole('button', { name: 'Checklist', exact: true }).click();

@@ -36,14 +36,10 @@ func (s *Service) calendarSettings(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	session := string(s.password[:])
-	if s.accounts != nil {
-		cookie, err := r.Cookie(sessionCookie)
-		if err != nil {
-			http.Error(w, "Sign in to manage calendar connections.", http.StatusUnauthorized)
-			return
-		}
-		session = cookie.Value
+	session, ok := s.settingsSession(r)
+	if !ok {
+		http.Error(w, "Sign in to manage calendar connections.", http.StatusUnauthorized)
+		return
 	}
 	csrf := token.SessionCSRF(session, "overlook-calendar-connections")
 	status, message := http.StatusOK, ""

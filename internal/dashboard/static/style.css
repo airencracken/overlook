@@ -467,3 +467,7 @@ dialog::backdrop { background: #0c172aaa; }
 @media (min-width: 55rem) {
   .widget-gallery { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+.imvault-cover { display: grid; gap: .45rem; color: var(--ink); text-decoration: none; }
+.imvault-cover .comfy-collage { border-radius: .45rem; overflow: hidden; }
+.imvault-cover:hover .imvault-caption { text-decoration: underline; }
+.imvault-caption { overflow-wrap: anywhere; }

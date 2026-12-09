@@ -10,7 +10,11 @@ A note, checklist item, title, or other text with a control character now asks y
 
 Add the App health widget to see whether each app in `OVERLOOK_APPS` is up, how quickly it answered, and why it is down. Overlook checks only the configured origins and shares one result with every account for a minute. It also works in curl and SSH.
 
+Add the Imvault photos widget to see On this day from your Imvault gallery, or the cover of one of your albums, as the same collage Imvault draws. Connect it in Settings with an Imvault key that can only read: Overlook asks Imvault what the key may do and refuses one that can also upload or change your photos. Each account uses its own key, which stays on the server; thumbnails reach the browser re-encoded through Overlook. Curl and SSH show titles, counts, and dates. This needs an Imvault that reports key permissions.
+
 This release upgrades `settings.db`. Back up the stopped data directory first. An older Overlook cannot open the upgraded database.
+
+This release uses Comfylib 0.14.0.
 
 # Overlook 0.6.0
 

@@ -23,6 +23,8 @@ const catalog = {
     sample('Geminids this weekend', 'preview-rule')) },
   tidings: { name: 'Tidings reading shelf', preview: () => rows(sample('Your saved stories', 'preview-muted'),
     sample('The quiet work of repairing a radio'), sample('Open Saved in Tidings', 'preview-link')) },
+  imvault: { name: 'Imvault photos', preview: () => rows(element('span', { class: 'preview-photo' }, element('span', { class: 'preview-sun' })),
+    sample('3 photos from 2 years ago', 'preview-muted')) },
   calendar: { name: 'Calendar', preview: () => rows(sample('November', 'preview-month'),
     element('span', { class: 'preview-week' }, ...['3', '4', '5', '6', '7', '8', '9'].map((day) => sample(day, day === '6' ? 'preview-current' : '')))) },
   countdown: { name: 'Countdown', preview: () => rows(sample('8 days', 'preview-number'), sample('Camping trip', 'preview-muted')) },
@@ -42,7 +44,7 @@ export function widgetName(kind) {
 const groups = {
   daily: ['clock', 'weather', 'calendar', 'countdown', 'agenda', 'timer'],
   work: ['notes', 'tasks', 'task-list'],
-  reading: ['links', 'feed', 'headlines', 'tidings', 'apps', 'app-health', 'photo'],
+  reading: ['links', 'feed', 'headlines', 'tidings', 'imvault', 'apps', 'app-health', 'photo'],
   places: ['map', 'route'],
 };
 const keywords = {
@@ -52,6 +54,7 @@ const keywords = {
   feed: 'news headlines subscriptions newsletters',
   headlines: 'news rss atom digest subscriptions opml',
   tidings: 'news unread saved private stories reader',
+  imvault: 'photos pictures album collage memories on this day',
   agenda: 'calendar events appointments birthdays anniversaries',
   timer: 'countdown minutes kitchen',
   photo: 'image picture imvault album',
@@ -62,7 +65,8 @@ const keywords = {
 export function widgetGallery(container, choose, allowed = () => true) {
   const search = input({ type: 'search', placeholder: 'Search widgets', maxlength: '80' });
   const group = select([['', 'All categories'], ['daily', 'Time and weather'], ['work', 'Notes and tasks'], ['reading', 'Reading and media'], ['places', 'Maps and travel']], '');
-  const choices = Object.entries(catalog).filter(([kind]) => allowed(kind) && (kind !== 'tidings' || document.body.hasAttribute('data-tidings'))).map(([kind, { name, preview }]) => {
+  const choices = Object.entries(catalog).filter(([kind]) => allowed(kind) && (kind !== 'tidings' || document.body.hasAttribute('data-tidings')) &&
+    (kind !== 'imvault' || document.body.hasAttribute('data-imvault'))).map(([kind, { name, preview }]) => {
     const option = button(name, () => choose(kind), { class: 'gallery-option', 'data-widget-kind': kind });
     option.prepend(element('span', { class: 'gallery-preview', 'aria-hidden': 'true' }, preview()));
     const tile = element('li', {}, option);

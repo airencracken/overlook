@@ -36,7 +36,7 @@ func (s *Service) exportPageTemplate(w http.ResponseWriter, r *http.Request) {
 
 func widgetCanAwaitSetup(kind string) bool {
 	switch kind {
-	case "feed", "headlines", "tidings", "photo", "countdown", "weather", "map", "route", "task-list":
+	case "feed", "headlines", "tidings", "imvault", "photo", "countdown", "weather", "map", "route", "task-list":
 		return true
 	}
 	return false
