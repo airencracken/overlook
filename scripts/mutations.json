@@ -17,9 +17,9 @@
   },
   {
     "name": "allow a stale write",
-    "file": "internal/dashboard/store.go",
-    "before": "if next.Revision != current.Revision {",
-    "after": "if next.Revision < current.Revision-1 {",
+    "file": "internal/dashboard/settings.go",
+    "before": "if count == 0 {",
+    "after": "if false && count == 0 {",
     "package": "./internal/dashboard",
     "run": "^TestPersistenceAndAtomicity$"
   },
