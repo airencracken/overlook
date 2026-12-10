@@ -693,7 +693,7 @@
     "before": "parts[len(parts)-3] != \"f\" || parts[len(parts)-1] != \"thumb\" ||",
     "after": "parts[len(parts)-3] != \"f\" ||",
     "package": "./internal/dashboard",
-    "run": "^TestImvaultUpstreamAdversarialReplies$"
+    "run": "^TestImvaultLeavesOutUnusableTiles$/^tile_outside_the_thumbnail_route$"
   },
   {
     "name": "accept extra query parameters on Imvault thumbnails",
@@ -701,7 +701,7 @@
     "before": "len(query) != 1 || len(query[\"v\"]) != 1 ||",
     "after": "len(query[\"v\"]) != 1 ||",
     "package": "./internal/dashboard",
-    "run": "^TestImvaultUpstreamAdversarialReplies$"
+    "run": "^TestImvaultLeavesOutUnusableTiles$/^tile_with_extra_query$"
   },
   {
     "name": "read unbounded Imvault JSON",
@@ -722,18 +722,18 @@
   {
     "name": "accept an Imvault album with an unsafe slug",
     "file": "internal/dashboard/imvault.go",
-    "before": "if !textOK(reply.Title, 200, false, false) || !validImvaultAlbum(reply.Slug) || reply.Tiles == nil ||",
-    "after": "if !textOK(reply.Title, 200, false, false) || reply.Tiles == nil ||",
+    "before": "if !validImvaultAlbum(reply.Slug) || reply.Tiles == nil ||",
+    "after": "if reply.Tiles == nil ||",
     "package": "./internal/dashboard",
     "run": "^TestImvaultUpstreamAdversarialReplies$"
   },
   {
-    "name": "accept Imvault titles with control characters",
+    "name": "show Imvault album titles uncleaned",
     "file": "internal/dashboard/imvault.go",
-    "before": "if !textOK(reply.Title, 200, false, false) || !validImvaultAlbum(reply.Slug) || reply.Tiles == nil ||",
-    "after": "if !validImvaultAlbum(reply.Slug) || reply.Tiles == nil ||",
+    "before": "title := plaintext.Line(reply.Title, imvaultTitleMax)",
+    "after": "title := reply.Title + plaintext.Line(\"\", 0)",
     "package": "./internal/dashboard",
-    "run": "^TestImvaultUpstreamAdversarialReplies$"
+    "run": "^TestImvaultCleansAlbumTitles$"
   },
   {
     "name": "accept an On this day thumbnail for another photo",
@@ -741,7 +741,7 @@
     "before": "if !ok || thumb.id != item.ID || item.YearsAgo < 1 || item.YearsAgo > 10000 {",
     "after": "if !ok || item.YearsAgo < 1 || item.YearsAgo > 10000 {",
     "package": "./internal/dashboard",
-    "run": "^TestImvaultUpstreamAdversarialReplies$"
+    "run": "^TestImvaultLeavesOutUnusableTiles$/^mismatched_photo_ID$"
   },
   {
     "name": "accept a tile of any content type",
@@ -986,10 +986,10 @@
   {
     "name": "Songstead links must be web addresses",
     "file": "internal/dashboard/hub_songstead.go",
-    "before": "link, err := webURL(raw.Link)",
+    "before": "link, err := webURLWithin(raw.Link, songsteadLinkMax)",
     "after": "link, err := url.Parse(raw.Link)",
     "package": "./internal/dashboard",
-    "run": "^TestHubWidgetsAdversarialReplies$/^song_javascript_link$"
+    "run": "^TestSongsteadLeavesOutUnusableSongs$/^javascript_link$"
   },
   {
     "name": "hub photos stay off the shared page",
@@ -1133,7 +1133,7 @@
     "before": "!strings.HasSuffix(link.Path, \"/topics/\"+strconv.FormatInt(conversation, 10)) ||",
     "after": "!strings.Contains(link.Path, \"/topics/\") ||",
     "package": "./internal/dashboard",
-    "run": "^TestWitmootAdversarialReplies$/^link_to_another_topic$"
+    "run": "^TestWitmootLeavesOutUnusableItems$/^link_to_another_topic$"
   },
   {
     "name": "Witmoot mention links may point at another post",
@@ -1141,7 +1141,7 @@
     "before": "if match == nil || (post != 0 && match[1] != strconv.FormatInt(post, 10)) {",
     "after": "if match == nil {",
     "package": "./internal/dashboard",
-    "run": "^TestWitmootAdversarialReplies$/^mention_of_another_post$"
+    "run": "^TestWitmootLeavesOutUnusableItems$/^mention_of_another_post$"
   },
   {
     "name": "Witmoot links may carry any query",
@@ -1149,7 +1149,7 @@
     "before": "case err != nil || len(query) > 1 || (len(query) == 1 && len(query[\"page\"]) != 1):",
     "after": "case err != nil:",
     "package": "./internal/dashboard",
-    "run": "^TestWitmootAdversarialReplies$/^link_with_an_extra_query$"
+    "run": "^TestWitmootLeavesOutUnusableItems$/^link_with_an_extra_query$"
   },
   {
     "name": "Witmoot links keep the reply's origin",
@@ -1165,7 +1165,7 @@
     "before": "if !ok || seen[raw.ConversationID] ||",
     "after": "if !ok ||",
     "package": "./internal/dashboard",
-    "run": "^TestWitmootAdversarialReplies$/^repeated_conversation$"
+    "run": "^TestWitmootLeavesOutUnusableItems$/^repeated_conversation$"
   },
   {
     "name": "Witmoot mention times need not be RFC 3339",
@@ -1173,7 +1173,7 @@
     "before": "if !ok || err != nil || raw.PostID < 1 ||",
     "after": "if !ok || (err != nil && false) || raw.PostID < 1 ||",
     "package": "./internal/dashboard",
-    "run": "^TestWitmootAdversarialReplies$/^mention_with_a_local_time$"
+    "run": "^TestWitmootLeavesOutUnusableItems$/^mention_with_a_local_time$"
   },
   {
     "name": "the Witmoot widget limit is ignored",
@@ -1238,5 +1238,85 @@
     "after": "label := strings.Join(strings.Fields(terminalText(event.Summary(), false)+plaintext.Line(\"\", 0)), \" \")",
     "package": "./internal/dashboard",
     "run": "^TestCalendarLabelsAreOneShortLine$"
+  },
+  {
+    "name": "one unusable song hides the whole queue",
+    "file": "internal/dashboard/hub_songstead.go",
+    "before": "continue // leave out this song; the rest of the queue still shows",
+    "after": "return songsteadQueue{}, errHubReply",
+    "package": "./internal/dashboard",
+    "run": "^TestSongsteadLeavesOutUnusableSongs$/^unknown_service$"
+  },
+  {
+    "name": "song titles are shown uncleaned",
+    "file": "internal/dashboard/hub_songstead.go",
+    "before": "title, titleOK := itemText(raw.Title, songsteadTextMax, 300, false)",
+    "after": "title, titleOK := raw.Title, raw.Title != \"\"",
+    "package": "./internal/dashboard",
+    "run": "^TestSongsteadCleansSongText$"
+  },
+  {
+    "name": "Songstead links are held to Overlook's own 2048-byte limit",
+    "file": "internal/dashboard/hub_songstead.go",
+    "before": "link, err := webURLWithin(raw.Link, songsteadLinkMax)",
+    "after": "link, err := webURL(raw.Link)",
+    "package": "./internal/dashboard",
+    "run": "^TestSongsteadCleansSongText$"
+  },
+  {
+    "name": "one unusable conversation hides the Witmoot card",
+    "file": "internal/dashboard/hub_witmoot.go",
+    "before": "continue // leave out this conversation; the rest still show",
+    "after": "return witmootUnread{}, errHubReply",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootLeavesOutUnusableItems$/^no_unread$"
+  },
+  {
+    "name": "one unusable mention hides the Witmoot card",
+    "file": "internal/dashboard/hub_witmoot.go",
+    "before": "continue // leave out this mention; the rest still show",
+    "after": "return witmootUnread{}, errHubReply",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootLeavesOutUnusableItems$/^mention_without_author$"
+  },
+  {
+    "name": "one unusable tile hides the Imvault album",
+    "file": "internal/dashboard/imvault.go",
+    "before": "continue // leave out this tile; the rest of the collage still shows",
+    "after": "return imvaultCover{}, errImvaultReply",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultLeavesOutUnusableTiles$/^tile_with_user_info$"
+  },
+  {
+    "name": "one unusable photo hides On this day",
+    "file": "internal/dashboard/imvault.go",
+    "before": "continue // leave out this photo; the rest still show",
+    "after": "return imvaultCover{}, errImvaultReply",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultLeavesOutUnusableTiles$/^future_photo$"
+  },
+  {
+    "name": "item text from other apps is shown uncleaned",
+    "file": "internal/dashboard/item_text.go",
+    "before": "clean := plaintext.Line(raw, displayMax)",
+    "after": "clean, _ := raw, plaintext.Line",
+    "package": "./internal/dashboard",
+    "run": "^TestItemTextCleansAndBounds$"
+  },
+  {
+    "name": "item text is cut at the source limit instead of the display limit",
+    "file": "internal/dashboard/item_text.go",
+    "before": "clean := plaintext.Line(raw, displayMax)",
+    "after": "clean := plaintext.Line(raw, sourceMax)",
+    "package": "./internal/dashboard",
+    "run": "^TestItemTextCleansAndBounds$"
+  },
+  {
+    "name": "item text over the source limit is accepted",
+    "file": "internal/dashboard/item_text.go",
+    "before": "if utf8.RuneCountInString(raw) > sourceMax {",
+    "after": "if utf8.RuneCountInString(raw) > 10*sourceMax {",
+    "package": "./internal/dashboard",
+    "run": "^TestItemTextCleansAndBounds$"
   }
 ]

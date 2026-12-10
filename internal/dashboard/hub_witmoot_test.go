@@ -214,14 +214,6 @@ func witmootPage(change func(map[string]any)) string {
 	return string(raw)
 }
 
-func witmootThreadPage(change func(map[string]any)) string {
-	return witmootPage(func(r map[string]any) { change(r["replies"].([]map[string]any)[0]) })
-}
-
-func witmootMentionPage(change func(map[string]any)) string {
-	return witmootPage(func(r map[string]any) { change(r["mentions"].([]map[string]any)[0]) })
-}
-
 func TestWitmootAdversarialReplies(t *testing.T) {
 	cases := map[string]string{
 		"not JSON":       "<html>",
@@ -239,31 +231,6 @@ func TestWitmootAdversarialReplies(t *testing.T) {
 			r["replies"] = append(replies, map[string]any{"conversation_id": 99, "title": "t", "board_id": 1, "board": "b", "unread": 1,
 				"url": "https://forum.example/topics/99#post-1"})
 		}),
-		"repeated conversation": witmootPage(func(r map[string]any) {
-			r["replies"].([]map[string]any)[1]["conversation_id"] = 12
-			r["replies"].([]map[string]any)[1]["url"] = "https://forum.example/topics/12#post-301"
-		}),
-		"repeated mention":          witmootPage(func(r map[string]any) { r["mentions"].([]map[string]any)[1]["post_id"] = 400 }),
-		"link to another topic":     witmootThreadPage(func(p map[string]any) { p["url"] = "https://forum.example/topics/99?page=2#post-300" }),
-		"link with an extra query":  witmootThreadPage(func(p map[string]any) { p["url"] = "https://forum.example/topics/12?page=2&next=x#post-300" }),
-		"link without a post":       witmootThreadPage(func(p map[string]any) { p["url"] = "https://forum.example/topics/12?page=2" }),
-		"link to a script":          witmootThreadPage(func(p map[string]any) { p["url"] = "javascript:alert(1)//topics/12#post-1" }),
-		"link with credentials":     witmootThreadPage(func(p map[string]any) { p["url"] = "https://a:b@forum.example/topics/12#post-1" }),
-		"link with encoded slash":   witmootThreadPage(func(p map[string]any) { p["url"] = "https://forum.example/x%2Ftopics/12#post-1" }),
-		"link to page zero":         witmootThreadPage(func(p map[string]any) { p["url"] = "https://forum.example/topics/12?page=0#post-1" }),
-		"link to page 01":           witmootThreadPage(func(p map[string]any) { p["url"] = "https://forum.example/topics/12?page=01#post-1" }),
-		"link page twice":           witmootThreadPage(func(p map[string]any) { p["url"] = "https://forum.example/topics/12?page=1&page=2#post-1" }),
-		"fragment not a post":       witmootThreadPage(func(p map[string]any) { p["url"] = "https://forum.example/topics/12#top" }),
-		"no unread":                 witmootThreadPage(func(p map[string]any) { p["unread"] = 0 }),
-		"no board id":               witmootThreadPage(func(p map[string]any) { p["board_id"] = 0 }),
-		"blank board":               witmootThreadPage(func(p map[string]any) { p["board"] = " " }),
-		"escape in title":           witmootThreadPage(func(p map[string]any) { p["title"] = "lunch\x1b[2J" }),
-		"long title":                witmootThreadPage(func(p map[string]any) { p["title"] = strings.Repeat("a", 301) }),
-		"mention of another post":   witmootMentionPage(func(p map[string]any) { p["url"] = "https://forum.example/topics/12#post-999" }),
-		"mention without author":    witmootMentionPage(func(p map[string]any) { p["author"] = "" }),
-		"mention with a local time": witmootMentionPage(func(p map[string]any) { p["created_at"] = "2026-12-09 18:04" }),
-		"mention line break":        witmootMentionPage(func(p map[string]any) { p["author"] = "sam\nroot" }),
-		"mention with no post":      witmootMentionPage(func(p map[string]any) { p["post_id"] = 0 }),
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {

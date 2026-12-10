@@ -593,12 +593,7 @@ func TestHubWidgetsAdversarialReplies(t *testing.T) {
 		"queue wrong limit":        {"songstead", "application/json", queue(func(r map[string]any) { r["limit"] = 50 })},
 		"queue next elsewhere":     {"songstead", "application/json", queue(func(r map[string]any) { r["next"] = "https://evil.example/" })},
 		"queue next at the end":    {"songstead", "application/json", queue(func(r map[string]any) { r["total"] = 2 })},
-		"song javascript link":     {"songstead", "application/json", song(func(s map[string]any) { s["link"] = "javascript:alert(1)" })},
-		"song unknown service":     {"songstead", "application/json", song(func(s map[string]any) { s["service"] = "napster" })},
-		"song unknown status":      {"songstead", "application/json", song(func(s map[string]any) { s["status"] = "loved" })},
 		"song out of order":        {"songstead", "application/json", song(func(s map[string]any) { s["position"] = 7 })},
-		"song control in title":    {"songstead", "application/json", song(func(s map[string]any) { s["title"] = "a\x00b" })},
-		"song empty title":         {"songstead", "application/json", song(func(s map[string]any) { s["title"] = " " })},
 		"queue redirect elsewhere": {"songstead", "redirect", "https://evil.example/api/v1/queue"},
 	}
 	for name, test := range cases {

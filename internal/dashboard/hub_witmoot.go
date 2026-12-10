@@ -122,7 +122,9 @@ func (c *hubClient) witmootLink(raw string, conversation, post int64) (string, b
 	return rebuilt.String(), true
 }
 
-// checkUnread accepts only the documented shape for the first page.
+// checkUnread accepts only the documented shape for the first page. A
+// conversation or mention Overlook cannot show is left out on its own; a
+// repeated one keeps its first appearance.
 func (c *hubClient) checkUnread(reply witmootReply) (witmootUnread, error) {
 	if reply.Page == nil || *reply.Page != 1 || (reply.NextPage != nil && *reply.NextPage != 2) || reply.Counts == nil ||
 		!witmootCount(reply.Counts.Conversations) || !witmootCount(reply.Counts.Replies) || !witmootCount(reply.Counts.Mentions) ||
@@ -137,23 +139,28 @@ func (c *hubClient) checkUnread(reply witmootReply) (witmootUnread, error) {
 	seen := map[int64]bool{}
 	for _, raw := range reply.Replies {
 		link, ok := c.witmootLink(raw.URL, raw.ConversationID, 0)
+		title, titleOK := itemText(raw.Title, 300, 300, false)
+		board, boardOK := itemText(raw.Board, 200, 200, false)
 		if !ok || seen[raw.ConversationID] || raw.BoardID < 1 || raw.Unread < 1 || raw.Unread > 10_000_000 ||
-			!textOK(raw.Title, 300, false, false) || !textOK(raw.Board, 200, false, false) {
-			return witmootUnread{}, errHubReply
+			!titleOK || !boardOK {
+			continue // leave out this conversation; the rest still show
 		}
 		seen[raw.ConversationID] = true
-		unread.Threads = append(unread.Threads, witmootThread{Title: raw.Title, Board: raw.Board, Unread: raw.Unread, URL: link})
+		unread.Threads = append(unread.Threads, witmootThread{Title: title, Board: board, Unread: raw.Unread, URL: link})
 	}
 	seen = map[int64]bool{}
 	for _, raw := range reply.Mentions {
 		link, ok := c.witmootLink(raw.URL, raw.ConversationID, raw.PostID)
 		created, err := time.Parse(time.RFC3339, raw.CreatedAt)
+		title, titleOK := itemText(raw.Title, 300, 300, false)
+		board, boardOK := itemText(raw.Board, 200, 200, false)
+		author, authorOK := itemText(raw.Author, 64, 64, false)
 		if !ok || err != nil || raw.PostID < 1 || seen[raw.PostID] || raw.BoardID < 1 ||
-			!textOK(raw.Title, 300, false, false) || !textOK(raw.Board, 200, false, false) || !textOK(raw.Author, 64, false, false) {
-			return witmootUnread{}, errHubReply
+			!titleOK || !boardOK || !authorOK {
+			continue // leave out this mention; the rest still show
 		}
 		seen[raw.PostID] = true
-		unread.Mentioned = append(unread.Mentioned, witmootMention{Title: raw.Title, Board: raw.Board, Author: raw.Author,
+		unread.Mentioned = append(unread.Mentioned, witmootMention{Title: title, Board: board, Author: author,
 			CreatedAt: created.UTC(), URL: link})
 	}
 	return unread, nil

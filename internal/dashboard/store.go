@@ -163,8 +163,12 @@ func checkText(value string, max int, allowEmpty, multiline bool, field, limit s
 
 // webURL is also used for links read from publishers. Dashboard links may
 // lead to locally hosted apps because only the browser follows them.
-func webURL(raw string) (*url.URL, error) {
-	if len(raw) > 2048 || strings.ContainsFunc(raw, unicode.IsSpace) || strings.ContainsFunc(raw, unicode.IsControl) || strings.Contains(raw, "\\") {
+func webURL(raw string) (*url.URL, error) { return webURLWithin(raw, 2048) }
+
+// webURLWithin is webURL for an address of up to max bytes, for links another
+// app stores with a larger limit.
+func webURLWithin(raw string, max int) (*url.URL, error) {
+	if len(raw) > max || strings.ContainsFunc(raw, unicode.IsSpace) || strings.ContainsFunc(raw, unicode.IsControl) || strings.Contains(raw, "\\") {
 		return nil, errors.New("enter an HTTP or HTTPS address")
 	}
 	u, err := url.Parse(raw)

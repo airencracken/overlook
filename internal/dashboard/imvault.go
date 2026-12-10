@@ -27,6 +27,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/airencracken/comfylib/plaintext"
 	"github.com/airencracken/comfylib/suite"
 	"github.com/airencracken/comfylib/token"
 	"github.com/airencracken/comfylib/ui"
@@ -48,6 +49,8 @@ const (
 	imvaultTileTTL   = 10 * time.Minute
 	imvaultMaxJSON   = 64 << 10
 	imvaultMaxItems  = 100
+	// imvaultTitleMax is how much of an album title the widget shows.
+	imvaultTitleMax = 200
 	// Thumbnails are 480 pixels by default. These limits leave room for an
 	// operator who raises that, and refuse anything that is not a thumbnail.
 	imvaultMaxTileBytes  = 2 << 20
@@ -383,20 +386,27 @@ func (m *Imvault) fetchAlbum(ctx context.Context, key, album string) (imvaultCov
 	if err := m.getJSON(ctx, key, m.base.JoinPath("api", "v1", "albums", album, "collage"), &reply); err != nil {
 		return imvaultCover{}, err
 	}
-	if !textOK(reply.Title, 200, false, false) || !validImvaultAlbum(reply.Slug) || reply.Tiles == nil ||
+	if !validImvaultAlbum(reply.Slug) || reply.Tiles == nil ||
 		len(reply.Tiles) > ui.CollageMaxTiles || reply.FileCount < len(reply.Tiles) || reply.FileCount > 1<<40 {
 		return imvaultCover{}, errImvaultReply
+	}
+	// Imvault keeps album titles to 120 characters on one line, but trims
+	// only the ends: the title is cleaned and cut rather than refused, and an
+	// album whose title has nothing visible left goes by its address.
+	title := plaintext.Line(reply.Title, imvaultTitleMax)
+	if title == "" {
+		title = reply.Slug
 	}
 	thumbs := make([]imvaultThumb, 0, len(reply.Tiles))
 	for _, tile := range reply.Tiles {
 		thumb, ok := parseImvaultThumb(tile.ThumbURL)
 		if !ok {
-			return imvaultCover{}, errImvaultReply
+			continue // leave out this tile; the rest of the collage still shows
 		}
 		thumbs = append(thumbs, thumb)
 	}
 	return imvaultCover{
-		Mode: imvaultAlbum, Title: reply.Title, Count: reply.FileCount, thumbs: thumbs,
+		Mode: imvaultAlbum, Title: title, Count: reply.FileCount, thumbs: thumbs,
 		URL: m.base.JoinPath("a", reply.Slug).String(),
 	}, nil
 }
@@ -418,12 +428,13 @@ func (m *Imvault) fetchOnThisDay(ctx context.Context, key string) (imvaultCover,
 		len(reply.Items) > imvaultMaxItems || (!*reply.Enabled && len(reply.Items) > 0) {
 		return imvaultCover{}, errImvaultReply
 	}
-	cover := imvaultCover{Mode: imvaultOnThisDay, Date: reply.Date, Off: !*reply.Enabled, Count: len(reply.Items), URL: m.base.JoinPath("/").String()}
+	cover := imvaultCover{Mode: imvaultOnThisDay, Date: reply.Date, Off: !*reply.Enabled, URL: m.base.JoinPath("/").String()}
 	for _, item := range reply.Items {
 		thumb, ok := parseImvaultThumb(item.ThumbURL)
 		if !ok || thumb.id != item.ID || item.YearsAgo < 1 || item.YearsAgo > 10000 {
-			return imvaultCover{}, errImvaultReply
+			continue // leave out this photo; the rest still show
 		}
+		cover.Count++
 		if len(cover.thumbs) < ui.CollageMaxTiles {
 			cover.thumbs = append(cover.thumbs, thumb)
 		}

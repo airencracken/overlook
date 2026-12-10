@@ -16,6 +16,16 @@ import (
 
 const songsteadMaxItems = 20
 
+// Songstead stores song titles and artists of up to 500 characters, links of
+// up to 4096 bytes, and names an unknown service by its host name, up to 253
+// characters. Overlook accepts songs within those limits and cuts the text it
+// shows.
+const (
+	songsteadTextMax        = 500
+	songsteadLinkMax        = 4096
+	songsteadServiceNameMax = 253
+)
+
 var (
 	songsteadServices = map[string]bool{"youtube": true, "spotify": true, "apple": true, "bandcamp": true,
 		"soundcloud": true, "pandora": true, "other": true}
@@ -70,7 +80,8 @@ func (c *hubClient) queue(ctx context.Context, key string, limit int) (songstead
 	})
 }
 
-// checkQueue accepts only the documented shape for the first page.
+// checkQueue accepts only the documented shape for the first page. A song
+// Overlook cannot show is left out on its own.
 func (c *hubClient) checkQueue(reply songsteadReply, limit int) (songsteadQueue, error) {
 	if reply.Items == nil || reply.Total == nil || reply.Offset == nil || reply.Limit == nil ||
 		*reply.Offset != 0 || *reply.Limit != limit || len(reply.Items) > limit ||
@@ -81,15 +92,20 @@ func (c *hubClient) checkQueue(reply songsteadReply, limit int) (songsteadQueue,
 	}
 	queue := songsteadQueue{Total: *reply.Total, URL: c.base.JoinPath("queue").String(), Items: make([]songsteadSong, 0, len(reply.Items))}
 	for i, raw := range reply.Items {
-		status, known := songsteadStatuses[raw.Status]
-		link, err := webURL(raw.Link)
-		if raw.Position != i+1 || !textOK(raw.Title, 300, false, false) || !textOK(raw.Artist, 300, true, false) ||
-			!songsteadServices[raw.Service] || !textOK(raw.ServiceName, 100, false, false) || !known || err != nil {
+		if raw.Position != i+1 {
 			return songsteadQueue{}, errHubReply
 		}
+		status, known := songsteadStatuses[raw.Status]
+		link, err := webURLWithin(raw.Link, songsteadLinkMax)
+		title, titleOK := itemText(raw.Title, songsteadTextMax, 300, false)
+		artist, artistOK := itemText(raw.Artist, songsteadTextMax, 300, true)
+		serviceName, serviceNameOK := itemText(raw.ServiceName, songsteadServiceNameMax, 100, false)
+		if !titleOK || !artistOK || !songsteadServices[raw.Service] || !serviceNameOK || !known || err != nil {
+			continue // leave out this song; the rest of the queue still shows
+		}
 		queue.Items = append(queue.Items, songsteadSong{
-			Position: raw.Position, Title: raw.Title, Artist: raw.Artist, Service: raw.Service,
-			ServiceName: raw.ServiceName, Link: link.String(), Status: raw.Status, StatusName: status,
+			Position: raw.Position, Title: title, Artist: artist, Service: raw.Service,
+			ServiceName: serviceName, Link: link.String(), Status: raw.Status, StatusName: status,
 		})
 	}
 	return queue, nil
