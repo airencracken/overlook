@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -29,20 +28,22 @@ type feedResult struct {
 	Error     string     `json:"error,omitempty"`
 }
 
-type cachedFeed struct {
-	result feedResult
-	until  time.Time
-}
-
 type feeds struct {
 	client  *http.Client
-	mu      sync.Mutex
-	cache   map[string]cachedFeed
+	cache   *ttlCache[string, feedResult]
 	fetches singleflight.Group
 	slots   chan struct{}
 }
 
-const maxFeedHeadlines = 6
+const (
+	maxFeedHeadlines = 6
+	// maxCachedFeeds bounds the feed cache. A result holds at most six
+	// headlines of 240 characters and a 2,048-byte address each, so the
+	// cache stays under about 10 MiB even at that worst case. It used to
+	// hold 64 feeds, which a household with a few hundred feeds outgrew:
+	// every page load fetched most feeds again.
+	maxCachedFeeds = 512
+)
 
 var restricted = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"),
@@ -112,7 +113,7 @@ func publicFeedTransport() *http.Transport {
 
 func newFeeds() *feeds {
 	return &feeds{
-		cache: make(map[string]cachedFeed),
+		cache: newTTLCache[string, feedResult](maxCachedFeeds),
 		slots: make(chan struct{}, 8),
 		client: &http.Client{
 			Transport: publicFeedTransport(), Timeout: 8 * time.Second,
@@ -138,11 +139,8 @@ func (f *feeds) read(ctx context.Context, raw string) feedResult {
 }
 
 func (f *feeds) load(ctx context.Context, raw string) feedResult {
-	f.mu.Lock()
-	entry := f.cache[raw]
-	f.mu.Unlock()
-	if time.Now().Before(entry.until) {
-		return entry.result
+	if result, ok := f.cache.get(raw); ok {
+		return result
 	}
 
 	headlines, err := f.fetch(ctx, raw)
@@ -156,22 +154,7 @@ func (f *feeds) load(ctx context.Context, raw string) feedResult {
 		}
 	}
 
-	f.mu.Lock()
-	if len(f.cache) >= 64 {
-		for key, candidate := range f.cache {
-			if time.Now().After(candidate.until) {
-				delete(f.cache, key)
-			}
-		}
-	}
-	if len(f.cache) >= 64 {
-		for key := range f.cache {
-			delete(f.cache, key)
-			break
-		}
-	}
-	f.cache[raw] = cachedFeed{result, time.Now().Add(ttl)}
-	f.mu.Unlock()
+	f.cache.put(raw, result, ttl)
 	return result
 }
 

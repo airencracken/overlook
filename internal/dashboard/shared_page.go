@@ -76,6 +76,23 @@ type SharedPage struct {
 	now  func() time.Time
 	mu   sync.RWMutex
 	data []byte
+	// view is data decoded once. Readers share it and must not change it.
+	view sharedDocument
+}
+
+// publish makes validated, stored bytes the page readers see. The caller holds
+// p.mu for writing, or owns p before anyone else can read it.
+func (p *SharedPage) publish(data []byte) {
+	view, _ := decodeShared(data)
+	p.data, p.view = data, view
+}
+
+// current returns the shared page every reader shares, without decoding and
+// validating it again. Treat it as read-only; Snapshot gives a copy.
+func (p *SharedPage) current() sharedDocument {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.view
 }
 
 func defaultSharedDocument() sharedDocument {
@@ -101,7 +118,7 @@ func (s *Settings) SharedPage(ctx context.Context) (*SharedPage, error) {
 	if err != nil {
 		return nil, err
 	}
-	page.data = data
+	page.publish(data)
 	return page, nil
 }
 
@@ -239,10 +256,10 @@ func (p *SharedPage) update(ctx context.Context, change func(*sharedDocument) er
 		if err != nil {
 			return sharedDocument{}, err
 		}
-		p.data = data
+		p.publish(data)
 		return sharedDocument{}, errSharedLayout
 	}
-	p.data = encoded
+	p.publish(encoded)
 	return next, nil
 }
 

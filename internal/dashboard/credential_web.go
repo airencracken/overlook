@@ -57,7 +57,7 @@ func (s *Service) credentialSettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Could not load terminal credentials.", http.StatusInternalServerError)
 		return
 	}
-	d := v.Store.Snapshot()
+	d := v.Store.current()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_ = credentialTemplate.Execute(w, struct {

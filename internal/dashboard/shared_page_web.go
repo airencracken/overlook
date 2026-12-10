@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"slices"
 	"time"
 )
 
@@ -78,12 +79,14 @@ func (s *Service) sharedPageFor(v viewer) (Page, bool) {
 	if !s.sharedMember(v) {
 		return Page{}, false
 	}
-	d := s.shared.Snapshot()
+	d := s.shared.current()
 	if !d.Enabled {
 		return Page{}, false
 	}
 	page := d.Page
 	page.shared = true
+	// The widgets belong to the shared view, so mark changes on a copy.
+	page.Widgets = slices.Clone(page.Widgets)
 	for i := range page.Widgets {
 		change := d.Changes[page.Widgets[i].ID]
 		page.Widgets[i].changed = &widgetChange{By: s.changedBy(change.By), At: change.At}
@@ -94,9 +97,10 @@ func (s *Service) sharedPageFor(v viewer) (Page, bool) {
 // viewDashboard is the viewer's own dashboard with the shared page added
 // last for reading. It is never saved: personal saves use the stored copy.
 func (s *Service) viewDashboard(v viewer) Dashboard {
-	d := v.Store.Snapshot()
+	d := v.Store.current()
 	if page, ok := s.sharedPageFor(v); ok {
-		d.Pages = append(d.Pages, page)
+		// Clip so the append copies instead of writing into the shared view.
+		d.Pages = append(slices.Clip(d.Pages), page)
 	}
 	return d
 }

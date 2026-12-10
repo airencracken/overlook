@@ -245,6 +245,18 @@ type Store struct {
 	key      string
 	mu       sync.RWMutex
 	data     []byte
+	// view is data decoded once, when it is loaded or saved. Every reader
+	// shares it, so nothing may change its slices, maps, or pointers.
+	view Dashboard
+}
+
+// publish makes validated, stored bytes the dashboard readers see. The caller
+// holds s.mu for writing, or owns s before anyone else can read it.
+func (s *Store) publish(data []byte) {
+	var view Dashboard
+	// The bytes were validated before they were stored.
+	_ = json.Unmarshal(data, &view)
+	s.data, s.view = data, view
 }
 
 func (s *Settings) dashboard(ctx context.Context, key string, links []Link) (*Store, error) {
@@ -268,7 +280,7 @@ func (s *Settings) dashboard(ctx context.Context, key string, links []Link) (*St
 	if err != nil {
 		return nil, fmt.Errorf("read saved dashboard: %w", err)
 	}
-	store.data = data
+	store.publish(data)
 	return store, nil
 }
 
@@ -283,6 +295,7 @@ func (s *Store) load(ctx context.Context) ([]byte, error) {
 	return data, nil
 }
 
+// Snapshot returns a private copy of the dashboard for a caller to change.
 func (s *Store) Snapshot() Dashboard {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -290,6 +303,17 @@ func (s *Store) Snapshot() Dashboard {
 	// The snapshot is published only after a successful database write.
 	_ = json.Unmarshal(s.data, &data)
 	return data
+}
+
+// current returns the dashboard every reader shares, without decoding it
+// again. Treat it as read-only: copy a slice before appending to it, and use
+// Snapshot to edit. Rendering a page asks for it once per widget, so a
+// decode here cost a large dashboard a tenth of a millisecond and a quarter
+// of a megabyte each time.
+func (s *Store) current() Dashboard {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.view
 }
 
 func (s *Store) Save(next Dashboard) (Dashboard, error) {
@@ -322,10 +346,10 @@ func (s *Store) Save(next Dashboard) (Dashboard, error) {
 		if err != nil {
 			return Dashboard{}, err
 		}
-		s.data = data
+		s.publish(data)
 		return Dashboard{}, errConflict
 	}
-	s.data = encoded
+	s.publish(encoded)
 	return next, nil
 }
 

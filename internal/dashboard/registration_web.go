@@ -149,7 +149,7 @@ func (s *Service) invitationSettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Could not load invitations.", http.StatusServiceUnavailable)
 		return
 	}
-	d := v.Store.Snapshot()
+	d := v.Store.current()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_ = inviteTemplate.Execute(w, struct {

@@ -24,7 +24,7 @@ func sharePageTemplate(p Page) pageTemplate {
 }
 
 func (s *Service) exportPageTemplate(w http.ResponseWriter, r *http.Request) {
-	for _, page := range currentViewer(r).Store.Snapshot().Pages {
+	for _, page := range currentViewer(r).Store.current().Pages {
 		if page.ID == r.PathValue("page") {
 			w.Header().Set("Content-Disposition", `attachment; filename="overlook-page.json"`)
 			sendJSON(w, http.StatusOK, sharePageTemplate(page))

@@ -83,6 +83,10 @@ const (
 	forecastTTL     = 15 * time.Minute
 	forecastMaxAge  = 6 * time.Hour
 	forecastTimeout = 15 * time.Second
+	// maxCachedForecasts bounds the forecast cache, at well under 1 KiB a
+	// forecast. It used to hold 96 and dropped a random one, often still
+	// fresh, once a household's widgets named more places than that.
+	maxCachedForecasts = 1024
 )
 
 type forecast struct {
@@ -261,15 +265,33 @@ func (c *connectorService) loadWeather(ctx context.Context, provider ProviderPro
 	}
 	data.UpdatedAt = now
 	c.mu.Lock()
-	if _, alreadyCached := c.cache[key]; len(c.cache) >= 96 && !alreadyCached {
-		for previous := range c.cache {
-			delete(c.cache, previous)
-			break
-		}
+	if _, alreadyCached := c.cache[key]; len(c.cache) >= maxCachedForecasts && !alreadyCached {
+		c.makeRoom(now)
 	}
 	c.cache[key] = cachedForecast{Value: data, Until: now.Add(forecastTTL)}
 	c.mu.Unlock()
 	return data, nil
+}
+
+// makeRoom drops forecasts too old to show even as a fallback, then, while the
+// cache is still full, the one that expires first. The caller holds c.mu.
+func (c *connectorService) makeRoom(now time.Time) {
+	for key, entry := range c.cache {
+		if !now.Before(entry.Value.UpdatedAt.Add(forecastMaxAge)) {
+			delete(c.cache, key)
+		}
+	}
+	for len(c.cache) >= maxCachedForecasts {
+		var victim forecastKey
+		var soonest time.Time
+		first := true
+		for key, entry := range c.cache {
+			if first || entry.Until.Before(soonest) {
+				victim, soonest, first = key, entry.Until, false
+			}
+		}
+		delete(c.cache, victim)
+	}
 }
 
 func retryForecast(err error) bool {

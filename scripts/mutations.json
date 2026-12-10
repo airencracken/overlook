@@ -854,5 +854,85 @@
     "after": "),",
     "package": "./internal/dashboard",
     "run": "^TestImvaultConnectionSchema$"
+  },
+  {
+    "name": "the feed cache holds a household's feeds",
+    "file": "internal/dashboard/feeds.go",
+    "before": "maxCachedFeeds = 512",
+    "after": "maxCachedFeeds = 64",
+    "package": "./internal/dashboard",
+    "run": "^TestFeedCacheHoldsAHouseholdsFeeds$"
+  },
+  {
+    "name": "a full cache drops the value closest to expiring",
+    "file": "internal/dashboard/ttl_cache.go",
+    "before": "if first || entry.until.Before(soonest) {",
+    "after": "if first || entry.until.After(soonest) {",
+    "package": "./internal/dashboard",
+    "run": "^TestTTLCacheEvictsExpiredThenSoonest$"
+  },
+  {
+    "name": "the cache limit holds",
+    "file": "internal/dashboard/ttl_cache.go",
+    "before": "for len(c.entries) >= c.limit {",
+    "after": "for len(c.entries) > c.limit+1 {",
+    "package": "./internal/dashboard",
+    "run": "^TestTTLCacheNeverExceedsItsLimit$"
+  },
+  {
+    "name": "a full forecast cache drops the soonest to expire",
+    "file": "internal/dashboard/connectors.go",
+    "before": "if first || entry.Until.Before(soonest) {",
+    "after": "if first || entry.Until.After(soonest) {",
+    "package": "./internal/dashboard",
+    "run": "^TestForecastCacheDropsTheSoonestToExpire$"
+  },
+  {
+    "name": "forecasts too old to show leave the cache first",
+    "file": "internal/dashboard/connectors.go",
+    "before": "if !now.Before(entry.Value.UpdatedAt.Add(forecastMaxAge)) {",
+    "after": "if entry.Value.UpdatedAt.IsZero() {",
+    "package": "./internal/dashboard",
+    "run": "^TestForecastCacheDropsTheSoonestToExpire$"
+  },
+  {
+    "name": "the forecast cache holds a household's places",
+    "file": "internal/dashboard/connectors.go",
+    "before": "maxCachedForecasts = 1024",
+    "after": "maxCachedForecasts = 96",
+    "package": "./internal/dashboard",
+    "run": "^TestForecastCacheHoldsAHouseholdsPlaces$"
+  },
+  {
+    "name": "adding the shared page copies the readers' pages",
+    "file": "internal/dashboard/shared_page_web.go",
+    "before": "d.Pages = append(slices.Clip(d.Pages), page)",
+    "after": "d.Pages = append(d.Pages, page)",
+    "package": "./internal/dashboard",
+    "run": "^TestReadersShareTheDecodedDashboardWithoutChangingIt$"
+  },
+  {
+    "name": "shared widget changes are marked on a copy",
+    "file": "internal/dashboard/shared_page_web.go",
+    "before": "page.Widgets = slices.Clone(page.Widgets)",
+    "after": "_ = slices.Clone(page.Widgets)",
+    "package": "./internal/dashboard",
+    "run": "^TestReadersShareTheDecodedDashboardWithoutChangingIt$"
+  },
+  {
+    "name": "saved dashboards reach readers",
+    "file": "internal/dashboard/settings.go",
+    "before": "s.publish(encoded)\n\treturn next, nil",
+    "after": "s.data = encoded\n\treturn next, nil",
+    "package": "./internal/dashboard",
+    "run": "^TestReadersShareTheDecodedDashboardWithoutChangingIt$"
+  },
+  {
+    "name": "widget requests reuse the decoded dashboard",
+    "file": "internal/dashboard/shared_page_web.go",
+    "before": "d := v.Store.current()\n\tif page, ok := s.sharedPageFor(v); ok {",
+    "after": "d := v.Store.Snapshot()\n\tif page, ok := s.sharedPageFor(v); ok {",
+    "package": "./internal/dashboard",
+    "run": "^TestWidgetRequestsDoNotDecodeTheDashboard$"
   }
 ]

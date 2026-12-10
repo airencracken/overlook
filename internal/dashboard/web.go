@@ -249,7 +249,7 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 	// Photo cards load HTTPS images in the dashboard browser.
 	w.Header().Set("Content-Security-Policy", strings.Replace(documentPolicy, "img-src 'self';", "img-src 'self' https:;", 1))
 	user := currentViewer(r)
-	dashboard := user.Store.Snapshot()
+	dashboard := user.Store.current()
 	manageInvites := s.accounts != nil && s.accounts.registration != nil && user.accountKey() == s.accounts.registration.adminKey
 	data := struct {
 		Theme          string
@@ -286,7 +286,7 @@ func sendJSON(w http.ResponseWriter, code int, payload any) {
 }
 
 func (s *Service) dashboard(w http.ResponseWriter, r *http.Request) {
-	sendJSON(w, http.StatusOK, currentViewer(r).Store.Snapshot())
+	sendJSON(w, http.StatusOK, currentViewer(r).Store.current())
 }
 
 func (s *Service) export(w http.ResponseWriter, r *http.Request) {
@@ -365,7 +365,7 @@ func (s *Service) places(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, http.StatusBadRequest, map[string]string{"error": "Enter a city or postal code with at least two characters."})
 		return
 	}
-	provider := s.connectors.provider(currentViewer(r).Store.Snapshot().Providers.Places)
+	provider := s.connectors.provider(currentViewer(r).Store.current().Providers.Places)
 	if provider.PlacesURL == "" {
 		sendJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Place search is off or unavailable. You can enter coordinates instead."})
 		return
