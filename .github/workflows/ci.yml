@@ -49,6 +49,8 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
         with:
           go-version-file: go.mod
+      - name: Download pinned modules
+        run: go mod download || exit 1
       - name: Mutations, shard ${{ matrix.shard }} of ${{ matrix.shards }}
         run: |
           runner=$(go list -m -f '{{.Dir}}' github.com/airencracken/comfylib) || exit 1
