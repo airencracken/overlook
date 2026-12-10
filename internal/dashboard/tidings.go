@@ -138,7 +138,11 @@ func (s *Service) tidingsAccount(v viewer) string {
 	return key
 }
 
-var errTidingsRejected = errors.New("Tidings rejected the reading token")
+var (
+	errTidingsRejected = errors.New("reading token rejected by Tidings")
+	errTidingsScope    = errors.New("the Tidings reading token may not read the shelf")
+	errTidingsInsecure = errors.New("reading token refused by Tidings without HTTPS")
+)
 
 func (s *Service) readTidings(ctx context.Context, v viewer, widget Widget) (tidingsShelf, int, string) {
 	account := s.tidingsAccount(v)
@@ -146,8 +150,13 @@ func (s *Service) readTidings(ctx context.Context, v viewer, widget Widget) (tid
 		return tidingsShelf{}, http.StatusNotFound, "No Tidings reading shelf is connected for this account."
 	}
 	data, err := s.tidings.read(ctx, tidingsShelfKey{account, widget.Shelf})
-	if errors.Is(err, errTidingsRejected) {
+	switch {
+	case errors.Is(err, errTidingsRejected):
 		return tidingsShelf{}, http.StatusServiceUnavailable, "Tidings rejected the reading token. Replace it to reconnect."
+	case errors.Is(err, errTidingsScope):
+		return tidingsShelf{}, http.StatusServiceUnavailable, "Your Tidings reading token can no longer read your shelf. Create a new reading token in Tidings and replace it."
+	case errors.Is(err, errTidingsInsecure):
+		return tidingsShelf{}, http.StatusServiceUnavailable, "Tidings accepts reading tokens only over HTTPS or from its own machine, and refused this connection. Check that Overlook reaches Tidings that way, including through any proxy in front of Tidings."
 	}
 	if err != nil {
 		return tidingsShelf{}, http.StatusBadGateway, "Could not reach your Tidings reading shelf. Try refreshing."
@@ -191,8 +200,16 @@ func (c *TidingsConnection) fetch(ctx context.Context, key tidingsShelfKey) (tid
 	}
 	defer response.Body.Close()
 	switch response.StatusCode {
-	case http.StatusUnauthorized, http.StatusForbidden:
+	case http.StatusUnauthorized:
 		return tidingsShelf{}, errTidingsRejected
+	case http.StatusForbidden:
+		// Tidings sends an insufficient_scope challenge to a token without
+		// the route's scope, and a bare 403 to a token that arrived over
+		// plain HTTP from another machine.
+		if strings.Contains(response.Header.Get("WWW-Authenticate"), `error="insufficient_scope"`) {
+			return tidingsShelf{}, errTidingsScope
+		}
+		return tidingsShelf{}, errTidingsInsecure
 	case http.StatusOK:
 		return c.decodeShelf(response.Body, key.shelf)
 	default:

@@ -185,3 +185,36 @@ func TestTidingsConnectionValidatesSecretsAndBlocksRedirects(t *testing.T) {
 		}
 	}
 }
+
+// TestTidingsExplainsEachRefusal tells a revoked token, a token without the
+// shelf scope, and a token Tidings refused for arriving without HTTPS apart.
+func TestTidingsExplainsEachRefusal(t *testing.T) {
+	for _, test := range []struct {
+		name, challenge, says string
+		status                int
+		want                  error
+	}{
+		{"revoked", `Bearer realm="tidings", error="invalid_token"`, "Tidings rejected the reading token", http.StatusUnauthorized, errTidingsRejected},
+		{"without the scope", `Bearer realm="tidings", error="insufficient_scope", scope="read"`, "can no longer read your shelf", http.StatusForbidden, errTidingsScope},
+		{"without HTTPS", "", "only over HTTPS or from its own machine", http.StatusForbidden, errTidingsInsecure},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			connection, _, _ := tidingsTestConnection(t, "https://read.example")
+			connection.client.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
+				header := http.Header{"Content-Type": {"text/plain; charset=utf-8"}}
+				if test.challenge != "" {
+					header.Set("WWW-Authenticate", test.challenge)
+				}
+				return &http.Response{StatusCode: test.status, Header: header, Request: r, Body: io.NopCloser(strings.NewReader("refused\n"))}, nil
+			})
+			if _, err := connection.read(t.Context(), tidingsShelfKey{"owner", "saved"}); err != test.want {
+				t.Fatalf("read: %v, want %v", err, test.want)
+			}
+			service := NewService(terminalStore(t, "owner"), Config{Tidings: connection})
+			_, status, message := service.readTidings(t.Context(), viewer{key: "owner"}, Widget{Shelf: "saved", Limit: 3})
+			if status != http.StatusServiceUnavailable || !strings.Contains(message, test.says) {
+				t.Fatalf("%d %q", status, message)
+			}
+		})
+	}
+}

@@ -1334,5 +1334,13 @@
     "after": "return \"\", \"Imvault did not accept that key.\"",
     "package": "./internal/dashboard",
     "run": "^TestImvaultExplainsAKeyWithoutRead$"
+  },
+  {
+    "name": "a Tidings token without the shelf scope reads as an insecure connection",
+    "file": "internal/dashboard/tidings.go",
+    "before": "\t\t\treturn tidingsShelf{}, errTidingsScope\n",
+    "after": "\t\t\treturn tidingsShelf{}, errTidingsInsecure\n",
+    "package": "./internal/dashboard",
+    "run": "^TestTidingsExplainsEachRefusal$"
   }
 ]
