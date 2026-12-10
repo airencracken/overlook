@@ -256,6 +256,22 @@
     "run": "^TestTerminalRepresentationsAndAccountIsolation$"
   },
   {
+    "name": "terminal tokens need the Bearer scheme",
+    "file": "internal/dashboard/terminal_access.go",
+    "before": "!found || !strings.EqualFold(scheme, \"Bearer\") ||",
+    "after": "!found || !strings.EqualFold(scheme, scheme) ||",
+    "package": "./internal/dashboard",
+    "run": "^TestTerminalTokenRequiresBearerScheme$"
+  },
+  {
+    "name": "a Bearer header carries exactly one token",
+    "file": "internal/dashboard/terminal_access.go",
+    "before": "value == \"\" || strings.ContainsAny(value, \" \\t\")",
+    "after": "value == \"\"",
+    "package": "./internal/dashboard",
+    "run": "^TestBearerTokenOnlyAcceptsTheBearerScheme$"
+  },
+  {
     "name": "leave publisher ANSI payloads in terminal text",
     "file": "internal/dashboard/terminal_render.go",
     "before": "}, ansi.Strip(value))",

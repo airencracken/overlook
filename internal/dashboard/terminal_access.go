@@ -115,12 +115,23 @@ func (s *Service) accountViewer(name string) (viewer, bool) {
 	return viewer{}, false
 }
 
+// bearerToken returns the credential from an Authorization header that uses
+// the Bearer scheme. The scheme name is case-insensitive (RFC 7235), and it
+// must be followed by exactly one space and a single token.
+func bearerToken(header string) (string, bool) {
+	scheme, value, found := strings.Cut(header, " ")
+	if !found || !strings.EqualFold(scheme, "Bearer") || value == "" || strings.ContainsAny(value, " \t") {
+		return "", false
+	}
+	return value, true
+}
+
 func (s *Service) tokenViewer(r *http.Request) (viewer, bool) {
 	if s.terminal == nil || len(r.Header.Values("Authorization")) != 1 {
 		return viewer{}, false
 	}
-	_, value, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	if !tokenShape(value) {
+	value, ok := bearerToken(r.Header.Get("Authorization"))
+	if !ok || !tokenShape(value) {
 		return viewer{}, false
 	}
 	key, _ := s.terminal.lookup(r.Context(), "token", token.Hash(value))
