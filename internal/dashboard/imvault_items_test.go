@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/airencracken/comfylib/token"
 )
 
 func imvaultCollageReply(title string, thumbs ...string) func(*http.Request) *http.Response {
@@ -96,5 +98,49 @@ func TestImvaultCleansAlbumTitles(t *testing.T) {
 				t.Fatalf("title %q, want %q", cover.Title, test.want)
 			}
 		})
+	}
+}
+
+// TestImvaultExplainsAKeyWithoutRead covers Imvault's answer to a key that
+// lacks the read scope: 403 insufficient_scope, both when connecting and
+// when a connected key loses read.
+func TestImvaultExplainsAKeyWithoutRead(t *testing.T) {
+	h := newImvaultHarness(t)
+	insufficient := func(r *http.Request) *http.Response {
+		response := respond(r, http.StatusForbidden, "text/plain; charset=utf-8", "This API key does not allow that.")
+		response.Header.Set("WWW-Authenticate", `Bearer realm="imvault", error="insufficient_scope", scope="read"`)
+		return response
+	}
+	h.upstream.mu.Lock()
+	h.upstream.reply = insufficient
+	h.upstream.mu.Unlock()
+	w := h.connect("alice", token.NewPrefixed("imv").Full)
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "That key cannot view your photos") ||
+		strings.Contains(w.Body.String(), "revoked") {
+		t.Fatalf("connect with a key without read: %d %s", w.Code, w.Body.String())
+	}
+	h.upstream.mu.Lock()
+	h.upstream.reply = nil
+	h.upstream.mu.Unlock()
+	if w := h.connect("alice", h.read["alice"]); w.Code != http.StatusSeeOther {
+		t.Fatalf("connect: %d", w.Code)
+	}
+	h.upstream.mu.Lock()
+	h.upstream.reply = insufficient
+	h.upstream.mu.Unlock()
+	for _, path := range []string{"/api/imvault/pics", "/api/imvault/memories"} {
+		w := h.get(path, "alice")
+		if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "can no longer view your photos") {
+			t.Errorf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+	}
+	// A revoked key still says so.
+	h.upstream.mu.Lock()
+	h.upstream.reply = func(r *http.Request) *http.Response {
+		return respond(r, http.StatusUnauthorized, "application/json", "{}")
+	}
+	h.upstream.mu.Unlock()
+	if w := h.get("/api/imvault/memories", "alice"); w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "no longer accepts your key") {
+		t.Fatalf("revoked: %d %s", w.Code, w.Body.String())
 	}
 }

@@ -1318,5 +1318,21 @@
     "after": "if utf8.RuneCountInString(raw) > 10*sourceMax {",
     "package": "./internal/dashboard",
     "run": "^TestItemTextCleansAndBounds$"
+  },
+  {
+    "name": "an Imvault key without read reads as revoked",
+    "file": "internal/dashboard/imvault.go",
+    "before": "\tcase http.StatusForbidden:\n\t\treturn errImvaultScope\n",
+    "after": "\tcase http.StatusForbidden:\n\t\treturn errImvaultRejected\n",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultExplainsAKeyWithoutRead$"
+  },
+  {
+    "name": "connecting an Imvault key without read says it was revoked",
+    "file": "internal/dashboard/imvault.go",
+    "before": "return \"\", imvaultScopeProblem([]string{})",
+    "after": "return \"\", \"Imvault did not accept that key.\"",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultExplainsAKeyWithoutRead$"
   }
 ]

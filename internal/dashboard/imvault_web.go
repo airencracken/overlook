@@ -42,6 +42,8 @@ func imvaultFailure(err error) (int, string) {
 	switch {
 	case errors.Is(err, errImvaultRejected):
 		return http.StatusServiceUnavailable, "Imvault no longer accepts your key. Connect a new read-only key in Settings."
+	case errors.Is(err, errImvaultScope):
+		return http.StatusServiceUnavailable, "Your Imvault key can no longer view your photos. Connect a new read-only key in Settings."
 	case errors.Is(err, errImvaultMissing):
 		return http.StatusNotFound, "Imvault has no album of yours at that address. Check the album in this widget."
 	case errors.Is(err, errImvaultReply):

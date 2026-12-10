@@ -67,6 +67,7 @@ const (
 var (
 	errImvaultNotConnected = errors.New("no Imvault key is connected")
 	errImvaultRejected     = errors.New("Imvault rejected the key")
+	errImvaultScope        = errors.New("the Imvault key may not read")
 	errImvaultMissing      = errors.New("Imvault has no such album for this key")
 	errImvaultReply        = errors.New("Imvault sent a reply Overlook could not use")
 	errImvaultUnavailable  = errors.New("Imvault is unavailable")
@@ -251,6 +252,9 @@ func (m *Imvault) verify(ctx context.Context, key string) (string, string) {
 	switch {
 	case errors.Is(err, errImvaultRejected):
 		return "", "Imvault did not accept that key. Check that you copied all of it and that it has not expired or been revoked."
+	case errors.Is(err, errImvaultScope):
+		// Imvault answers 403 insufficient_scope to a key without read.
+		return "", imvaultScopeProblem([]string{})
 	case err != nil:
 		return "", "Could not check the key with Imvault. Try again in a moment."
 	case !textOK(me.Username, 64, false, false):
@@ -277,8 +281,10 @@ func (m *Imvault) getJSON(ctx context.Context, key string, address *url.URL, int
 	defer func() { _ = response.Body.Close() }()
 	switch response.StatusCode {
 	case http.StatusOK:
-	case http.StatusUnauthorized, http.StatusForbidden:
+	case http.StatusUnauthorized:
 		return errImvaultRejected
+	case http.StatusForbidden:
+		return errImvaultScope
 	case http.StatusNotFound:
 		return errImvaultMissing
 	default:
@@ -526,8 +532,10 @@ func (m *Imvault) fetchTile(ctx context.Context, key string, thumb imvaultThumb)
 	defer func() { _ = response.Body.Close() }()
 	switch response.StatusCode {
 	case http.StatusOK:
-	case http.StatusUnauthorized, http.StatusForbidden:
+	case http.StatusUnauthorized:
 		return imvaultTile{}, errImvaultRejected
+	case http.StatusForbidden:
+		return imvaultTile{}, errImvaultScope
 	default:
 		return imvaultTile{}, errImvaultUnavailable
 	}
