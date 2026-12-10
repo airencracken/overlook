@@ -157,7 +157,15 @@
     "before": "user != \"\" && slices.Contains(source.Users, user)",
     "after": "user != \"\"",
     "package": "./internal/dashboard",
-    "run": "^Test(TaskSourceAuthorizationAndReload|TerminalTaskAuthorization)$"
+    "run": "^TestTaskSourceAuthorizationAndReload$"
+  },
+  {
+    "name": "terminal task lists follow the source account allowlist",
+    "file": "internal/dashboard/task_sources.go",
+    "before": "user != \"\" && slices.Contains(source.Users, user)",
+    "after": "user != \"\"",
+    "package": "./internal/dashboard",
+    "run": "^TestTerminalTaskAuthorization$"
   },
   {
     "name": "skip update intent check",
