@@ -72,7 +72,7 @@ offer a shared page.
 
 ## Run locally
 
-Build from source with Go 1.26.11 or later.
+Build from source with Go 1.26.12 or later on Go 1.26, or Go 1.27.5 or later on Go 1.27. Earlier patch releases have standard library vulnerabilities.
 
 ```sh
 go build -o overlook ./cmd/overlook
