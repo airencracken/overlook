@@ -514,10 +514,26 @@
   {
     "name": "health checks follow redirects without a limit",
     "file": "internal/dashboard/app_health.go",
-    "before": "if len(via) >= healthRedirectLimit {",
+    "before": "if len(via) > healthRedirectLimit {",
     "after": "if false {",
     "package": "./internal/dashboard",
     "run": "^TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins$"
+  },
+  {
+    "name": "app health follows the third redirect the README promises",
+    "file": "internal/dashboard/app_health.go",
+    "before": "if len(via) > healthRedirectLimit {",
+    "after": "if len(via) >= healthRedirectLimit {",
+    "package": "./internal/dashboard",
+    "run": "^TestAppHealthFollowsExactlyThreeRedirects$"
+  },
+  {
+    "name": "app health stops after three redirects",
+    "file": "internal/dashboard/app_health.go",
+    "before": "if len(via) > healthRedirectLimit {",
+    "after": "if len(via) > healthRedirectLimit+1 {",
+    "package": "./internal/dashboard",
+    "run": "^TestAppHealthFollowsExactlyThreeRedirects$"
   },
   {
     "name": "health checks use the configured path instead of the origin",

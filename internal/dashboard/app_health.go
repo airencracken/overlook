@@ -85,7 +85,8 @@ func newHealthChecker(apps []suite.App) *healthChecker {
 			IdleConnTimeout:        2 * healthTTL,
 		},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= healthRedirectLimit {
+			// via holds every request so far, so three redirects means four.
+			if len(via) > healthRedirectLimit {
 				return errHealthRedirects
 			}
 			first := via[0].URL
