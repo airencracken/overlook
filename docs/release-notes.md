@@ -18,6 +18,8 @@ Add the Folkweave timeline and Songstead queue widgets to see your group’s new
 
 Add the Witmoot unread widget to see how many replies and mentions wait for you, which conversations they are in, and who mentioned you. Connect it in Settings with a Witmoot key; Overlook checks it by reading your first unread page and explains when the forum is in Personal mode. Witmoot sends no post text, and links are rebuilt on the address in `OVERLOOK_APPS`. Curl and SSH show the same list as text. This needs the Witmoot release that adds API keys.
 
+Feed headlines and calendar event names no longer carry invisible characters that reverse or hide the text after them.
+
 This release upgrades `settings.db`. Back up the stopped data directory first. An older Overlook cannot open the upgraded database.
 
 This release uses Comfylib 0.14.0.

@@ -12,6 +12,7 @@ import (
 
 	ical "github.com/aanelson/iCalendar"
 	"github.com/aanelson/iCalendar/recur"
+	"github.com/airencracken/comfylib/plaintext"
 )
 
 const calendarHorizonDays = 90
@@ -150,12 +151,11 @@ func (d *calendarDocument) upcoming(today time.Time, zone *time.Location) ([]age
 		if date < start || date >= end {
 			continue
 		}
-		label := strings.Join(strings.Fields(terminalText(event.Summary(), false)), " ")
+		label := plaintext.Line(terminalText(event.Summary(), false), 160)
 		if label == "" {
 			label = "Untitled event"
 		}
-		runes := []rune(label)
-		entries = append(entries, agendaEntry{AgendaEvent: AgendaEvent{Label: string(runes[:min(len(runes), 160)]), Date: date}, StartsAt: startsAt})
+		entries = append(entries, agendaEntry{AgendaEvent: AgendaEvent{Label: label, Date: date}, StartsAt: startsAt})
 		// Only the first 40 aggregate dates are displayed. These come in
 		// chronological order apart from small differences between zones.
 		if len(entries) >= 128 {

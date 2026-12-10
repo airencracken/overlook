@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/airencracken/comfylib/plaintext"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -37,6 +38,8 @@ type feeds struct {
 
 const (
 	maxFeedHeadlines = 6
+	// maxHeadlineRunes is the longest headline kept from a feed.
+	maxHeadlineRunes = 240
 	// maxCachedFeeds bounds the feed cache. A result holds at most six
 	// headlines of 240 characters and a 2,048-byte address each, so the
 	// cache stays under about 10 MiB even at that worst case. It used to
@@ -225,7 +228,7 @@ func parseFeed(r io.Reader, base *url.URL) ([]Headline, error) {
 	headlines := make([]Headline, 0, maxFeedHeadlines)
 	seen := map[string]bool{}
 	for _, item := range items {
-		title := strings.Join(strings.Fields(item.Title), " ")
+		title := plaintext.Line(item.Title, maxHeadlineRunes)
 		if title == "" {
 			continue
 		}
@@ -247,8 +250,6 @@ func parseFeed(r io.Reader, base *url.URL) ([]Headline, error) {
 			if _, err := webURL(absolute.String()); err != nil {
 				continue
 			}
-			runes := []rune(title)
-			title = string(runes[:min(240, len(runes))])
 			seen[absolute.String()] = true
 			headlines = append(headlines, Headline{title, absolute.String()})
 			break

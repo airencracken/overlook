@@ -1214,5 +1214,29 @@
     "after": "if w.Limit < 0 || w.Limit > witmootPageSize {",
     "package": "./internal/dashboard",
     "run": "^TestWitmootSchemaAndLimits$"
+  },
+  {
+    "name": "feed titles keep bidirectional overrides",
+    "file": "internal/dashboard/feeds.go",
+    "before": "title := plaintext.Line(item.Title, maxHeadlineRunes)",
+    "after": "title := strings.Join(strings.Fields(item.Title+plaintext.Line(\"\", 0)), \" \")",
+    "package": "./internal/dashboard",
+    "run": "^TestFeedTitlesCannotReorderOrHideText$"
+  },
+  {
+    "name": "feed titles are not cut to the headline limit",
+    "file": "internal/dashboard/feeds.go",
+    "before": "title := plaintext.Line(item.Title, maxHeadlineRunes)",
+    "after": "title := plaintext.Line(item.Title, 1<<20)",
+    "package": "./internal/dashboard",
+    "run": "^TestFeedTitlesCannotReorderOrHideText$"
+  },
+  {
+    "name": "agenda labels are not cut to one short line",
+    "file": "internal/dashboard/calendar_ical.go",
+    "before": "label := plaintext.Line(terminalText(event.Summary(), false), 160)",
+    "after": "label := strings.Join(strings.Fields(terminalText(event.Summary(), false)+plaintext.Line(\"\", 0)), \" \")",
+    "package": "./internal/dashboard",
+    "run": "^TestCalendarLabelsAreOneShortLine$"
   }
 ]
