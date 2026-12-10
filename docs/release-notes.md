@@ -6,6 +6,8 @@ Terminal tokens now work only in an `Authorization: Bearer` header, with one spa
 
 A plain `go build` now reports a development version, such as `dev+1a2b3c4d5e6f`, instead of an old release number. Release builds still report their version.
 
+A note, checklist item, title, or other text with a control character now asks you to remove it, instead of saying the text is too long.
+
 Add the App health widget to see whether each app in `OVERLOOK_APPS` is up, how quickly it answered, and why it is down. Overlook checks only the configured origins and shares one result with every account for a minute. It also works in curl and SSH.
 
 This release upgrades `settings.db`. Back up the stopped data directory first. An older Overlook cannot open the upgraded database.

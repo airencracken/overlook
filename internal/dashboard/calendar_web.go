@@ -92,7 +92,7 @@ func (s *Service) editCalendarConnection(account string, r *http.Request) (int, 
 	switch {
 	case err == nil:
 		return http.StatusOK, ""
-	case errors.Is(err, errCalendarLabel), errors.Is(err, errCalendarAddress):
+	case errors.Is(err, errCalendarLabel), errors.Is(err, errCalendarControl), errors.Is(err, errCalendarAddress):
 		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, errCalendarMissing):
 		return http.StatusNotFound, err.Error()

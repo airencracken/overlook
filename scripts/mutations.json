@@ -240,6 +240,38 @@
     "run": "^TestValidation$"
   },
   {
+    "name": "control characters in widget text get their own message",
+    "file": "internal/dashboard/store.go",
+    "before": "if controlText(value, multiline) {\n\t\treturn errors.New(controlMessage(field, multiline))",
+    "after": "if false {\n\t\treturn errors.New(controlMessage(field, multiline))",
+    "package": "./internal/dashboard",
+    "run": "^TestControlCharactersAreNotReportedAsLength$"
+  },
+  {
+    "name": "control character messages say notes keep line breaks",
+    "file": "internal/dashboard/store.go",
+    "before": "if multiline {\n\t\treturn \"remove control characters from \"",
+    "after": "if false {\n\t\treturn \"remove control characters from \"",
+    "package": "./internal/dashboard",
+    "run": "^TestControlCharactersAreNotReportedAsLength$"
+  },
+  {
+    "name": "terminal credential names explain control characters",
+    "file": "internal/dashboard/credential_web.go",
+    "before": "if controlText(label, false) {\n\t\treturn \"\", \"Remove line breaks",
+    "after": "if false {\n\t\treturn \"\", \"Remove line breaks",
+    "package": "./internal/dashboard",
+    "run": "^TestSettingsLabelsExplainControlCharacters$"
+  },
+  {
+    "name": "the note editor shows the control character message",
+    "file": "internal/dashboard/store.go",
+    "before": "return checkText(w.Text, 5000, true, true, \"the note\", \"use up to 5,000 characters per note\")",
+    "after": "if !textOK(w.Text, 5000, true, true) {\n\t\t\treturn errors.New(\"use up to 5,000 characters per note\")\n\t\t}",
+    "package": "./internal/dashboard",
+    "run": "^TestNoteControlCharacterMessageReachesTheEditor$"
+  },
+  {
     "name": "terminal tokens are accepted by every HTTP route",
     "file": "internal/dashboard/web.go",
     "before": "if terminal && strings.HasPrefix(strings.ToLower(r.Header.Get(\"Authorization\")), \"bearer \") {",

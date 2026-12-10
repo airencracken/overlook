@@ -84,6 +84,9 @@ func (s *Service) editCredential(r *http.Request, name string) (secret, message 
 		return "", "", http.StatusOK
 	}
 	label := strings.TrimSpace(r.PostForm.Get("label"))
+	if controlText(label, false) {
+		return "", "Remove line breaks, tabs, and other control characters from the name.", http.StatusBadRequest
+	}
 	if !textOK(label, 64, false, false) {
 		return "", "Enter a name up to 64 characters.", http.StatusBadRequest
 	}

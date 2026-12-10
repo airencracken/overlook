@@ -57,8 +57,8 @@ func validateAgenda(w Widget) error {
 		return errors.New("choose an IANA time zone for the agenda")
 	}
 	for _, event := range w.Events {
-		if !textOK(event.Label, 80, false, false) {
-			return errors.New("name each date using up to 80 characters")
+		if err := checkText(event.Label, 80, false, false, "the date name", "name each date using up to 80 characters"); err != nil {
+			return err
 		}
 		if _, err := time.Parse(time.DateOnly, event.Date); err != nil || len(event.Date) != 10 || event.Date < "0001-01-01" {
 			return errors.New("choose a valid date for each event")
@@ -137,8 +137,11 @@ type Photo struct {
 }
 
 func validatePhoto(photo *Photo) error {
-	if photo == nil || !textOK(photo.Description, 200, false, false) {
+	if photo == nil {
 		return errors.New("describe the photo using up to 200 characters")
+	}
+	if err := checkText(photo.Description, 200, false, false, "the photo description", "describe the photo using up to 200 characters"); err != nil {
+		return err
 	}
 	address, err := webURL(photo.ImageURL)
 	if err != nil || address.Scheme != "https" {

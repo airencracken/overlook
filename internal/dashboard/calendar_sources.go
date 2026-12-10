@@ -29,6 +29,10 @@ var (
 	errCalendarLimit   = errors.New("You can connect up to eight calendars.")
 	errCalendarAddress = errors.New("Enter a public HTTPS or webcal calendar address.")
 	errCalendarLabel   = errors.New("Enter a calendar name up to 64 characters.")
+	// errCalendarControl refuses a name with a control character, which is
+	// not a length problem.
+	errCalendarControl = errors.New( //nolint:staticcheck // ST1005: user-facing sentence.
+		"Remove line breaks, tabs, and other control characters from the calendar name.")
 )
 
 func calendarAddress(raw string) (*url.URL, error) {
@@ -67,6 +71,9 @@ func (c *CalendarConnections) sources(ctx context.Context, account string) ([]ca
 // The dashboard and its portable export contain only the generated IDs.
 func (c *CalendarConnections) update(ctx context.Context, account, action, id, label, address string) error {
 	if action == "save" {
+		if controlText(label, false) {
+			return errCalendarControl
+		}
 		if !textOK(label, 64, false, false) {
 			return errCalendarLabel
 		}

@@ -124,12 +124,39 @@ func decode(r io.Reader) (Dashboard, error) {
 }
 
 func textOK(value string, max int, allowEmpty, multiline bool) bool {
-	if (!allowEmpty && strings.TrimSpace(value) == "") || utf8.RuneCountInString(value) > max || !utf8.ValidString(value) {
+	if (!allowEmpty && strings.TrimSpace(value) == "") || utf8.RuneCountInString(value) > max {
 		return false
 	}
-	return !strings.ContainsFunc(value, func(r rune) bool {
+	return !controlText(value, multiline)
+}
+
+// controlText reports text that is not valid UTF-8 or holds a control
+// character. Multiline text may hold line breaks and tabs.
+func controlText(value string, multiline bool) bool {
+	return !utf8.ValidString(value) || strings.ContainsFunc(value, func(r rune) bool {
 		return unicode.IsControl(r) && !(multiline && (r == '\n' || r == '\r' || r == '\t'))
 	})
+}
+
+// controlMessage tells a person which characters to remove from field.
+func controlMessage(field string, multiline bool) string {
+	if multiline {
+		return "remove control characters from " + field + "; line breaks and tabs are fine"
+	}
+	return "remove line breaks, tabs, and other control characters from " + field
+}
+
+// checkText accepts what textOK accepts. A refused value gets the message
+// that fits it: which characters to remove from field, or limit for text
+// that is empty or too long.
+func checkText(value string, max int, allowEmpty, multiline bool, field, limit string) error {
+	if controlText(value, multiline) {
+		return errors.New(controlMessage(field, multiline))
+	}
+	if !textOK(value, max, allowEmpty, multiline) {
+		return errors.New(limit)
+	}
+	return nil
 }
 
 // webURL is also used for links read from publishers. Dashboard links may
@@ -178,6 +205,9 @@ func validate(d Dashboard) error {
 // validatePage checks one page and records its page and widget IDs in ids.
 // The shared page passes a stricter widget check.
 func validatePage(page Page, ids map[string]bool, check func(Widget) error) error {
+	if controlText(page.Name, false) {
+		return errors.New(controlMessage("the page name", false))
+	}
 	if !idPattern.MatchString(page.ID) || ids[page.ID] || !textOK(page.Name, 48, false, false) ||
 		page.Columns < 1 || page.Columns > 4 || len(page.Widgets) > 24 {
 		return errors.New("invalid page name, layout, or widget count")
@@ -190,6 +220,9 @@ func validatePage(page Page, ids map[string]bool, check func(Widget) error) erro
 	}
 	ids[page.ID] = true
 	for _, widget := range page.Widgets {
+		if controlText(widget.Title, false) {
+			return errors.New(controlMessage("the widget title", false))
+		}
 		if !idPattern.MatchString(widget.ID) || ids[widget.ID] || !textOK(widget.Title, 60, false, false) {
 			return errors.New("invalid or repeated widget")
 		}
@@ -217,24 +250,22 @@ func validateWidget(w Widget) error {
 			return errors.New("use up to 30 links per widget")
 		}
 		for _, link := range w.Links {
-			if !textOK(link.Label, 80, false, false) {
-				return errors.New("give each link a name")
+			if err := checkText(link.Label, 80, false, false, "the link name", "give each link a name of up to 80 characters"); err != nil {
+				return err
 			}
 			if _, err := webURL(link.URL); err != nil {
 				return err
 			}
 		}
 	case "notes":
-		if !textOK(w.Text, 5000, true, true) {
-			return errors.New("use up to 5,000 characters per note")
-		}
+		return checkText(w.Text, 5000, true, true, "the note", "use up to 5,000 characters per note")
 	case "tasks":
 		if len(w.Tasks) > 40 {
 			return errors.New("use up to 40 checklist items")
 		}
 		for _, task := range w.Tasks {
-			if !textOK(task.Text, 160, false, false) {
-				return errors.New("checklist items need between 1 and 160 characters")
+			if err := checkText(task.Text, 160, false, false, "the checklist item", "checklist items need between 1 and 160 characters"); err != nil {
+				return err
 			}
 		}
 	case "clock":

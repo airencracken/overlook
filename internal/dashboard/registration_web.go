@@ -171,6 +171,9 @@ func (reg *registration) editInviteSettings(r *http.Request, label, days string)
 			return "", "Could not save registration settings.", http.StatusInternalServerError
 		}
 	case "create":
+		if controlText(label, false) {
+			return "", "Remove line breaks, tabs, and other control characters from the label.", http.StatusUnprocessableEntity
+		}
 		if !textOK(label, 64, true, false) {
 			return "", "Enter a label up to 64 characters.", http.StatusUnprocessableEntity
 		}

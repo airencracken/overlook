@@ -181,6 +181,9 @@ func (s *Service) sharedResult(w http.ResponseWriter, r *http.Request, d sharedD
 type sharedInvalid struct{ error }
 
 func checkSharedWidget(widget Widget) error {
+	if controlText(widget.Title, false) {
+		return sharedInvalid{errors.New(controlMessage("the widget title", false))}
+	}
 	if !idPattern.MatchString(widget.ID) || !textOK(widget.Title, 60, false, false) {
 		return sharedInvalid{errors.New("invalid or repeated widget")}
 	}
@@ -257,8 +260,8 @@ func (s *Service) sharedSettings(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, http.StatusForbidden, map[string]string{"error": "Only the Overlook admin can change the shared page settings."})
 		return
 	}
-	if !textOK(body.Name, 48, false, false) {
-		s.sharedResult(w, r, sharedDocument{}, sharedInvalid{errors.New("name the shared page with up to 48 characters")})
+	if err := checkText(body.Name, 48, false, false, "the shared page name", "name the shared page with up to 48 characters"); err != nil {
+		s.sharedResult(w, r, sharedDocument{}, sharedInvalid{err})
 		return
 	}
 	d, err := s.shared.Configure(r.Context(), body.Enabled, body.Name)

@@ -28,8 +28,8 @@ func validateHeadlines(sources []Link, limit int) error {
 	}
 	seen := make(map[string]bool, len(sources))
 	for _, source := range sources {
-		if !textOK(source.Label, 80, false, false) {
-			return errors.New("give each feed a name")
+		if err := checkText(source.Label, 80, false, false, "the feed name", "give each feed a name of up to 80 characters"); err != nil {
+			return err
 		}
 		address, err := feedAddress(source.URL)
 		if err != nil {
