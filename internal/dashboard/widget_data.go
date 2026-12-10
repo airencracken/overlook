@@ -100,6 +100,8 @@ func (s *Service) readWidget(ctx context.Context, v viewer, d Dashboard, page Pa
 		result.Data, result.status, result.Error = s.readFolkweave(ctx, v, widget)
 	case "songstead":
 		result.Data, result.status, result.Error = s.readSongstead(ctx, v, widget)
+	case "witmoot":
+		result.Data, result.status, result.Error = s.readWitmoot(ctx, v, widget)
 	case "agenda":
 		result.Data = s.readUpcomingDates(ctx, v, widget, now)
 	case "timer":
@@ -187,6 +189,7 @@ func (s *Service) widgetJSON(w http.ResponseWriter, r *http.Request, kind string
 			"agenda": "Upcoming dates widget not found", "tidings": "Tidings widget not found",
 			"app-health": "App health widget not found", "imvault": "Imvault widget not found",
 			"folkweave": "Folkweave widget not found", "songstead": "Songstead widget not found",
+			"witmoot": "Witmoot widget not found",
 		}
 		sendJSON(w, http.StatusNotFound, map[string]string{"error": message[kind]})
 		return

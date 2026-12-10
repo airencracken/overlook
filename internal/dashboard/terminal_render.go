@@ -177,6 +177,8 @@ func widgetLines(widget widgetData, width int) string {
 		return folkweaveLines(data)
 	case songsteadQueue:
 		return songsteadLines(data)
+	case witmootUnread:
+		return witmootLines(data)
 	case agendaData:
 		fmt.Fprintf(&b, "Today  %s (%s)\n", data.Today, data.TimeZone)
 		for _, event := range data.Events {

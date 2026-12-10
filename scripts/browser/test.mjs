@@ -58,6 +58,7 @@ const server = spawn(binary, ['-addr', '127.0.0.1:0', '-data-dir', data], {
       { id: 'imvault', url: 'https://imvault.example.com/photo' },
       { id: 'folkweave', url: 'https://people.example.com' },
       { id: 'songstead', url: 'https://music.example.com' },
+      { id: 'witmoot', url: 'https://forum.example.com' },
     ]),
   },
   stdio: ['ignore', 'ignore', 'pipe'],
@@ -209,7 +210,7 @@ try {
   page.on('request', trackGalleryTraffic);
   await openGallery();
   const previewNames = ['Quick links', 'Notes', 'Checklist', 'Task list', 'Clock', 'Weather', 'RSS or Atom feed',
-    'Headlines', 'Tidings reading shelf', 'Imvault photos', 'Folkweave timeline', 'Songstead queue', 'Calendar', 'Countdown', 'Upcoming dates', 'Timer', 'Photo', 'Map', 'Directions', 'Comfyware apps', 'App health'];
+    'Headlines', 'Tidings reading shelf', 'Imvault photos', 'Folkweave timeline', 'Songstead queue', 'Witmoot unread', 'Calendar', 'Countdown', 'Upcoming dates', 'Timer', 'Photo', 'Map', 'Directions', 'Comfyware apps', 'App health'];
   for (const name of previewNames) {
     const tile = gallery.getByRole('button', { name, exact: true });
     assert.equal(await tile.locator('.gallery-preview').count(), 1);
@@ -823,6 +824,27 @@ try {
   await queueCard.getByText('Listen again', { exact: true }).waitFor();
   assert.equal(await queueCard.getByText('Listen later', { exact: true }).count(), 0);
   assert.equal(await queueCard.getByRole('link', { name: '5 more in your queue', exact: true }).getAttribute('href'), 'https://music.example.com/queue');
+  let personal = false;
+  await page.route('**/api/witmoot/*', (route) => personal
+    ? route.fulfill({ status: 503, json: { error: 'This Witmoot is in Personal mode, so only its owners can read it. Overlook can show your unread replies once an owner turns Personal mode off.' } })
+    : route.fulfill({ json: { conversations: 6, replies: 11, mentions: 1, unreadUrl: 'https://forum.example.com/recent/unread',
+      mentionsUrl: 'https://forum.example.com/recent/mentions',
+      threads: [{ title: 'Sunday <b>lunch</b>', board: 'The kitchen table', unread: 4, url: 'https://forum.example.com/topics/12?page=2#post-310' }],
+      mentioned: [{ title: 'Garden plans', board: 'Outdoors', author: 'sam', createdAt: '2026-12-09T18:04:00Z', url: 'https://forum.example.com/topics/15#post-311' }] } }));
+  await addWidget('Witmoot unread');
+  assert.equal(await page.getByLabel('Conversations to show').inputValue(), '5');
+  const forum = await saveWidget('Witmoot unread');
+  await forum.getByText('11 unread replies in 6 conversations, 1 mention', { exact: true }).waitFor();
+  assert.equal(await forum.getByRole('link', { name: 'Sunday <b>lunch</b>', exact: true }).getAttribute('href'), 'https://forum.example.com/topics/12?page=2#post-310');
+  assert.equal(await forum.locator('b').count(), 0);
+  await forum.getByText('4 new', { exact: true }).waitFor();
+  assert.equal(await forum.getByRole('link', { name: 'sam mentioned you in Garden plans', exact: true }).getAttribute('href'), 'https://forum.example.com/topics/15#post-311');
+  assert.equal(await forum.getByRole('link', { name: '5 more in Unread replies', exact: true }).getAttribute('href'), 'https://forum.example.com/recent/unread');
+  personal = true;
+  await forum.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await forum.getByText(/in Personal mode/).waitFor();
+  assert.equal(await forum.getByRole('link', { name: 'Witmoot settings', exact: true }).getAttribute('href'), '/settings/witmoot');
+  assert.equal(await forum.locator('.hub-summary').isHidden(), true);
   await assertAccessible();
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 900 });
@@ -832,9 +854,11 @@ try {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   assert.equal(await page.getByRole('link', { name: 'Folkweave connection', exact: true }).getAttribute('href'), '/settings/folkweave');
   assert.equal(await page.getByRole('link', { name: 'Songstead connection', exact: true }).getAttribute('href'), '/settings/songstead');
+  assert.equal(await page.getByRole('link', { name: 'Witmoot connection', exact: true }).getAttribute('href'), '/settings/witmoot');
   await page.keyboard.press('Escape');
   for (const [app, name, keys, prefix] of [['folkweave', 'Folkweave', 'https://people.example.com/account/api-keys', 'fwk'],
-    ['songstead', 'Songstead', 'https://music.example.com/account', 'sgs']]) {
+    ['songstead', 'Songstead', 'https://music.example.com/account', 'sgs'],
+    ['witmoot', 'Witmoot', 'https://forum.example.com/account', 'wit']]) {
     await page.goto(`${origin}/settings/${app}`);
     await page.getByRole('heading', { name: `${name} connection`, exact: true }).waitFor();
     assert.equal(await page.getByRole('link', { name: 'API keys', exact: true }).getAttribute('href'), keys);
@@ -856,7 +880,7 @@ try {
   await page.getByRole('heading', { name: 'Fridge door', exact: true, level: 1 }).waitFor();
   await page.getByText('Shared with everyone signed in', { exact: true }).waitFor();
   await openGallery();
-  for (const name of ['Tidings reading shelf', 'Task list', 'Imvault photos', 'Folkweave timeline', 'Songstead queue']) {
+  for (const name of ['Tidings reading shelf', 'Task list', 'Imvault photos', 'Folkweave timeline', 'Songstead queue', 'Witmoot unread']) {
     assert.equal(await gallery.getByRole('button', { name, exact: true }).count(), 0, `${name} is offered on the shared page`);
   }
   await gallery.getByRole('button', { name: 'Checklist', exact: true }).click();

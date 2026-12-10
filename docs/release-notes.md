@@ -16,6 +16,8 @@ Dashboards with many feeds and forecasts load much faster. Overlook now keeps up
 
 Add the Folkweave timeline and Songstead queue widgets to see your group’s newest posts and the start of your listening queue. Connect each in Settings with a key that can only read; Overlook refuses a key that can do more. Each account uses its own key, which stays on the server, and Folkweave photos reach the browser re-encoded through Overlook. The cards say when a key was revoked or the app cannot be reached, and curl and SSH show them as text. This needs the Folkweave and Songstead releases that add their read-only API keys.
 
+Add the Witmoot unread widget to see how many replies and mentions wait for you, which conversations they are in, and who mentioned you. Connect it in Settings with a Witmoot key; Overlook checks it by reading your first unread page and explains when the forum is in Personal mode. Witmoot sends no post text, and links are rebuilt on the address in `OVERLOOK_APPS`. Curl and SSH show the same list as text. This needs the Witmoot release that adds API keys.
+
 This release upgrades `settings.db`. Back up the stopped data directory first. An older Overlook cannot open the upgraded database.
 
 This release uses Comfylib 0.14.0.

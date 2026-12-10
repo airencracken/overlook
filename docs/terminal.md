@@ -60,7 +60,10 @@ and counts of `photos`, `clips`, and `replies`, plus `edited`, `poll`, `event`
 `thumbnail` address), and `repostOf` when they apply. Songstead `data` has the
 queue `total`, its `url`, and `items`, each with `position`, `title`, `artist`,
 `service`, `serviceName`, `link`, `status` (`saved` or `revisit`), and
-`statusName`. Shared page widgets add `changed`,
+`statusName`. Witmoot `data` has the `conversations`, `replies`, and
+`mentions` counts, `unreadUrl` and `mentionsUrl`, `threads` (each with
+`title`, `board`, `unread`, and `url`), and `mentioned` (each with `title`,
+`board`, `author`, `createdAt`, and `url`). Shared page widgets add `changed`,
 with the name of the account that last edited it in `by` and the time in `at`.
 The shared page is marked `"shared": true` in the `pages` index. A page response includes its
 `id`, `title`, a `pages` index, and a `widgets` array. A page can still

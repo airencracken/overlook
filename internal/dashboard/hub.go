@@ -23,7 +23,8 @@ import (
 )
 
 // Hub widgets show one member's own data from another Comfyware app: the
-// Folkweave group timeline and the Songstead listening queue. They follow the
+// Folkweave group timeline, the Songstead listening queue, and Witmoot's
+// unread replies and mentions. They follow the
 // Imvault widget's design. Each member pastes a key from their own account,
 // and Overlook keeps it only when the app reports that the key can do exactly
 // one thing: read. Keys stay in settings.db and on the server. Overlook asks
@@ -61,6 +62,10 @@ type hubApp struct {
 	// report a key's scopes.
 	probe      []string
 	probeQuery string
+	// forbidden, when set, is shown for a 403 whose JSON error is
+	// "forbidden": the app accepted the key but does not let the member read
+	// at the moment, as distinct from a key without the read scope.
+	forbidden string
 }
 
 var (
@@ -68,13 +73,17 @@ var (
 		shows: "group timeline"}
 	songsteadHub = hubApp{id: "songstead", name: "Songstead", scheme: "sgs", keysPath: []string{"account"},
 		shows: "listening queue", probe: []string{"api", "v1", "queue"}, probeQuery: "limit=1"}
-	hubApps = []hubApp{folkweaveHub, songsteadHub}
+	witmootHub = hubApp{id: "witmoot", name: "Witmoot", scheme: "wit", keysPath: []string{"account"},
+		shows: "unread replies and mentions", probe: []string{"api", "v1", "unread"}, probeQuery: "page=1",
+		forbidden: "This Witmoot is in Personal mode, so only its owners can read it. Overlook can show your unread replies once an owner turns Personal mode off."}
+	hubApps = []hubApp{folkweaveHub, songsteadHub, witmootHub}
 )
 
 var (
 	errHubNotConnected = errors.New("no key is connected")
 	errHubRejected     = errors.New("the app rejected the key")
 	errHubScope        = errors.New("the key may not read")
+	errHubForbidden    = errors.New("the app does not let the member read now")
 	errHubMissing      = errors.New("the app has no such route")
 	errHubReply        = errors.New("the app sent a reply Overlook could not use")
 	errHubUnavailable  = errors.New("the app is unavailable")
@@ -252,6 +261,8 @@ func (c *hubClient) verify(ctx context.Context, key string) (string, string) {
 		return "", name + " did not accept that key. Check that you copied all of it and that it has not been revoked."
 	case errors.Is(err, errHubScope):
 		return "", c.scopeProblem([]string{})
+	case errors.Is(err, errHubForbidden):
+		return "", c.app.forbidden
 	case err != nil, !textOK(me.Username, 64, false, false):
 		return "", "Could not check the key with " + name + ". Try again in a moment."
 	}
@@ -275,6 +286,8 @@ func (c *hubClient) probeProblem(ctx context.Context, key string) string {
 		return c.app.name + " did not accept that key. Check that you copied all of it and that it has not been revoked."
 	case errors.Is(err, errHubScope):
 		return c.scopeProblem([]string{})
+	case errors.Is(err, errHubForbidden):
+		return c.app.forbidden
 	default:
 		return "Could not check the key with " + c.app.name + ". Try again in a moment."
 	}
@@ -294,6 +307,9 @@ func (c *hubClient) getJSON(ctx context.Context, key string, address *url.URL, i
 	}
 	defer func() { _ = response.Body.Close() }()
 	if err := hubStatus(response.StatusCode); err != nil {
+		if errors.Is(err, errHubScope) && c.app.forbidden != "" && hubRefusal(response) == "forbidden" {
+			return errHubForbidden
+		}
 		return err
 	}
 	if media, _, err := mime.ParseMediaType(response.Header.Get("Content-Type")); err != nil || media != "application/json" {
@@ -304,6 +320,22 @@ func (c *hubClient) getJSON(ctx context.Context, key string, address *url.URL, i
 		return errHubReply
 	}
 	return nil
+}
+
+// hubRefusal reads the error code from a JSON refusal such as
+// {"error":"forbidden"}, or "" when there is none.
+func hubRefusal(response *http.Response) string {
+	if media, _, err := mime.ParseMediaType(response.Header.Get("Content-Type")); err != nil || media != "application/json" {
+		return ""
+	}
+	var refusal struct {
+		Error string `json:"error"`
+	}
+	raw, err := io.ReadAll(io.LimitReader(response.Body, 4<<10))
+	if err != nil || json.Unmarshal(raw, &refusal) != nil {
+		return ""
+	}
+	return refusal.Error
 }
 
 // hubStatus maps an app's answer to the widget's error states.
@@ -347,6 +379,8 @@ func hubFailure(app hubApp, err error) (int, string) {
 		return http.StatusServiceUnavailable, app.name + " no longer accepts your key. It may have been revoked. Connect a new read-only key in Settings."
 	case errors.Is(err, errHubScope):
 		return http.StatusServiceUnavailable, "Your " + app.name + " key can no longer read your " + app.shows + ". Connect a new read-only key in Settings."
+	case errors.Is(err, errHubForbidden):
+		return http.StatusServiceUnavailable, app.forbidden
 	case errors.Is(err, errHubMissing):
 		return http.StatusBadGateway, app.name + " does not offer this widget yet. Update " + app.name + " to show your " + app.shows + "."
 	case errors.Is(err, errHubReply):

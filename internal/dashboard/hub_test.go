@@ -27,19 +27,22 @@ import (
 
 const hubSite = "https://overlook.example"
 
-// fakeHubApp answers like Folkweave's or Songstead's API, as their docs/api.md
+// fakeHubApp answers like Folkweave's, Songstead's, or Witmoot's API, as their docs/api.md
 // describe it on branch big-release, for the keys it knows.
 type fakeHubApp struct {
 	t       *testing.T
-	app     string // "folkweave" or "songstead"
+	app     string // "folkweave", "songstead", or "witmoot"
 	server  *httptest.Server
 	mu      sync.Mutex
 	scopes  map[string][]string // key -> scopes
 	users   map[string]string   // key -> username
 	revoked map[string]bool
-	posts   int // timeline posts, or songs in the queue
-	calls   atomic.Int32
-	photos  atomic.Int32
+	posts   int // timeline posts, songs in the queue, or unread conversations
+	// personal puts a fake Witmoot in Personal mode, where members who are
+	// not owners may not read.
+	personal bool
+	calls    atomic.Int32
+	photos   atomic.Int32
 	// override replaces the answer for a path when set.
 	override func(w http.ResponseWriter, r *http.Request) bool
 	photo    []byte
@@ -54,7 +57,7 @@ func newFakeHubApp(t *testing.T, app string) *fakeHubApp {
 }
 
 func (f *fakeHubApp) key(username string, scopes ...string) string {
-	scheme := map[string]string{"folkweave": "fwk", "songstead": "sgs"}[f.app]
+	scheme := map[string]string{"folkweave": "fwk", "songstead": "sgs", "witmoot": "wit"}[f.app]
 	key := token.NewPrefixed(scheme).Full
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -62,11 +65,14 @@ func (f *fakeHubApp) key(username string, scopes ...string) string {
 	return key
 }
 
-func (f *fakeHubApp) refuse(w http.ResponseWriter, status int, challenge string) {
-	w.Header().Set("WWW-Authenticate", challenge)
-	w.Header().Set("Content-Type", "application/json")
+func (f *fakeHubApp) refuse(w http.ResponseWriter, status int, challenge, code string) {
+	if challenge != "" {
+		w.Header().Set("WWW-Authenticate", challenge)
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	_, _ = w.Write([]byte(`{"error":"refused"}`))
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": code, "message": "refused"})
 }
 
 func (f *fakeHubApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -76,10 +82,11 @@ func (f *fakeHubApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	realm := `Bearer realm="` + f.app + `"`
 	knownPaths := map[string]bool{"/api/v1/queue": f.app == "songstead", "/api/v1/me": f.app == "folkweave",
-		"/api/v1/timeline": f.app == "folkweave"}
+		"/api/v1/timeline": f.app == "folkweave", "/api/v1/unread": f.app == "witmoot"}
 	isPhoto := f.app == "folkweave" && strings.HasPrefix(r.URL.Path, "/photos/")
 	if !knownPaths[r.URL.Path] && !isPhoto {
-		// Songstead answers unknown paths with plain text before any key check.
+		// Songstead and Witmoot answer unknown paths with plain text before
+		// any key check.
 		http.NotFound(w, r)
 		return
 	}
@@ -100,13 +107,16 @@ func (f *fakeHubApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case scheme != "Bearer" || key == "":
-		f.refuse(w, http.StatusUnauthorized, realm)
+		f.refuse(w, http.StatusUnauthorized, realm, "unauthorized")
 		return
 	case !known || revoked:
-		f.refuse(w, http.StatusUnauthorized, realm+`, error="invalid_token"`)
+		f.refuse(w, http.StatusUnauthorized, realm+`, error="invalid_token"`, "invalid_token")
 		return
 	case !slices.Contains(scopes, "read"):
-		f.refuse(w, http.StatusForbidden, realm+`, error="insufficient_scope", scope="read"`)
+		f.refuse(w, http.StatusForbidden, realm+`, error="insufficient_scope", scope="read"`, "insufficient_scope")
+		return
+	case f.personal:
+		f.refuse(w, http.StatusForbidden, "", "forbidden")
 		return
 	}
 	query, err := url.ParseQuery(r.URL.RawQuery)
@@ -128,7 +138,44 @@ func (f *fakeHubApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(f.queue(username, limit))
+	case "/api/v1/unread":
+		page, pageErr := strconv.Atoi(query.Get("page"))
+		if err != nil || len(query) != 1 || len(query["page"]) != 1 || pageErr != nil || page < 1 || page > 10000 {
+			f.refuse(w, http.StatusBadRequest, "", "invalid_request")
+			return
+		}
+		_ = json.NewEncoder(w).Encode(f.unread(username, page))
 	}
+}
+
+// unread answers one page of Witmoot's unread replies and mentions. Links
+// name another origin, as WITMOOT_BASE_URL may, to show Overlook rebuilds
+// them.
+func (f *fakeHubApp) unread(username string, page int) map[string]any {
+	replies, mentions := []map[string]any{}, []map[string]any{}
+	start := (page - 1) * 20
+	for i := start; i < min(f.posts, start+20); i++ {
+		id := 12 + i
+		replies = append(replies, map[string]any{"conversation_id": id, "title": username + " topic " + strconv.Itoa(i), "board_id": 1,
+			"board": "The kitchen table", "unread": i + 1,
+			"url": fmt.Sprintf("https://forum.example/base/topics/%d?page=2#post-%d", id, 300+i)})
+		if i < 2 {
+			mentions = append(mentions, map[string]any{"post_id": 400 + i, "conversation_id": id, "title": username + " topic " + strconv.Itoa(i),
+				"board_id": 1, "board": "The kitchen table", "author": "sam", "created_at": "2026-12-09T18:04:00Z",
+				"url": fmt.Sprintf("https://forum.example/base/topics/%d#post-%d", id, 400+i)})
+		}
+	}
+	var next any
+	if f.posts > start+20 {
+		next = page + 1
+	}
+	total := 0
+	for i := range f.posts {
+		total += i + 1
+	}
+	return map[string]any{"page": page, "next_page": next,
+		"counts":  map[string]any{"conversations": f.posts, "replies": total, "mentions": min(f.posts, 2)},
+		"replies": replies, "mentions": mentions}
 }
 
 func (f *fakeHubApp) timeline(username string, limit int) map[string]any {
@@ -193,14 +240,15 @@ func newHubHarness(t *testing.T) *hubHarness {
 		data := store.Snapshot()
 		data.Pages[0].Widgets = append(data.Pages[0].Widgets,
 			Widget{ID: "group", Kind: "folkweave", Title: "Group", Limit: 5},
-			Widget{ID: "music", Kind: "songstead", Title: "Music", Limit: 2})
+			Widget{ID: "music", Kind: "songstead", Title: "Music", Limit: 2},
+			Widget{ID: "forum", Kind: "witmoot", Title: "Forum", Limit: 2})
 		if _, err := store.Save(data); err != nil {
 			t.Fatal(err)
 		}
 		h.accounts.users[name] = account{key: name, store: store}
 	}
 	var apps []suite.App
-	for _, app := range []string{"folkweave", "songstead"} {
+	for _, app := range []string{"folkweave", "songstead", "witmoot"} {
 		fake := newFakeHubApp(t, app)
 		h.apps[app] = fake
 		apps = append(apps, suite.App{ID: app, URL: fake.server.URL + "/"})
@@ -366,7 +414,7 @@ func TestSongsteadKeysAreCheckedByTheirDocumentedRefusals(t *testing.T) {
 
 func (h *hubHarness) connectAll() {
 	h.t.Helper()
-	for _, app := range []string{"folkweave", "songstead"} {
+	for _, app := range []string{"folkweave", "songstead", "witmoot"} {
 		for _, user := range []string{"alice", "guest"} {
 			if w := h.connect(app, user, h.keys[app+"/"+user]); w.Code != http.StatusSeeOther {
 				h.t.Fatalf("connect %s for %s: %d %s", app, user, w.Code, w.Body.String())
@@ -612,7 +660,7 @@ func TestHubAccountsNeverSeeEachOthersData(t *testing.T) {
 	h.connectAll()
 	for _, user := range []string{"alice", "guest"} {
 		other := map[string]string{"alice": "guest", "guest": "alice"}[user]
-		for _, path := range []string{"/api/folkweave/group", "/api/songstead/music"} {
+		for _, path := range []string{"/api/folkweave/group", "/api/songstead/music", "/api/witmoot/forum"} {
 			body := h.get(path, user).Body.String()
 			if !strings.Contains(body, user+" ") || strings.Contains(body, other+" ") {
 				t.Fatalf("%s at %s saw the wrong account: %s", user, path, body)
@@ -625,7 +673,7 @@ func TestHubAccountsNeverSeeEachOthersData(t *testing.T) {
 }
 
 func TestHubWidgetsStayOffTheSharedPage(t *testing.T) {
-	for _, kind := range []string{"folkweave", "songstead"} {
+	for _, kind := range []string{"folkweave", "songstead", "witmoot"} {
 		if sharedWidgetKind(kind) {
 			t.Fatalf("%s may go on the shared page", kind)
 		}
@@ -646,14 +694,14 @@ func TestHubWidgetsStayOffTheSharedPage(t *testing.T) {
 
 func TestHubSettingsRequireIntentAndSignIn(t *testing.T) {
 	h := newHubHarness(t)
-	for _, app := range []string{"folkweave", "songstead"} {
+	for _, app := range []string{"folkweave", "songstead", "witmoot"} {
 		bad := url.Values{"csrf": {token.SessionCSRF(h.cookies["guest"].Value, hubCSRFPurpose+app)}, "key": {h.keys[app+"/alice"]}}
 		r := httptest.NewRequest(http.MethodPost, hubSite+"/settings/"+app+"/connect", strings.NewReader(bad.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		if w := h.do(r, "alice"); w.Code != http.StatusForbidden {
 			t.Fatalf("%s accepted another session's CSRF: %d", app, w.Code)
 		}
-		other := map[string]string{"folkweave": "songstead", "songstead": "folkweave"}[app]
+		other := map[string]string{"folkweave": "songstead", "songstead": "witmoot", "witmoot": "folkweave"}[app]
 		cross := url.Values{"csrf": {token.SessionCSRF(h.cookies["alice"].Value, hubCSRFPurpose+other)}, "key": {h.keys[app+"/alice"]}}
 		r = httptest.NewRequest(http.MethodPost, hubSite+"/settings/"+app+"/connect", strings.NewReader(cross.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -683,6 +731,10 @@ func TestHubRoutesExist(t *testing.T) {
 		{http.MethodGet, "/api/folkweave/group", 200},
 		{http.MethodGet, "/api/songstead/music", 200},
 		{http.MethodGet, "/api/folkweave/group/photos/0", 200},
+		{http.MethodGet, "/settings/witmoot", 200},
+		{http.MethodPost, "/settings/witmoot/connect", 403},
+		{http.MethodGet, "/api/witmoot/forum", 200},
+		{http.MethodGet, "/api/witmoot/group", 404},
 		{http.MethodGet, "/api/folkweave/missing", 404},
 		{http.MethodDelete, "/api/folkweave/group", 405},
 		{http.MethodPut, "/settings/songstead", 405},
@@ -704,7 +756,7 @@ func TestHubRoutesExist(t *testing.T) {
 		}
 	}
 	home := h.get("/", "alice").Body.String()
-	if !strings.Contains(home, `data-hubs="folkweave songstead"`) {
+	if !strings.Contains(home, `data-hubs="folkweave songstead witmoot"`) {
 		t.Fatal("the dashboard does not offer the hub widgets")
 	}
 }

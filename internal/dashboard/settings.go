@@ -33,7 +33,8 @@ var sharedPageSchema string
 //go:embed settings_imvault.sql
 var imvaultSchema string
 
-// Version 4 adds each account's read-only Folkweave and Songstead keys.
+// Version 4 adds each account's read-only Folkweave, Songstead, and Witmoot
+// keys.
 //
 //go:embed settings_hub.sql
 var hubSchema string

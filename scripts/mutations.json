@@ -946,8 +946,8 @@
   {
     "name": "a Songstead key refused for scope is not stored",
     "file": "internal/dashboard/hub.go",
-    "before": "case errors.Is(err, errHubScope):\n\t\treturn c.scopeProblem([]string{})\n\tdefault:",
-    "after": "case errors.Is(err, errHubScope):\n\t\treturn \"\"\n\tdefault:",
+    "before": "case errors.Is(err, errHubScope):\n\t\treturn c.scopeProblem([]string{})\n\tcase errors.Is(err, errHubForbidden):\n\t\treturn c.app.forbidden\n\tdefault:",
+    "after": "case errors.Is(err, errHubScope):\n\t\treturn \"\"\n\tcase errors.Is(err, errHubForbidden):\n\t\treturn c.app.forbidden\n\tdefault:",
     "package": "./internal/dashboard",
     "run": "^TestSongsteadKeysAreCheckedByTheirDocumentedRefusals$"
   },
@@ -1070,5 +1070,149 @@
     "after": "fmt.Fprintf(&b, \"%d. %s (%s) [%s]\\n   %s\\n\", song.Position, title, terminalText(song.ServiceName, false), song.Status,",
     "package": "./internal/dashboard",
     "run": "^TestHubWidgetsInTheTerminal$"
+  },
+  {
+    "name": "Witmoot keys are checked against the first unread page",
+    "file": "internal/dashboard/hub.go",
+    "before": "shows: \"unread replies and mentions\", probe: []string{\"api\", \"v1\", \"unread\"}, probeQuery: \"page=1\",",
+    "after": "shows: \"unread replies and mentions\",",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootKeysAreCheckedByTheirDocumentedRefusals$"
+  },
+  {
+    "name": "Personal mode is reported as a missing scope",
+    "file": "internal/dashboard/hub.go",
+    "before": "if errors.Is(err, errHubScope) && c.app.forbidden != \"\" && hubRefusal(response) == \"forbidden\" {",
+    "after": "if false {",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootErrorsAreExplained$"
+  },
+  {
+    "name": "every app's forbidden refusal means Personal mode",
+    "file": "internal/dashboard/hub.go",
+    "before": "if errors.Is(err, errHubScope) && c.app.forbidden != \"\" && hubRefusal(response) == \"forbidden\" {",
+    "after": "if errors.Is(err, errHubScope) && hubRefusal(response) == \"forbidden\" {",
+    "package": "./internal/dashboard",
+    "run": "^TestOnlyWitmootReadsAForbiddenRefusalAsPersonalMode$"
+  },
+  {
+    "name": "a forbidden refusal is read without its JSON type",
+    "file": "internal/dashboard/hub.go",
+    "before": "func hubRefusal(response *http.Response) string {\n\tif media, _, err := mime.ParseMediaType(response.Header.Get(\"Content-Type\")); err != nil || media != \"application/json\" {",
+    "after": "func hubRefusal(response *http.Response) string {\n\tif media, _, err := mime.ParseMediaType(response.Header.Get(\"Content-Type\")); err != nil && media != \"application/json\" {",
+    "package": "./internal/dashboard",
+    "run": "^TestOnlyWitmootReadsAForbiddenRefusalAsPersonalMode$"
+  },
+  {
+    "name": "connecting in Personal mode is not explained",
+    "file": "internal/dashboard/hub.go",
+    "before": "\tcase errors.Is(err, errHubForbidden):\n\t\treturn c.app.forbidden\n\tdefault:",
+    "after": "\tdefault:",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootKeysAreCheckedByTheirDocumentedRefusals$"
+  },
+  {
+    "name": "Witmoot replies may be a later page",
+    "file": "internal/dashboard/hub_witmoot.go",
+    "before": "if reply.Page == nil || *reply.Page != 1 ||",
+    "after": "if reply.Page == nil ||",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootAdversarialReplies$/^second_page$"
+  },
+  {
+    "name": "Witmoot pages may hold more than twenty replies",
+    "file": "internal/dashboard/hub_witmoot.go",
+    "before": "len(reply.Replies) > witmootPageSize ||",
+    "after": "len(reply.Replies) > 10*witmootPageSize ||",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootAdversarialReplies$/^too_many_replies$"
+  },
+  {
+    "name": "Witmoot links may name another conversation",
+    "file": "internal/dashboard/hub_witmoot.go",
+    "before": "!strings.HasSuffix(link.Path, \"/topics/\"+strconv.FormatInt(conversation, 10)) ||",
+    "after": "!strings.Contains(link.Path, \"/topics/\") ||",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootAdversarialReplies$/^link_to_another_topic$"
+  },
+  {
+    "name": "Witmoot mention links may point at another post",
+    "file": "internal/dashboard/hub_witmoot.go",
+    "before": "if match == nil || (post != 0 && match[1] != strconv.FormatInt(post, 10)) {",
+    "after": "if match == nil {",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootAdversarialReplies$/^mention_of_another_post$"
+  },
+  {
+    "name": "Witmoot links may carry any query",
+    "file": "internal/dashboard/hub_witmoot.go",
+    "before": "case err != nil || len(query) > 1 || (len(query) == 1 && len(query[\"page\"]) != 1):",
+    "after": "case err != nil:",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootAdversarialReplies$/^link_with_an_extra_query$"
+  },
+  {
+    "name": "Witmoot links keep the reply's origin",
+    "file": "internal/dashboard/hub_witmoot.go",
+    "before": "\trebuilt.Fragment = match[0]\n\treturn rebuilt.String(), true",
+    "after": "\trebuilt.Fragment = match[0]\n\t_ = rebuilt\n\treturn link.String(), true",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootWidgetContract$"
+  },
+  {
+    "name": "Witmoot conversations may repeat",
+    "file": "internal/dashboard/hub_witmoot.go",
+    "before": "if !ok || seen[raw.ConversationID] ||",
+    "after": "if !ok ||",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootAdversarialReplies$/^repeated_conversation$"
+  },
+  {
+    "name": "Witmoot mention times need not be RFC 3339",
+    "file": "internal/dashboard/hub_witmoot.go",
+    "before": "if !ok || err != nil || raw.PostID < 1 ||",
+    "after": "if !ok || (err != nil && false) || raw.PostID < 1 ||",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootAdversarialReplies$/^mention_with_a_local_time$"
+  },
+  {
+    "name": "the Witmoot widget limit is ignored",
+    "file": "internal/dashboard/hub_witmoot.go",
+    "before": "\tu.Threads = u.Threads[:min(limit, len(u.Threads)):min(limit, len(u.Threads))]",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootWidgetsShareOnePage$"
+  },
+  {
+    "name": "Witmoot titles are not cleaned for terminals",
+    "file": "internal/dashboard/hub_witmoot.go",
+    "before": "fmt.Fprintf(&b, \"- %s (%s): %s\\n  %s\\n\", terminalText(thread.Title, false),",
+    "after": "fmt.Fprintf(&b, \"- %s (%s): %s\\n  %s\\n\", thread.Title,",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootTerminalLines$"
+  },
+  {
+    "name": "the hub table refuses Witmoot keys",
+    "file": "internal/dashboard/settings_hub.sql",
+    "before": "WHEN 'witmoot' THEN 'wit_' ELSE '' END",
+    "after": "ELSE '' END",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootSchemaAndLimits$"
+  },
+  {
+    "name": "the hub table accepts any prefix for an app without one",
+    "file": "internal/dashboard/settings_hub.sql",
+    "before": "WHEN 'witmoot' THEN 'wit_' ELSE '' END",
+    "after": "END",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootSchemaAndLimits$"
+  },
+  {
+    "name": "Witmoot widgets need at least one conversation",
+    "file": "internal/dashboard/hub_web.go",
+    "before": "if w.Limit < 1 || w.Limit > witmootPageSize {",
+    "after": "if w.Limit < 0 || w.Limit > witmootPageSize {",
+    "package": "./internal/dashboard",
+    "run": "^TestWitmootSchemaAndLimits$"
   }
 ]

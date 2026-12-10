@@ -478,3 +478,4 @@ dialog::backdrop { background: #0c172aaa; }
 .hub-event { margin: 0; font-size: .88rem; }
 .hub-photo { display: block; width: 100%; max-width: 20rem; height: auto; max-height: 14rem; object-fit: cover; border-radius: .45rem; background: var(--soft); }
 .hub-list a { overflow-wrap: anywhere; }
+.hub-summary { margin: 0 0 .5rem; color: var(--muted); font-size: .9rem; }

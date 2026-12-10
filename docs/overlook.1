@@ -59,10 +59,13 @@ The server reads Imvault with the key, which is kept in settings.db and never sh
 The Folkweave timeline and Songstead queue cards show your newest group posts and the start of your listening queue. Include the app in OVERLOOK_APPS with an HTTPS or HTTP loopback IP address.
 Create a key with only the Read permission in the app and paste it in Settings, Folkweave connection or Songstead connection. Overlook refuses a key that can do more, and checks Songstead keys by the refusals Songstead documents until it reports permissions.
 Keys are kept in settings.db. Folkweave photos are re-encoded and served from Overlook.
+.PP
+The Witmoot unread card shows your unread replies and mentions, without what the posts say. Include Witmoot in OVERLOOK_APPS, create a Read key under Your account, API keys, and paste it in Settings, Witmoot connection.
+Overlook checks the key by reading your first unread page, and says when a Witmoot in Personal mode lets only its owners read.
 .SH "SHARED HOUSEHOLD PAGE"
 With named accounts, the admin turns on the shared page in Settings and can rename it or turn it off. Turning it off keeps its widgets.
 Everyone signed in sees it as the last tab and can edit its widgets, columns, location, and time zone.
-It offers widgets with their own content, not the Tidings reading shelf, Imvault photos, the Folkweave timeline, the Songstead queue, task lists, or calendar connections.
+It offers widgets with their own content, not the Tidings reading shelf, Imvault photos, the Folkweave timeline, the Songstead queue, Witmoot unread, task lists, or calendar connections.
 Each widget saves on its own. If someone else saved the same widget first, Overlook keeps their change and asks you to try again.
 In terminal views the page ID is shared. The admin can download and restore it from Settings.
 .SH "PAGE LOCATIONS AND TIME ZONES"

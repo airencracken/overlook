@@ -2,24 +2,27 @@
 
 import { button, element, field, input } from './dom.js';
 
-// Folkweave and Songstead widgets read the member's own account through a
+// Folkweave, Songstead, and Witmoot widgets read the member's own account through a
 // read-only key kept by Overlook. Everything they show is plain text.
 
 const postTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const eventTime = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+const appNames = { folkweave: 'Folkweave', songstead: 'Songstead', witmoot: 'Witmoot' };
 
 function limitEditor(app, noun, max, fallback) {
   return (container, widget) => {
     const limit = input({ type: 'number', min: '1', max: String(max), required: '', value: widget.limit ?? fallback });
     container.append(field(`${noun} to show`, limit),
       element('p', { class: 'help' }, 'Read with the key connected in ',
-        element('a', { href: `/settings/${app}` }, `${app === 'folkweave' ? 'Folkweave' : 'Songstead'} settings`), '. Only you see it.'));
+        element('a', { href: `/settings/${app}` }, `${appNames[app]} settings`), '. Only you see it.'));
     return () => ({ limit: limit.valueAsNumber });
   };
 }
 
 export const folkweaveEditor = limitEditor('folkweave', 'Posts', 20, 5);
 export const songsteadEditor = limitEditor('songstead', 'Songs', 20, 5);
+export const witmootEditor = limitEditor('witmoot', 'Conversations', 20, 5);
 
 function plural(n, one, many) {
   return n === 1 ? `1 ${one}` : `${n} ${many}`;
@@ -65,16 +68,34 @@ function queueSong(song) {
   return element('li', {}, title, meta);
 }
 
+function unreadThread(thread) {
+  return element('li', {}, element('a', { href: thread.url, rel: 'noreferrer' }, thread.title),
+    element('div', { class: 'tidings-story-meta' }, element('span', {}, thread.board), element('span', {}, `${thread.unread} new`)));
+}
+
+function unreadMention(mention) {
+  const created = new Date(mention.createdAt);
+  return element('li', { class: 'hub-mention' }, element('a', { href: mention.url, rel: 'noreferrer' }, `${mention.author} mentioned you in ${mention.title}`),
+    element('div', { class: 'tidings-story-meta' }, element('span', {}, mention.board),
+      element('time', { datetime: created.toISOString() }, postTime.format(created))));
+}
+
+function unreadSummary(data) {
+  if (!data.conversations && !data.mentions) return '';
+  return `${plural(data.replies, 'unread reply', 'unread replies')} in ${plural(data.conversations, 'conversation', 'conversations')}, ${plural(data.mentions, 'mention', 'mentions')}`;
+}
+
 // hubWidget loads one widget's JSON and draws it, with the same loading,
 // error and refresh behaviour as the other connector widgets.
-function hubWidget({ app, name, label, empty, draw }) {
+function hubWidget({ app, name, label, empty, draw, summary = () => '' }) {
   return (container, widget) => {
     const status = element('p', { class: 'empty', role: 'status' });
+    const lead = element('p', { class: 'hub-summary', hidden: '' });
     const list = element('ul', { class: 'headlines hub-list', 'aria-label': label });
     const link = element('a', { rel: 'noreferrer', hidden: '' }, `Open ${name}`);
     const settings = element('a', { href: `/settings/${app}`, hidden: '' }, `${name} settings`);
     const refresh = button('Refresh', load);
-    container.append(status, list, element('div', { class: 'connector-actions' }, link, settings, refresh));
+    container.append(status, lead, list, element('div', { class: 'connector-actions' }, link, settings, refresh));
 
     async function load() {
       refresh.disabled = true;
@@ -90,7 +111,9 @@ function hubWidget({ app, name, label, empty, draw }) {
         }
         const { items, more } = draw(data);
         list.replaceChildren(...items);
-        link.href = data.url;
+        lead.textContent = summary(data);
+        lead.hidden = !lead.textContent;
+        link.href = data.url ?? data.unreadUrl;
         link.textContent = more || `Open ${name}`;
         link.hidden = false;
         settings.hidden = true;
@@ -98,6 +121,7 @@ function hubWidget({ app, name, label, empty, draw }) {
         status.hidden = items.length > 0;
       } catch {
         list.replaceChildren();
+        lead.hidden = true;
         link.hidden = true;
         settings.hidden = false;
         status.textContent = failure;
@@ -120,5 +144,13 @@ export const songsteadWidget = hubWidget({
   draw: (data) => ({
     items: data.items.map(queueSong),
     more: data.total > data.items.length ? `${data.total - data.items.length} more in your queue` : 'Open your queue',
+  }),
+});
+
+export const witmootWidget = hubWidget({
+  app: 'witmoot', name: 'Witmoot', label: 'Unread replies', empty: 'Nothing unread in Witmoot.', summary: unreadSummary,
+  draw: (data) => ({
+    items: [...data.threads.map(unreadThread), ...data.mentioned.map(unreadMention)],
+    more: data.conversations > data.threads.length ? `${data.conversations - data.threads.length} more in Unread replies` : 'Open Unread replies',
   }),
 });

@@ -9,7 +9,7 @@ import { taskList, taskListEditor } from './task-lists.js';
 import { dailyEditors, dailyRenderers } from './daily-widgets.js';
 import { tidingsEditor, tidingsWidget } from './tidings.js';
 import { imvaultEditor, imvaultWidget } from './imvault.js';
-import { folkweaveEditor, folkweaveWidget, songsteadEditor, songsteadWidget } from './hubs.js';
+import { folkweaveEditor, folkweaveWidget, songsteadEditor, songsteadWidget, witmootEditor, witmootWidget } from './hubs.js';
 import { appHealthEditor, appHealthWidget } from './app-health.js';
 
 const dateFormats = new Map();
@@ -156,6 +156,7 @@ const editors = {
   imvault: imvaultEditor,
   folkweave: folkweaveEditor,
   songstead: songsteadEditor,
+  witmoot: witmootEditor,
   'app-health': appHealthEditor,
   calendar: () => () => ({}),
   countdown: countdownEditor,
@@ -305,6 +306,7 @@ const renderers = {
   imvault: imvaultWidget,
   folkweave: folkweaveWidget,
   songstead: songsteadWidget,
+  witmoot: witmootWidget,
   'app-health': appHealthWidget,
   feed: headlines,
   headlines,

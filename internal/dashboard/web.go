@@ -38,8 +38,8 @@ type Config struct {
 	Calendars   *CalendarConnections
 	// Imvault reads each account's photos with its own read-only key.
 	Imvault *Imvault
-	// Hubs reads each account's Folkweave timeline and Songstead queue with
-	// its own read-only keys.
+	// Hubs reads each account's Folkweave timeline, Songstead queue, and
+	// Witmoot unread replies with its own read-only keys.
 	Hubs *Hubs
 	// Shared is the household page. It is offered only with named accounts.
 	Shared *SharedPage

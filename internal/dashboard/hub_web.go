@@ -65,6 +65,19 @@ func (s *Service) readSongstead(ctx context.Context, v viewer, widget Widget) (s
 	return queue, http.StatusOK, ""
 }
 
+func (s *Service) readWitmoot(ctx context.Context, v viewer, widget Widget) (witmootUnread, int, string) {
+	client, conn, status, message := s.hubConnection(ctx, v, witmootHub)
+	if message != "" {
+		return witmootUnread{}, status, message
+	}
+	unread, err := client.unread(ctx, conn.key)
+	if err != nil {
+		status, message := hubFailure(witmootHub, err)
+		return witmootUnread{}, status, message
+	}
+	return unread.limited(widget.Limit), http.StatusOK, ""
+}
+
 // folkweavePhoto serves the thumbnail of one post in the viewer's own widget.
 // The widget is looked up in the viewer's dashboard and read with the
 // viewer's key, so another account asking for the same address gets only its
@@ -219,6 +232,10 @@ func validateHubWidget(w Widget) error {
 	case songsteadHub.id:
 		if w.Limit < 1 || w.Limit > songsteadMaxItems {
 			return fmt.Errorf("show between 1 and %d songs", songsteadMaxItems)
+		}
+	case witmootHub.id:
+		if w.Limit < 1 || w.Limit > witmootPageSize {
+			return fmt.Errorf("show between 1 and %d conversations", witmootPageSize)
 		}
 	}
 	return nil

@@ -283,7 +283,7 @@ func validateWidget(w Widget) error {
 		}
 	case "imvault":
 		return validateImvaultWidget(w)
-	case "folkweave", "songstead":
+	case "folkweave", "songstead", "witmoot":
 		return validateHubWidget(w)
 	case "agenda":
 		return validateAgenda(w)
