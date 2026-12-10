@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -20,36 +19,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/airencracken/comfylib/health"
 	"github.com/airencracken/comfylib/suite"
 )
 
 type healthFixture struct {
 	checker *healthChecker
-	mu      sync.Mutex
-	dialed  []string
 }
 
-func (f *healthFixture) dials() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return slices.Clone(f.dialed)
-}
-
-// newHealthFixture uses a short timeout and records every address dialed.
+// newHealthFixture uses a short timeout.
 func newHealthFixture(t *testing.T, apps ...suite.App) *healthFixture {
 	t.Helper()
 	f := &healthFixture{checker: newHealthChecker(apps)}
-	f.checker.timeout = 300 * time.Millisecond
-	transport := f.checker.client.Transport.(*http.Transport)
-	transport.ResponseHeaderTimeout = f.checker.timeout
-	dial := transport.DialContext
-	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
-		f.mu.Lock()
-		f.dialed = append(f.dialed, address)
-		f.mu.Unlock()
-		return dial(ctx, network, address)
-	}
-	t.Cleanup(transport.CloseIdleConnections)
+	f.checker.setTimeout(300 * time.Millisecond)
 	return f
 }
 
@@ -62,7 +44,7 @@ func healthyServer(t *testing.T, hits *atomic.Int64, version string) *httptest.S
 			return
 		}
 		if version != "" {
-			w.Header().Set(healthVersionHeader, version)
+			w.Header().Set(health.VersionHeader, version)
 		}
 		_, _ = w.Write([]byte("ok\n"))
 	}))
@@ -92,12 +74,12 @@ func TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins(t *testing.T) {
 		reason  string
 	}{
 		{name: "healthy with a version", up: true, version: "0.9.0", handler: func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set(healthVersionHeader, "0.9.0")
+			w.Header().Set(health.VersionHeader, "0.9.0")
 			_, _ = w.Write([]byte("ok\n"))
 		}},
 		{name: "healthy without a version", up: true, handler: func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) }},
 		{name: "unsafe version header", up: true, handler: func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set(healthVersionHeader, "1.0 <script>"+strings.Repeat("x", 40))
+			w.Header().Set(health.VersionHeader, "1.0 <script>"+strings.Repeat("x", 40))
 			_, _ = w.Write([]byte("ok"))
 		}},
 		{name: "configured with a path", up: true, handler: func(w http.ResponseWriter, r *http.Request) {
@@ -176,15 +158,6 @@ func TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins(t *testing.T) {
 			if got.Up != (got.ResponseMS > 0) {
 				t.Fatalf("response time %d for up=%v", got.ResponseMS, got.Up)
 			}
-			want := hostOf(address)
-			if scenario.url != "" && scenario.handler != nil {
-				want = hostOf(strings.TrimSuffix(address, scenario.url))
-			}
-			for _, dialed := range f.dials() {
-				if dialed != want {
-					t.Fatalf("contacted %s, configured %s", dialed, want)
-				}
-			}
 		})
 	}
 	if internalHits.Load() != 0 {
@@ -241,8 +214,7 @@ func TestAppHealthConcurrentReadersShareOneCheck(t *testing.T) {
 	// requests until the test binary times out.
 	defer release()
 	f := newHealthFixture(t, suite.App{ID: "folkweave", URL: server.URL})
-	f.checker.timeout = 5 * time.Second
-	f.checker.client.Transport.(*http.Transport).ResponseHeaderTimeout = 5 * time.Second
+	f.checker.setTimeout(5 * time.Second)
 	// A reader that gives up does not cancel the check for everyone else.
 	impatient, cancel := context.WithCancel(t.Context())
 	results := make(chan appHealthData, 16)

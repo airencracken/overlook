@@ -12,8 +12,13 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/airencracken/comfylib/health"
 	"github.com/airencracken/comfylib/suite"
 )
+
+// documentedRedirects is how many redirects the README says app health
+// follows.
+const documentedRedirects = 3
 
 // redirectChain answers /healthz after n same-origin redirects.
 func redirectChain(t *testing.T, n int, hits *atomic.Int64) *httptest.Server {
@@ -34,12 +39,12 @@ func redirectChain(t *testing.T, n int, hits *atomic.Int64) *httptest.Server {
 // TestAppHealthFollowsExactlyThreeRedirects checks the boundary the README
 // promises: three same-origin redirects are followed, and a fourth is not.
 func TestAppHealthFollowsExactlyThreeRedirects(t *testing.T) {
-	for redirects := 0; redirects <= healthRedirectLimit+2; redirects++ {
+	for redirects := 0; redirects <= documentedRedirects+2; redirects++ {
 		var hits atomic.Int64
 		server := redirectChain(t, redirects, &hits)
 		fixture := newHealthFixture(t, suite.App{ID: "folkweave", URL: server.URL})
 		result := fixture.checker.check(t.Context(), fixture.checker.apps[0])
-		wantUp := redirects <= healthRedirectLimit
+		wantUp := redirects <= documentedRedirects
 		if result.Up != wantUp {
 			t.Fatalf("%d redirects: up=%v, want %v (%s)", redirects, result.Up, wantUp, result.Reason)
 		}
@@ -47,12 +52,12 @@ func TestAppHealthFollowsExactlyThreeRedirects(t *testing.T) {
 			t.Fatalf("%d redirects gave %q", redirects, result.Reason)
 		}
 		// Overlook never asks for more than the first request and three redirects.
-		if want := int64(min(redirects, healthRedirectLimit) + 1); hits.Load() != want {
+		if want := int64(min(redirects, documentedRedirects) + 1); hits.Load() != want {
 			t.Fatalf("%d redirects made %d requests, want %d", redirects, hits.Load(), want)
 		}
 	}
-	if healthRedirectLimit != 3 {
-		t.Fatal("the README promises three redirects")
+	if health.MaxRedirects != documentedRedirects {
+		t.Fatal("comfylib's health client no longer follows the three redirects the README promises")
 	}
 }
 

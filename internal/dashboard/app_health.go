@@ -8,37 +8,24 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
-	"net"
-	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/airencracken/comfylib/health"
 	"github.com/airencracken/comfylib/suite"
 )
 
 // The App health widget checks the Comfyware apps in OVERLOOK_APPS. Only
 // those operator-configured origins are contacted, at /healthz, and one
 // cached result is shared by every account. Nothing is stored or kept past
-// the cache lifetime.
+// the cache lifetime. comfylib's health client does the request: it never
+// uses a proxy, follows at most three redirects within the same origin, as
+// the README promises, and reads at most 64 bytes of body.
 const (
-	healthTTL           = 60 * time.Second
-	healthTimeout       = 3 * time.Second
-	healthBodyLimit     = 64
-	healthRedirectLimit = 3
-	// healthVersionHeader is read when an app chooses to publish its version
-	// on its health response. Current Comfyware releases do not send it.
-	healthVersionHeader = "Comfyware-Version"
-)
-
-var (
-	errHealthOffOrigin = errors.New("redirected off the configured origin")
-	errHealthRedirects = errors.New("too many redirects")
-	healthVersion      = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$`)
+	healthTTL     = 60 * time.Second
+	healthTimeout = 3 * time.Second
 )
 
 type appHealth struct {
@@ -58,7 +45,7 @@ type appHealthData struct {
 
 type healthChecker struct {
 	apps    []suite.App
-	client  *http.Client
+	client  *health.Client
 	now     func() time.Time
 	ttl     time.Duration
 	timeout time.Duration
@@ -70,33 +57,15 @@ type healthChecker struct {
 }
 
 func newHealthChecker(apps []suite.App) *healthChecker {
-	h := &healthChecker{apps: apps, now: time.Now, ttl: healthTTL, timeout: healthTimeout, up: map[string]bool{}}
-	dialer := &net.Dialer{Timeout: healthTimeout}
-	h.client = &http.Client{
-		Transport: &http.Transport{
-			// Health checks go straight to the configured origin, never a proxy.
-			Proxy:                  nil,
-			DialContext:            dialer.DialContext,
-			TLSHandshakeTimeout:    healthTimeout,
-			ResponseHeaderTimeout:  healthTimeout,
-			MaxResponseHeaderBytes: 16 << 10,
-			DisableCompression:     true,
-			MaxIdleConnsPerHost:    1,
-			IdleConnTimeout:        2 * healthTTL,
-		},
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			// via holds every request so far, so three redirects means four.
-			if len(via) > healthRedirectLimit {
-				return errHealthRedirects
-			}
-			first := via[0].URL
-			if req.URL.Scheme != first.Scheme || req.URL.Host != first.Host {
-				return errHealthOffOrigin
-			}
-			return nil
-		},
-	}
+	h := &healthChecker{apps: apps, now: time.Now, ttl: healthTTL, up: map[string]bool{}}
+	h.setTimeout(healthTimeout)
 	return h
+}
+
+// setTimeout bounds each check, including redirects and the body.
+func (h *healthChecker) setTimeout(timeout time.Duration) {
+	h.timeout = timeout
+	h.client = health.NewClient(health.ClientOptions{Timeout: timeout, UserAgent: "Overlook health check"})
 }
 
 // read returns a result no older than the cache lifetime. Concurrent readers
@@ -149,59 +118,37 @@ func (h *healthChecker) checkAll(ctx context.Context) appHealthData {
 
 func (h *healthChecker) check(ctx context.Context, app suite.App) appHealth {
 	result := appHealth{ID: app.ID, Name: app.Name(), URL: app.URL}
-	configured, err := url.Parse(app.URL)
-	if err != nil {
-		result.Reason = "The configured address is invalid."
-		return result
-	}
-	target := url.URL{Scheme: configured.Scheme, Host: configured.Host, Path: "/healthz"}
-	ctx, cancel := context.WithTimeout(ctx, h.timeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
-	if err != nil {
-		result.Reason = "The configured address is invalid."
-		return result
-	}
-	req.Header.Set("User-Agent", "Overlook health check")
-	started := time.Now()
-	response, err := h.client.Do(req)
+	answer, err := h.client.Check(ctx, app.URL)
 	if err != nil {
 		result.Reason = h.failure(err)
 		return result
 	}
-	defer func() { _ = response.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(response.Body, healthBodyLimit+1))
-	elapsed := time.Since(started)
-	switch {
-	case err != nil:
-		result.Reason = h.failure(err)
-	case len(body) > healthBodyLimit:
-		result.Reason = "The health response was larger than expected."
-	case response.StatusCode != http.StatusOK:
-		result.Reason = fmt.Sprintf("The app answered with HTTP %d.", response.StatusCode)
-	case strings.TrimSpace(string(body)) != "ok":
-		result.Reason = "The health endpoint gave an unexpected answer."
-	default:
-		result.Up = true
-		result.ResponseMS = max(1, elapsed.Milliseconds())
-		if version := response.Header.Get(healthVersionHeader); healthVersion.MatchString(version) {
-			result.Version = version
-		}
-	}
+	result.Up = true
+	result.ResponseMS = max(1, answer.Elapsed.Milliseconds())
+	result.Version = answer.Version
 	return result
 }
 
 // failure gives a plain reason without echoing addresses or response data.
 func (h *healthChecker) failure(err error) string {
+	var status *health.StatusError
 	var certificate *tls.CertificateVerificationError
 	var unknown x509.UnknownAuthorityError
 	var hostname x509.HostnameError
 	var timeout interface{ Timeout() bool }
 	switch {
-	case errors.Is(err, errHealthOffOrigin):
+	case errors.Is(err, health.ErrOrigin):
+		return "The configured address is invalid."
+	case errors.Is(err, health.ErrOffOrigin):
 		return "The health check was redirected to another address, so Overlook stopped."
-	case errors.Is(err, errHealthRedirects):
+	case errors.Is(err, health.ErrTooManyRedirects):
 		return "The health check was redirected too many times."
+	case errors.Is(err, health.ErrBodyTooLarge):
+		return "The health response was larger than expected."
+	case errors.Is(err, health.ErrUnexpectedBody):
+		return "The health endpoint gave an unexpected answer."
+	case errors.As(err, &status):
+		return fmt.Sprintf("The app answered with HTTP %d.", status.Code)
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &timeout) && timeout.Timeout():
 		return fmt.Sprintf("No answer within %s.", plainSeconds(h.timeout))
 	case errors.As(err, &certificate), errors.As(err, &unknown), errors.As(err, &hostname):

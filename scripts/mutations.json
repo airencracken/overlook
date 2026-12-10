@@ -512,66 +512,66 @@
     "run": "^TestSharedPageSchemaConstraintsAndMigrationFromVersionOne$"
   },
   {
-    "name": "health checks follow redirects off the configured origin",
+    "name": "health checks wait on a hanging app",
     "file": "internal/dashboard/app_health.go",
-    "before": "if req.URL.Scheme != first.Scheme || req.URL.Host != first.Host {",
-    "after": "if false && req.URL.Host != first.Host {",
+    "before": "health.ClientOptions{Timeout: timeout,",
+    "after": "health.ClientOptions{Timeout: 0,",
     "package": "./internal/dashboard",
     "run": "^TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins$"
   },
   {
-    "name": "health checks follow redirects without a limit",
+    "name": "off-origin health redirects are not explained",
     "file": "internal/dashboard/app_health.go",
-    "before": "if len(via) > healthRedirectLimit {",
-    "after": "if false {",
-    "package": "./internal/dashboard",
-    "run": "^TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins$"
-  },
-  {
-    "name": "app health follows the third redirect the README promises",
-    "file": "internal/dashboard/app_health.go",
-    "before": "if len(via) > healthRedirectLimit {",
-    "after": "if len(via) >= healthRedirectLimit {",
-    "package": "./internal/dashboard",
-    "run": "^TestAppHealthFollowsExactlyThreeRedirects$"
-  },
-  {
-    "name": "app health stops after three redirects",
-    "file": "internal/dashboard/app_health.go",
-    "before": "if len(via) > healthRedirectLimit {",
-    "after": "if len(via) > healthRedirectLimit+1 {",
-    "package": "./internal/dashboard",
-    "run": "^TestAppHealthFollowsExactlyThreeRedirects$"
-  },
-  {
-    "name": "health checks use the configured path instead of the origin",
-    "file": "internal/dashboard/app_health.go",
-    "before": "target := url.URL{Scheme: configured.Scheme, Host: configured.Host, Path: \"/healthz\"}",
-    "after": "target := url.URL{Scheme: configured.Scheme, Host: configured.Host, Path: configured.Path + \"/healthz\"}",
-    "package": "./internal/dashboard",
-    "run": "^TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins$"
-  },
-  {
-    "name": "health checks read unbounded responses",
-    "file": "internal/dashboard/app_health.go",
-    "before": "case len(body) > healthBodyLimit:",
+    "before": "case errors.Is(err, health.ErrOffOrigin):",
     "after": "case false:",
     "package": "./internal/dashboard",
     "run": "^TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins$"
   },
   {
-    "name": "health checks accept any version header",
+    "name": "redirect loops are not explained",
     "file": "internal/dashboard/app_health.go",
-    "before": "healthVersion.MatchString(version) {",
-    "after": "version != \"\" {",
+    "before": "case errors.Is(err, health.ErrTooManyRedirects):",
+    "after": "case false:",
+    "package": "./internal/dashboard",
+    "run": "^TestAppHealthFollowsExactlyThreeRedirects$"
+  },
+  {
+    "name": "oversized health answers are not explained",
+    "file": "internal/dashboard/app_health.go",
+    "before": "case errors.Is(err, health.ErrBodyTooLarge):",
+    "after": "case false:",
     "package": "./internal/dashboard",
     "run": "^TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins$"
   },
   {
-    "name": "health checks wait on a hanging app",
+    "name": "unexpected health answers are not explained",
     "file": "internal/dashboard/app_health.go",
-    "before": "ctx, cancel := context.WithTimeout(ctx, h.timeout)",
-    "after": "ctx, cancel := context.WithTimeout(ctx, 10*h.timeout)",
+    "before": "case errors.Is(err, health.ErrUnexpectedBody):",
+    "after": "case false:",
+    "package": "./internal/dashboard",
+    "run": "^TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins$"
+  },
+  {
+    "name": "health status codes are not reported",
+    "file": "internal/dashboard/app_health.go",
+    "before": "case errors.As(err, &status):",
+    "after": "case false && errors.As(err, &status):",
+    "package": "./internal/dashboard",
+    "run": "^TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins$"
+  },
+  {
+    "name": "health checks drop the published version",
+    "file": "internal/dashboard/app_health.go",
+    "before": "result.Version = answer.Version",
+    "after": "result.Version = \"\"",
+    "package": "./internal/dashboard",
+    "run": "^TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins$"
+  },
+  {
+    "name": "healthy apps report no response time",
+    "file": "internal/dashboard/app_health.go",
+    "before": "result.ResponseMS = max(1, answer.Elapsed.Milliseconds())",
+    "after": "result.ResponseMS = answer.Elapsed.Milliseconds() * 0",
     "package": "./internal/dashboard",
     "run": "^TestAppHealthReportsPlainReasonsAndStaysOnConfiguredOrigins$"
   },
