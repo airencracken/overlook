@@ -25,8 +25,6 @@ import (
 	"github.com/airencracken/overlook/internal/dashboard"
 )
 
-var version = "0.5.0"
-
 func option(key, fallback string) string {
 	if value := os.Getenv(key); value != "" {
 		return value
@@ -84,7 +82,7 @@ func run() error {
 	}
 	flag.Parse()
 	if *showVersion {
-		fmt.Println(version)
+		fmt.Println(programVersion())
 		return nil
 	}
 
@@ -208,7 +206,7 @@ func run() error {
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second,
 	}
-	slog.Info("Overlook is ready", "url", "http://"+listener.Addr().String(), "version", version)
+	slog.Info("Overlook is ready", "url", "http://"+listener.Addr().String(), "version", programVersion())
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() { done <- server.Serve(listener) }()

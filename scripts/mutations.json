@@ -272,6 +272,30 @@
     "run": "^TestBearerTokenOnlyAcceptsTheBearerScheme$"
   },
   {
+    "name": "release builds keep their stamped version",
+    "file": "cmd/overlook/version.go",
+    "before": "if stamped != \"\" {\n\t\treturn stamped",
+    "after": "if false {\n\t\treturn stamped",
+    "package": "./cmd/overlook",
+    "run": "^TestUnstampedBuildsReportADevelopmentVersion$"
+  },
+  {
+    "name": "edited checkouts are marked dirty",
+    "file": "cmd/overlook/version.go",
+    "before": "described += \".dirty\"",
+    "after": "described += \"\"",
+    "package": "./cmd/overlook",
+    "run": "^TestUnstampedBuildsReportADevelopmentVersion$"
+  },
+  {
+    "name": "an unstamped build does not claim a release number",
+    "file": "cmd/overlook/version.go",
+    "before": "var version string",
+    "after": "var version = \"0.5.0\"",
+    "package": "./cmd/overlook",
+    "run": "^TestUnstampedBuildsReportADevelopmentVersion$"
+  },
+  {
     "name": "leave publisher ANSI payloads in terminal text",
     "file": "internal/dashboard/terminal_render.go",
     "before": "}, ansi.Strip(value))",

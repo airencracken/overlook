@@ -4,6 +4,8 @@ With named accounts, the admin can turn on a shared household page in Settings. 
 
 Terminal tokens now work only in an `Authorization: Bearer` header, with one space and one token. Overlook used to accept a token after any scheme name.
 
+A plain `go build` now reports a development version, such as `dev+1a2b3c4d5e6f`, instead of an old release number. Release builds still report their version.
+
 Add the App health widget to see whether each app in `OVERLOOK_APPS` is up, how quickly it answered, and why it is down. Overlook checks only the configured origins and shares one result with every account for a minute. It also works in curl and SSH.
 
 This release upgrades `settings.db`. Back up the stopped data directory first. An older Overlook cannot open the upgraded database.
