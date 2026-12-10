@@ -313,10 +313,12 @@ npm exec --prefix scripts/browser -- playwright install chromium
 node scripts/browser/test.mjs
 ```
 
-Run the targeted mutation checks with the Comfylib mutation runner.
+Run the targeted mutation checks with the Comfylib mutation runner. `--check` first confirms, in a second or so, that every entry's code still occurs exactly once and that each entry runs exactly one anchored test.
 
 ```sh
-python3 "$(go list -m -f '{{.Dir}}' github.com/airencracken/comfylib)/tools/mutate.py" scripts/mutations.json
+runner=$(go list -m -f '{{.Dir}}' github.com/airencracken/comfylib)
+python3 "$runner/tools/mutate.py" --check scripts/mutations.json
+python3 "$runner/tools/mutate.py" scripts/mutations.json
 ```
 
 Licensed under the GNU Affero General Public License, version 3 or later.
