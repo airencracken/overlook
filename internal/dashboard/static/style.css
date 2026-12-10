@@ -471,3 +471,10 @@ dialog::backdrop { background: #0c172aaa; }
 .imvault-cover .comfy-collage { border-radius: .45rem; overflow: hidden; }
 .imvault-cover:hover .imvault-caption { text-decoration: underline; }
 .imvault-caption { overflow-wrap: anywhere; }
+.hub-post { display: grid; gap: .3rem; }
+.hub-post-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem .65rem; font-size: .88rem; }
+.hub-post-head time { color: var(--muted); font-size: .82rem; }
+.hub-post-text { color: var(--ink); overflow-wrap: anywhere; }
+.hub-event { margin: 0; font-size: .88rem; }
+.hub-photo { display: block; width: 100%; max-width: 20rem; height: auto; max-height: 14rem; object-fit: cover; border-radius: .45rem; background: var(--soft); }
+.hub-list a { overflow-wrap: anywhere; }

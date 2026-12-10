@@ -842,8 +842,8 @@
   {
     "name": "skip the Imvault table when upgrading version 2 settings",
     "file": "internal/dashboard/settings.go",
-    "before": "if version == 1 || version == 2 {",
-    "after": "if version == 1 {",
+    "before": "if version < 3 {\n\t\tif _, err := tx.ExecContext(ctx, imvaultSchema); err != nil {",
+    "after": "if version < 2 {\n\t\tif _, err := tx.ExecContext(ctx, imvaultSchema); err != nil {",
     "package": "./internal/dashboard",
     "run": "^TestImvaultSettingsUpgradeFromVersionTwo$"
   },
@@ -934,5 +934,141 @@
     "after": "d := v.Store.Snapshot()\n\tif page, ok := s.sharedPageFor(v); ok {",
     "package": "./internal/dashboard",
     "run": "^TestWidgetRequestsDoNotDecodeTheDashboard$"
+  },
+  {
+    "name": "hub keys must hold exactly the read scope",
+    "file": "internal/dashboard/hub.go",
+    "before": "if len(scopes) == 1 && scopes[0] == hubReadScope {",
+    "after": "if slices.Contains(scopes, hubReadScope) {",
+    "package": "./internal/dashboard",
+    "run": "^TestHubConnectAcceptsOnlyReadOnlyKeys$"
+  },
+  {
+    "name": "a Songstead key refused for scope is not stored",
+    "file": "internal/dashboard/hub.go",
+    "before": "case errors.Is(err, errHubScope):\n\t\treturn c.scopeProblem([]string{})\n\tdefault:",
+    "after": "case errors.Is(err, errHubScope):\n\t\treturn \"\"\n\tdefault:",
+    "package": "./internal/dashboard",
+    "run": "^TestSongsteadKeysAreCheckedByTheirDocumentedRefusals$"
+  },
+  {
+    "name": "hub clients follow no redirects",
+    "file": "internal/dashboard/hub.go",
+    "before": "CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },",
+    "after": "CheckRedirect: func(*http.Request, []*http.Request) error { return nil },",
+    "package": "./internal/dashboard",
+    "run": "^TestHubClientIgnoresProxiesAndRedirects$"
+  },
+  {
+    "name": "hub clients never use a proxy",
+    "file": "internal/dashboard/hub.go",
+    "before": "transport.Proxy = nil",
+    "after": "transport.Proxy = http.ProxyFromEnvironment",
+    "package": "./internal/dashboard",
+    "run": "^TestNewHubsChecksTheConfiguredOrigins$"
+  },
+  {
+    "name": "hub replies are bounded",
+    "file": "internal/dashboard/hub.go",
+    "before": "if err != nil || len(raw) > hubMaxJSON || json.Unmarshal(raw, into) != nil {",
+    "after": "if err != nil || json.Unmarshal(raw, into) != nil {",
+    "package": "./internal/dashboard",
+    "run": "^TestHubWidgetsAdversarialReplies$/^timeline_too_large$"
+  },
+  {
+    "name": "Folkweave thumbnails must be the documented path",
+    "file": "internal/dashboard/hub_folkweave.go",
+    "before": "if match == nil || raw.Photo.Thumbnail != raw.Photo.Path+\"?width=320\" ||",
+    "after": "if match == nil ||",
+    "package": "./internal/dashboard",
+    "run": "^TestHubWidgetsAdversarialReplies$/^thumbnail_elsewhere$"
+  },
+  {
+    "name": "Songstead links must be web addresses",
+    "file": "internal/dashboard/hub_songstead.go",
+    "before": "link, err := webURL(raw.Link)",
+    "after": "link, err := url.Parse(raw.Link)",
+    "package": "./internal/dashboard",
+    "run": "^TestHubWidgetsAdversarialReplies$/^song_javascript_link$"
+  },
+  {
+    "name": "hub photos stay off the shared page",
+    "file": "internal/dashboard/hub_web.go",
+    "before": "case page.shared:",
+    "after": "case page.shared && false:",
+    "package": "./internal/dashboard",
+    "run": "^TestHubWidgetsStayOffTheSharedPage$"
+  },
+  {
+    "name": "hub results are cached",
+    "file": "internal/dashboard/hub.go",
+    "before": "c.cache.put(cacheKey, value, hubTTL)",
+    "after": "_ = value",
+    "package": "./internal/dashboard",
+    "run": "^TestHubReadsAreCachedAndShared$"
+  },
+  {
+    "name": "insufficient scope is not reported as a revoked key",
+    "file": "internal/dashboard/hub.go",
+    "before": "case http.StatusForbidden:\n\t\treturn errHubScope",
+    "after": "case http.StatusForbidden:\n\t\treturn errHubRejected",
+    "package": "./internal/dashboard",
+    "run": "^TestHubWidgetsShowClearErrors$"
+  },
+  {
+    "name": "the hub table checks each app's key scheme",
+    "file": "internal/dashboard/settings_hub.sql",
+    "before": "WHEN 'folkweave' THEN 'fwk_' WHEN 'songstead' THEN 'sgs_'",
+    "after": "WHEN 'folkweave' THEN substr(api_key,1,4) WHEN 'songstead' THEN 'sgs_'",
+    "package": "./internal/dashboard",
+    "run": "^TestHubConnectionSchema$"
+  },
+  {
+    "name": "version 3 settings gain the hub table",
+    "file": "internal/dashboard/settings.go",
+    "before": "if _, err := tx.ExecContext(ctx, hubSchema); err != nil {\n\t\treturn fmt.Errorf(",
+    "after": "if _, err := tx.ExecContext(ctx, \"SELECT 1\"); err != nil {\n\t\treturn fmt.Errorf(",
+    "package": "./internal/dashboard",
+    "run": "^TestHubSettingsUpgradeFromVersionThree$"
+  },
+  {
+    "name": "hub widgets need at least one item",
+    "file": "internal/dashboard/hub_web.go",
+    "before": "if w.Limit < 1 || w.Limit > folkweaveMaxPosts {",
+    "after": "if w.Limit < 0 || w.Limit > folkweaveMaxPosts {",
+    "package": "./internal/dashboard",
+    "run": "^TestValidateHubWidgets$"
+  },
+  {
+    "name": "Folkweave text is cleaned for terminals",
+    "file": "internal/dashboard/hub_folkweave.go",
+    "before": "text := terminalText(post.Text, false)",
+    "after": "text := post.Text",
+    "package": "./internal/dashboard",
+    "run": "^TestHubTerminalLinesStayPlain$"
+  },
+  {
+    "name": "hub widgets read the viewer's own key",
+    "file": "internal/dashboard/hub_web.go",
+    "before": "conn, err := s.hubs.connections.get(ctx, account, app.id)",
+    "after": "conn, err := s.hubs.connections.get(ctx, \"alice\", app.id)",
+    "package": "./internal/dashboard",
+    "run": "^TestHubAccountsNeverSeeEachOthersData$"
+  },
+  {
+    "name": "hub settings forms carry a per-app CSRF proof",
+    "file": "internal/dashboard/hub_web.go",
+    "before": "csrf := token.SessionCSRF(session, hubCSRFPurpose+app.id)",
+    "after": "csrf := token.SessionCSRF(session, hubCSRFPurpose)",
+    "package": "./internal/dashboard",
+    "run": "^TestHubSettingsRequireIntentAndSignIn$"
+  },
+  {
+    "name": "Songstead queue lines show the listening status",
+    "file": "internal/dashboard/hub_songstead.go",
+    "before": "fmt.Fprintf(&b, \"%d. %s (%s) [%s]\\n   %s\\n\", song.Position, title, terminalText(song.ServiceName, false), song.StatusName,",
+    "after": "fmt.Fprintf(&b, \"%d. %s (%s) [%s]\\n   %s\\n\", song.Position, title, terminalText(song.ServiceName, false), song.Status,",
+    "package": "./internal/dashboard",
+    "run": "^TestHubWidgetsInTheTerminal$"
   }
 ]

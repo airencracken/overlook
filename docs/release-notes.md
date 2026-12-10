@@ -14,6 +14,8 @@ Add the Imvault photos widget to see On this day from your Imvault gallery, or t
 
 Dashboards with many feeds and forecasts load much faster. Overlook now keeps up to 512 feeds and 1,024 forecasts between refreshes instead of 64 and 96, and stops decoding the whole dashboard for each widget.
 
+Add the Folkweave timeline and Songstead queue widgets to see your group’s newest posts and the start of your listening queue. Connect each in Settings with a key that can only read; Overlook refuses a key that can do more. Each account uses its own key, which stays on the server, and Folkweave photos reach the browser re-encoded through Overlook. The cards say when a key was revoked or the app cannot be reached, and curl and SSH show them as text. This needs the Folkweave and Songstead releases that add their read-only API keys.
+
 This release upgrades `settings.db`. Back up the stopped data directory first. An older Overlook cannot open the upgraded database.
 
 This release uses Comfylib 0.14.0.

@@ -178,6 +178,11 @@ func run() error {
 		if err != nil {
 			slog.Warn("the Imvault widget is unavailable", "reason", err)
 		}
+		// The Folkweave and Songstead widgets follow the same rules.
+		config.Hubs, err = dashboard.NewHubs(apps, settings.HubConnections())
+		if err != nil {
+			slog.Warn("an app widget is unavailable", "reason", err)
+		}
 	}
 	identityDB, err := dashboard.OpenSharedSignIn(*data, baseURL, config.Accounts)
 	if err != nil {

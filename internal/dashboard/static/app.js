@@ -269,7 +269,7 @@ function editWidget(page, kind, widget) {
 
 function pageFromTemplate(data) {
   const selfContained = new Set(['links', 'notes', 'tasks', 'clock', 'calendar', 'apps', 'app-health', 'agenda', 'timer']);
-  const connectors = new Set(['weather', 'map', 'route', 'feed', 'headlines', 'tidings', 'imvault', 'countdown', 'photo', 'task-list']);
+  const connectors = new Set(['weather', 'map', 'route', 'feed', 'headlines', 'tidings', 'imvault', 'folkweave', 'songstead', 'countdown', 'photo', 'task-list']);
   if (!data || data.version !== 1 || !Number.isInteger(data.columns) || data.columns < 1 || data.columns > 4 ||
       !Array.isArray(data.widgets) || data.widgets.length > 24) {
     throw new Error('Choose a valid Overlook page template.');
@@ -356,6 +356,11 @@ function settings() {
     }
     if ($('settings').hasAttribute('data-imvault-access')) {
       actions.append(element('a', { class: 'button quiet', href: '/settings/imvault' }, 'Imvault connection'));
+    }
+    for (const [app, name] of [['folkweave', 'Folkweave'], ['songstead', 'Songstead']]) {
+      if ((document.body.dataset.hubs ?? '').split(' ').includes(app)) {
+        actions.append(element('a', { class: 'button quiet', href: `/settings/${app}` }, `${name} connection`));
+      }
     }
     container.append(actions);
     const readShared = shared?.admin ? sharedSettings(container, () => dialog.open && editor.submit === submit) : null;

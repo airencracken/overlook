@@ -56,6 +56,8 @@ const server = spawn(binary, ['-addr', '127.0.0.1:0', '-data-dir', data], {
     OVERLOOK_APPS: JSON.stringify([
       { id: 'tidings', url: 'https://tidings.example.com/reader' },
       { id: 'imvault', url: 'https://imvault.example.com/photo' },
+      { id: 'folkweave', url: 'https://people.example.com' },
+      { id: 'songstead', url: 'https://music.example.com' },
     ]),
   },
   stdio: ['ignore', 'ignore', 'pipe'],
@@ -207,7 +209,7 @@ try {
   page.on('request', trackGalleryTraffic);
   await openGallery();
   const previewNames = ['Quick links', 'Notes', 'Checklist', 'Task list', 'Clock', 'Weather', 'RSS or Atom feed',
-    'Headlines', 'Tidings reading shelf', 'Imvault photos', 'Calendar', 'Countdown', 'Upcoming dates', 'Timer', 'Photo', 'Map', 'Directions', 'Comfyware apps', 'App health'];
+    'Headlines', 'Tidings reading shelf', 'Imvault photos', 'Folkweave timeline', 'Songstead queue', 'Calendar', 'Countdown', 'Upcoming dates', 'Timer', 'Photo', 'Map', 'Directions', 'Comfyware apps', 'App health'];
   for (const name of previewNames) {
     const tile = gallery.getByRole('button', { name, exact: true });
     assert.equal(await tile.locator('.gallery-preview').count(), 1);
@@ -770,6 +772,81 @@ try {
   await page.goto(origin);
   await page.getByRole('button', { name: 'Settings', exact: true }).waitFor();
 
+  // The Folkweave and Songstead widgets draw what Overlook's routes return.
+  // Key checks, the photo proxy and the contracts are covered by the Go
+  // tests, so the browser gets fixed answers here.
+  let folkweaveID = '';
+  await page.route('**/api/folkweave/*/photos/*', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: tile }));
+  await page.route('**/api/folkweave/*', (route) => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-1);
+    if (id !== folkweaveID) return route.fulfill({ status: 503, json: { error: 'Folkweave no longer accepts your key. It may have been revoked. Connect a new read-only key in Settings.' } });
+    return route.fulfill({ json: { group: 'The Test Folks', url: 'https://people.example.com/', posts: [
+      { url: 'https://people.example.com/posts/42', kind: 'post', author: 'Alice <i>A</i>', username: 'alice', createdAt: '2026-12-09T18:00:00Z',
+        text: 'Summer at the lake', photos: 2, clips: 0, replies: 4, event: { title: 'Picnic', startsAt: '2026-12-12T12:00:00Z' },
+        photo: { alt: 'The jetty', width: 1920, height: 1280, thumbnail: `/api/folkweave/${id}/photos/0` } },
+      { url: 'https://people.example.com/posts/41', kind: 'repost', author: 'Sam', username: 'sam', createdAt: '2026-12-08T09:30:00Z',
+        text: '', photos: 0, clips: 1, replies: 0, poll: true, repostOf: 'Bob' },
+    ] } });
+  });
+  await page.route('**/api/songstead/*', (route) => route.fulfill({ json: { total: 7, url: 'https://music.example.com/queue', items: [
+    { position: 1, title: 'Hoppípolla', artist: 'Sigur Rós', service: 'youtube', serviceName: 'YouTube', link: 'https://www.youtube.com/watch?v=1', status: 'saved', statusName: 'Listen later' },
+    { position: 2, title: 'Teardrop', service: 'other', serviceName: 'music.example.org', link: 'https://music.example.org/t', status: 'revisit', statusName: 'Listen again' },
+  ] } }));
+  await addWidget('Folkweave timeline');
+  assert.equal(await page.getByLabel('Posts to show').inputValue(), '5');
+  await page.getByLabel('Title').fill('Family');
+  const folkweaveSaved = page.waitForResponse((response) => response.url() === `${origin}/api/dashboard` && response.request().method() === 'PUT');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  assert.equal((await folkweaveSaved).status(), 200);
+  const storedTimeline = (await (await page.request.get(`${origin}/api/dashboard`)).json()).pages.flatMap(({ widgets }) => widgets).find(({ kind }) => kind === 'folkweave');
+  assert.equal(storedTimeline.limit, 5);
+  folkweaveID = storedTimeline.id;
+  await page.reload();
+  const family = page.getByRole('article', { name: 'Family', exact: true });
+  await family.getByRole('link', { name: 'Summer at the lake', exact: true }).waitFor();
+  assert.equal(await family.getByRole('link', { name: 'Summer at the lake', exact: true }).getAttribute('href'), 'https://people.example.com/posts/42');
+  await family.getByText('Alice <i>A</i>', { exact: true }).waitFor();
+  assert.equal(await family.locator('i').count(), 0);
+  await family.getByText('Sam reposted Bob', { exact: true }).waitFor();
+  await family.getByRole('link', { name: 'Open the post', exact: true }).waitFor();
+  await family.getByText('1 more photo', { exact: true }).waitFor();
+  await family.getByText('Poll', { exact: true }).waitFor();
+  assert.equal(await family.getByRole('img', { name: 'The jetty' }).getAttribute('src'), `/api/folkweave/${folkweaveID}/photos/0`);
+  assert.equal(await family.getByRole('link', { name: 'Open The Test Folks', exact: true }).getAttribute('href'), 'https://people.example.com/');
+  await addWidget('Folkweave timeline');
+  const revoked = await saveWidget('Folkweave timeline');
+  await revoked.getByText(/no longer accepts your key/).waitFor();
+  assert.equal(await revoked.getByRole('link', { name: 'Folkweave settings', exact: true }).getAttribute('href'), '/settings/folkweave');
+  await addWidget('Songstead queue');
+  const queueCard = await saveWidget('Songstead queue');
+  await queueCard.getByRole('link', { name: 'Hoppípolla', exact: true }).waitFor();
+  await queueCard.getByText('Listen again', { exact: true }).waitFor();
+  assert.equal(await queueCard.getByText('Listen later', { exact: true }).count(), 0);
+  assert.equal(await queueCard.getByRole('link', { name: '5 more in your queue', exact: true }).getAttribute('href'), 'https://music.example.com/queue');
+  await assertAccessible();
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `the dashboard overflows at ${width} pixels`);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  assert.equal(await page.getByRole('link', { name: 'Folkweave connection', exact: true }).getAttribute('href'), '/settings/folkweave');
+  assert.equal(await page.getByRole('link', { name: 'Songstead connection', exact: true }).getAttribute('href'), '/settings/songstead');
+  await page.keyboard.press('Escape');
+  for (const [app, name, keys, prefix] of [['folkweave', 'Folkweave', 'https://people.example.com/account/api-keys', 'fwk'],
+    ['songstead', 'Songstead', 'https://music.example.com/account', 'sgs']]) {
+    await page.goto(`${origin}/settings/${app}`);
+    await page.getByRole('heading', { name: `${name} connection`, exact: true }).waitFor();
+    assert.equal(await page.getByRole('link', { name: 'API keys', exact: true }).getAttribute('href'), keys);
+    await page.getByLabel(`${name} API key`).fill(`${prefix}_not_a_real_key`);
+    await page.getByRole('button', { name: `Connect ${name}`, exact: true }).click();
+    await page.getByText(`That is not a ${name} API key`, { exact: false }).waitFor();
+    assert.equal(await page.getByLabel(`${name} API key`).inputValue(), '');
+    await assertAccessible();
+  }
+  await page.goto(origin);
+  await page.getByRole('button', { name: 'Settings', exact: true }).waitFor();
+
   // The owner turns on the shared household page and both accounts edit it.
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Show a shared page to everyone signed in').check();
@@ -779,7 +856,7 @@ try {
   await page.getByRole('heading', { name: 'Fridge door', exact: true, level: 1 }).waitFor();
   await page.getByText('Shared with everyone signed in', { exact: true }).waitFor();
   await openGallery();
-  for (const name of ['Tidings reading shelf', 'Task list', 'Imvault photos']) {
+  for (const name of ['Tidings reading shelf', 'Task list', 'Imvault photos', 'Folkweave timeline', 'Songstead queue']) {
     assert.equal(await gallery.getByRole('button', { name, exact: true }).count(), 0, `${name} is offered on the shared page`);
   }
   await gallery.getByRole('button', { name: 'Checklist', exact: true }).click();

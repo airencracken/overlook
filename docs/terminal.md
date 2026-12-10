@@ -53,7 +53,14 @@ An app that is down adds a plain `reason`. Imvault `data` has `mode`
 open. An album adds its `title`; On this day adds the `date`, `yearsAgo`, and
 `off` when it is turned off in Imvault. `tiles` are Overlook addresses that
 need your Overlook sign-in; text and ANSI output show only titles, counts, and
-dates. Shared page widgets add `changed`,
+dates. Folkweave `data` has the `group` name, its `url`, and `posts`, each with
+`url`, `kind` (`post` or `repost`), `author`, `username`, `createdAt`, `text`,
+and counts of `photos`, `clips`, and `replies`, plus `edited`, `poll`, `event`
+(`title`, `startsAt`), `photo` (`alt`, `width`, `height`, and an Overlook
+`thumbnail` address), and `repostOf` when they apply. Songstead `data` has the
+queue `total`, its `url`, and `items`, each with `position`, `title`, `artist`,
+`service`, `serviceName`, `link`, `status` (`saved` or `revisit`), and
+`statusName`. Shared page widgets add `changed`,
 with the name of the account that last edited it in `by` and the time in `at`.
 The shared page is marked `"shared": true` in the `pages` index. A page response includes its
 `id`, `title`, a `pages` index, and a `widgets` array. A page can still

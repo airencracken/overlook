@@ -1133,13 +1133,13 @@ func TestImvaultSettingsUpgradeFromVersionTwo(t *testing.T) {
 	if _, err := store.Save(saved); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := settings.db.Exec("DROP TABLE imvault_connections; PRAGMA user_version = 2"); err != nil {
+	if _, err := settings.db.Exec("DROP TABLE imvault_connections; DROP TABLE hub_connections; PRAGMA user_version = 2"); err != nil {
 		t.Fatal(err)
 	}
 	_ = settings.Close()
 	upgraded := openTestSettings(t, dir)
 	var version int
-	if err := upgraded.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 3 {
+	if err := upgraded.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != settingsVersion {
 		t.Fatalf("version %d: %v", version, err)
 	}
 	if err := upgraded.ImvaultConnections().save(t.Context(), "owner", imvaultConnection{key: token.NewPrefixed("imv").Full, username: "me"}); err != nil {
@@ -1153,7 +1153,7 @@ func TestImvaultSettingsUpgradeFromVersionTwo(t *testing.T) {
 	_ = upgraded.Close()
 	db, err := existingRegistration(dir)
 	if err != nil || db == nil {
-		t.Fatalf("account tools refused version 3: %v", err)
+		t.Fatalf("account tools refused the current version: %v", err)
 	}
 	_ = db.Close()
 }
@@ -1161,7 +1161,7 @@ func TestImvaultSettingsUpgradeFromVersionTwo(t *testing.T) {
 func TestImvaultSettingsUpgradeRollsBack(t *testing.T) {
 	dir := t.TempDir()
 	settings := openTestSettings(t, dir)
-	if _, err := settings.db.Exec("DROP TABLE imvault_connections; CREATE VIEW imvault_connections AS SELECT 1; PRAGMA user_version = 2"); err != nil {
+	if _, err := settings.db.Exec("DROP TABLE imvault_connections; DROP TABLE hub_connections; CREATE VIEW imvault_connections AS SELECT 1; PRAGMA user_version = 2"); err != nil {
 		t.Fatal(err)
 	}
 	_ = settings.Close()

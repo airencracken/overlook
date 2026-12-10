@@ -24,7 +24,7 @@ import (
 	"github.com/airencracken/comfylib/websearch"
 )
 
-//go:embed index.html login.html join.html invitations.html credentials.html calendars.html imvault.html static/*
+//go:embed index.html login.html join.html invitations.html credentials.html calendars.html imvault.html hub.html static/*
 var assets embed.FS
 
 type Config struct {
@@ -38,6 +38,9 @@ type Config struct {
 	Calendars   *CalendarConnections
 	// Imvault reads each account's photos with its own read-only key.
 	Imvault *Imvault
+	// Hubs reads each account's Folkweave timeline and Songstead queue with
+	// its own read-only keys.
+	Hubs *Hubs
 	// Shared is the household page. It is offered only with named accounts.
 	Shared *SharedPage
 }
@@ -58,6 +61,7 @@ type Service struct {
 	taskSources         []TaskSource
 	tidings             *TidingsConnection
 	imvault             *Imvault
+	hubs                *Hubs
 	apps                []suite.App
 	appSearches         []appSearch
 	sharedSignIn        bool
@@ -84,6 +88,7 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 		taskSources:  config.TaskSources,
 		tidings:      config.Tidings,
 		imvault:      config.Imvault,
+		hubs:         config.Hubs,
 		appSearches:  appSearches(config.Apps),
 		health:       newHealthChecker(config.Apps),
 	}
@@ -116,6 +121,14 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 		s.widgetJSON(w, r, "imvault")
 	})
 	mux.HandleFunc("GET /api/imvault/{id}/tiles/{n}", s.imvaultTile)
+	for _, app := range hubApps {
+		mux.HandleFunc("GET /settings/"+app.id, s.hubSettings(app))
+		mux.HandleFunc("POST /settings/"+app.id+"/{action}", s.hubSettings(app))
+		mux.HandleFunc("GET /api/"+app.id+"/{id}", func(w http.ResponseWriter, r *http.Request) {
+			s.widgetJSON(w, r, app.id)
+		})
+	}
+	mux.HandleFunc("GET /api/folkweave/{id}/photos/{n}", s.folkweavePhoto)
 	mux.HandleFunc("GET /api/app-health/{id}", func(w http.ResponseWriter, r *http.Request) {
 		s.widgetJSON(w, r, "app-health")
 	})
@@ -263,6 +276,7 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 		Tidings        bool
 		Calendars      bool
 		Imvault        bool
+		Hubs           string
 		SharedPage     bool
 		AccountKey     string
 	}{
@@ -272,6 +286,7 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 		Tidings: s.tidingsAccount(user) != "", AccountKey: s.authenticatedAccountKey(user),
 		Calendars:  s.calendarConnections != nil && s.authenticatedAccountKey(user) != "",
 		Imvault:    s.imvault != nil && s.authenticatedAccountKey(user) != "",
+		Hubs:       s.hubIDs(user),
 		SharedPage: s.sharedMember(user),
 	}
 	if err := index.Execute(w, data); err != nil {

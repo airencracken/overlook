@@ -173,6 +173,10 @@ func widgetLines(widget widgetData, width int) string {
 		b.WriteString(terminalText(data.URL, false))
 	case imvaultCover:
 		return imvaultLines(data)
+	case folkweaveTimeline:
+		return folkweaveLines(data)
+	case songsteadQueue:
+		return songsteadLines(data)
 	case agendaData:
 		fmt.Fprintf(&b, "Today  %s (%s)\n", data.Today, data.TimeZone)
 		for _, event := range data.Events {

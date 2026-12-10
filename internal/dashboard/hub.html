@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" data-theme="{{.Theme}}" {{.Palette}}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{{.Name}} connection · Overlook</title>
+  <link rel="stylesheet" href="/static/comfyware/components.css">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/comfyware/palettes.css">
+</head>
+<body>
+  <main class="shell credential-settings">
+    <p><a href="/">Back to dashboard</a></p>
+    <h1>{{.Name}} connection</h1>
+    <p>Connect your {{.Name}} account to show your {{.Shows}} in a {{.Name}} widget. Only you see it; the widget stays off the shared household page.</p>
+    {{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+    {{if .Connected}}
+    <section class="fields" aria-labelledby="connected">
+      <h2 id="connected">{{if .Username}}Connected as {{.Username}}{{else}}Connected{{end}}</h2>
+      <p>Overlook reads your {{.Shows}} with a key that can only read. Connect a new key to replace it.</p>
+      <form method="post" action="/settings/{{.App}}/disconnect">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button class="quiet" type="submit">Disconnect {{.Name}}</button>
+      </form>
+    </section>
+    {{end}}
+    <section class="fields" aria-labelledby="connect">
+      <h2 id="connect">{{if .Connected}}Replace the key{{else}}Connect {{.Name}}{{end}}</h2>
+      <p>In {{.Name}}, open <a href="{{.KeysURL}}" rel="noreferrer">API keys</a> and create a key with only the <strong>Read</strong> permission. Overlook refuses a key that can do anything else, so a key kept here can never be used to change anything in your {{.Name}}.</p>
+      <form method="post" action="/settings/{{.App}}/connect" autocomplete="off">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label>{{.Name}} API key <input name="key" type="password" required maxlength="128" spellcheck="false" autocomplete="off" placeholder="{{.Scheme}}_…"></label>
+        <button type="submit">{{if .Connected}}Replace key{{else}}Connect {{.Name}}{{end}}</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

@@ -18,7 +18,7 @@ import (
 )
 
 const settingsFile = "settings.db"
-const settingsVersion = 3
+const settingsVersion = 4
 
 //go:embed settings.sql
 var settingsSchema string
@@ -32,6 +32,11 @@ var sharedPageSchema string
 //
 //go:embed settings_imvault.sql
 var imvaultSchema string
+
+// Version 4 adds each account's read-only Folkweave and Songstead keys.
+//
+//go:embed settings_hub.sql
+var hubSchema string
 
 type Settings struct {
 	db *sql.DB
@@ -58,6 +63,8 @@ func (s *Settings) CalendarConnections() *CalendarConnections { return &Calendar
 
 func (s *Settings) ImvaultConnections() *ImvaultConnections { return &ImvaultConnections{db: s.db} }
 
+func (s *Settings) HubConnections() *HubConnections { return &HubConnections{db: s.db} }
+
 func (s *Settings) Owner(ctx context.Context, links []Link) (*Store, error) {
 	return s.dashboard(ctx, "owner", links)
 }
@@ -75,7 +82,7 @@ func migrateSettings(ctx context.Context, db *sql.DB, directory string) (failure
 	if version == settingsVersion {
 		return nil
 	}
-	if version == 1 || version == 2 {
+	if version >= 1 && version < settingsVersion {
 		return upgradeSettings(ctx, conn, version)
 	}
 	if version != 0 {
@@ -109,6 +116,9 @@ func migrateSettings(ctx context.Context, db *sql.DB, directory string) (failure
 	if _, err := tx.ExecContext(ctx, imvaultSchema); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, hubSchema); err != nil {
+		return err
+	}
 	if legacy != "" {
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO registration_policy (id,mode) SELECT id,mode FROM legacy_registration.registration_policy;
@@ -131,8 +141,8 @@ INSERT INTO invitations (id,token_hash,label,expires_at,used,revoked)
 	return tx.Commit()
 }
 
-// upgradeSettings brings a version 1 or 2 settings database up to date in one
-// transaction, so a failed step leaves the old version untouched.
+// upgradeSettings brings a version 1, 2, or 3 settings database up to date in
+// one transaction, so a failed step leaves the old version untouched.
 func upgradeSettings(ctx context.Context, conn *sql.Conn, version int) error {
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
@@ -144,8 +154,13 @@ func upgradeSettings(ctx context.Context, conn *sql.Conn, version int) error {
 			return fmt.Errorf("add the shared page: %w", err)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, imvaultSchema); err != nil {
-		return fmt.Errorf("add Imvault connections: %w", err)
+	if version < 3 {
+		if _, err := tx.ExecContext(ctx, imvaultSchema); err != nil {
+			return fmt.Errorf("add Imvault connections: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, hubSchema); err != nil {
+		return fmt.Errorf("add app connections: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", settingsVersion)); err != nil {
 		return err
