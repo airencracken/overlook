@@ -230,12 +230,16 @@ func TestAppHealthCacheNeverServesStaleResults(t *testing.T) {
 func TestAppHealthConcurrentReadersShareOneCheck(t *testing.T) {
 	var hits atomic.Int64
 	gate := make(chan struct{})
+	release := sync.OnceFunc(func() { close(gate) })
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		<-gate
 		_, _ = w.Write([]byte("ok"))
 	}))
 	defer server.Close()
+	// A failure before the gate opens must not leave Close waiting on held
+	// requests until the test binary times out.
+	defer release()
 	f := newHealthFixture(t, suite.App{ID: "folkweave", URL: server.URL})
 	f.checker.timeout = 5 * time.Second
 	f.checker.client.Transport.(*http.Transport).ResponseHeaderTimeout = 5 * time.Second
@@ -269,7 +273,7 @@ func TestAppHealthConcurrentReadersShareOneCheck(t *testing.T) {
 	}
 	cancel()
 	time.Sleep(20 * time.Millisecond)
-	close(gate)
+	release()
 	wg.Wait()
 	close(results)
 	var first *appHealthData

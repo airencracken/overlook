@@ -14,8 +14,46 @@ defaults:
   run:
     shell: bash --noprofile --norc {0}
 
+# The Go checks, the mutation shards and the browser checks run at the same
+# time. The shards together test every entry in scripts/mutations.json.
 jobs:
   test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+      - name: Verify service files and funding
+        run: |
+          python3 scripts/test_distribution.py || exit 1
+          python3 scripts/test_mutation_shard.py || exit 1
+      - name: Go checks
+        run: |
+          go test -race ./... || exit 1
+          go vet ./... || exit 1
+
+  mutations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
+        shards: [2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+      - name: Mutations, shard ${{ matrix.shard }} of ${{ matrix.shards }}
+        run: |
+          runner=$(go list -m -f '{{.Dir}}' github.com/airencracken/comfylib) || exit 1
+          table=$(python3 scripts/mutation_shard.py "${{ matrix.shard }}/${{ matrix.shards }}" "$RUNNER_TEMP" scripts/mutations.json) || exit 1
+          python3 "$runner/tools/mutate.py" "$table" || exit 1
+
+  browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -26,14 +64,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
-      - name: Verify service files and funding
-        run: python3 scripts/test_distribution.py
-      - name: Go checks
-        run: |
-          go test -race ./... || exit 1
-          go vet ./... || exit 1
-          runner=$(go list -m -f '{{.Dir}}' github.com/airencracken/comfylib) || exit 1
-          python3 "$runner/tools/mutate.py" scripts/mutations.json
       - name: Install locked browser test dependencies
         timeout-minutes: 2
         run: npm ci --prefix scripts/browser --no-audit --no-fund
