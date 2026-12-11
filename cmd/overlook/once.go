@@ -36,6 +36,7 @@ func renderOnce(args []string, stdout io.Writer, stderr io.Writer) error {
 	flags := flag.NewFlagSet("overlook once", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	base := flags.String("url", option("OVERLOOK_URL", "http://127.0.0.1:8086"), "URL of a running Overlook instance")
+	list := flags.Bool("list", false, "list page and widget IDs without fetching their contents")
 	page := flags.String("page", "", "dashboard page ID")
 	widget := flags.String("widget", "", "widget instance ID")
 	format := flags.String("format", "", "text, ansi, or json")
@@ -45,6 +46,9 @@ func renderOnce(args []string, stdout io.Writer, stderr io.Writer) error {
 		return nil
 	} else if err != nil {
 		return err
+	}
+	if *list && (*page != "" || *widget != "") {
+		return errors.New("use --list on its own, without --page or --widget")
 	}
 	if flags.NArg() != 0 || *page != "" && *widget != "" {
 		return errors.New("choose at most one page or widget ID")
@@ -74,6 +78,9 @@ func renderOnce(args []string, stdout io.Writer, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if *list {
+		target = target.JoinPath("index")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
@@ -95,8 +102,16 @@ func renderOnce(args []string, stdout io.Writer, stderr io.Writer) error {
 		return fmt.Errorf("request Overlook: %w", err)
 	}
 	defer response.Body.Close()
+	switch response.StatusCode {
+	case http.StatusUnauthorized:
+		return errors.New("Overlook returned 401. Check --token-file or create a token in Settings under Terminal access")
+	case http.StatusNotFound:
+		if *page != "" || *widget != "" {
+			return errors.New("Overlook returned 404. Run overlook once --list to find page and widget IDs")
+		}
+	}
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("Overlook returned %s", response.Status)
+		return fmt.Errorf("Overlook returned %d %s", response.StatusCode, http.StatusText(response.StatusCode))
 	}
 	content := response.Header.Get("Content-Type")
 	if *format == "json" && content != "application/json" || *format != "json" && !strings.HasPrefix(content, "text/plain") {

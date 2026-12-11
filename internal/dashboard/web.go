@@ -95,6 +95,7 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("GET /terminal", s.terminalHTTP)
+	mux.HandleFunc("GET /terminal/index", s.terminalHTTP)
 	mux.HandleFunc("GET /settings/terminal", s.credentialSettings)
 	mux.HandleFunc("POST /settings/terminal/{action}", s.credentialSettings)
 	mux.HandleFunc("GET /settings/calendars", s.calendarSettings)
@@ -262,7 +263,7 @@ func Loopback(address string) bool {
 var index = template.Must(template.ParseFS(assets, "index.html"))
 
 func (s *Service) home(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Vary", "User-Agent")
+	w.Header().Set("Vary", "User-Agent, Accept")
 	if isTerminalRequest(r) {
 		s.terminalHTTP(w, r)
 		return

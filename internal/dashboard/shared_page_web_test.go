@@ -333,6 +333,10 @@ func TestSharedPageInTerminalViewsAndWidgetRoutes(t *testing.T) {
 		}
 	}
 	for _, user := range []string{"marcus", "sam"} {
+		index := f.do(user, "GET", "/terminal/index?format=json", "")
+		if index.Code != 200 || !strings.Contains(index.Body.String(), "house-notes") || !strings.Contains(index.Body.String(), `"shared":true`) || strings.Contains(index.Body.String(), "Boiler service Monday") {
+			t.Fatal("wrong shared directory", index.Body.String())
+		}
 		w := f.do(user, "GET", "/terminal/pages/shared?format=json", "")
 		var page struct {
 			ID      string `json:"id"`

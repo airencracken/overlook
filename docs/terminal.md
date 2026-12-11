@@ -9,6 +9,8 @@ With Overlook running on loopback, try these commands:
 
 ```sh
 curl -fsS http://127.0.0.1:8086/
+overlook once --list
+curl -fsS -H 'Accept: application/json' http://127.0.0.1:8086/terminal/index
 overlook once
 overlook --once --page home --format text
 overlook once --widget notes --format json
@@ -16,9 +18,10 @@ overlook once --widget notes --format json
 
 The last two commands use IDs from the initial dashboard. Your own pages and
 widgets may have different IDs. When the admin turns on the shared household
-page, it is the last page, with the ID `shared`. Find them under `pages` and `widgets` in
-`overlook once --format json`. Once you know a page ID, request that page to
-find the IDs of its widgets. You can have multiple instances of the same kind.
+page, it is the last page, with the ID `shared`. Use `overlook once --list` to find the IDs on
+all your pages without waiting for any providers. Add `--format json` for a
+`pages` array with a `widgets` array on each page. Each widget includes its
+`id`, `title` and `kind`. Widget contents and settings stay out of the index.
 
 `once` connects to the running service over HTTP. It uses
 `http://127.0.0.1:8086` by default. Set `OVERLOOK_URL` or use `--url` for a
@@ -33,12 +36,14 @@ Request errors return a nonzero status and go to stderr.
 | --- | --- |
 | `/` | First dashboard page for curl, wget, or HTTPie. Browsers get the web dashboard. |
 | `/terminal` | First dashboard page and a list of available pages. |
+| `/terminal/index` | Page and widget directory for this account. |
 | `/terminal/pages/PAGE_ID` | One page and its widgets. |
 | `/terminal/widgets/WIDGET_ID` | One widget and its data. |
 
 Use `format=text`, `format=ansi`, or `format=json` on any of these paths.
-An explicit format overrides client detection. Terminal clients default to
-ANSI. Send `Accept: text/html` to request the browser homepage from curl.
+An explicit format wins. Otherwise, send `Accept: application/json` for
+scripts or `Accept: text/plain` to pipe clean output into a file. Terminal
+clients default to ANSI. Send `Accept: text/html` to request the browser homepage from curl.
 Other clients get text at the explicit terminal paths. Use `width=100`
 to set the terminal width, from 20 to 240 columns. ANSI output uses the
 dashboard’s saved palette and light or dark theme. The System theme uses the
@@ -130,7 +135,9 @@ ssh -p 2222 alice@overlook.example.org
 ```
 
 Use Tab and Shift+Tab to change pages. Use Up and Down or j and k to
-select a widget, Page Up and Page Down to scroll, r to read the widget again
+select a widget. Page Down or Space advances a screen. Page Up or Backspace
+goes back a screen. Home and End jump to the first and last screens.
+The percentage shows how far you have scrolled. Use r to read the widget again
 through the shared cache, c to toggle color, and q to quit. The session uses
 the dashboard's saved Sage or Slate palette. A connection without a
 terminal, such as `ssh -T`, prints one plain-text snapshot.

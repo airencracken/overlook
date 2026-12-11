@@ -7,6 +7,7 @@ package dashboard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strconv"
@@ -112,6 +113,7 @@ type terminalModel struct {
 	color         bool
 	generation    uint64
 	data          *widgetData
+	wrapped       []string
 }
 
 type terminalLoaded struct {
@@ -142,10 +144,12 @@ func (m terminalModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case terminalLoaded:
 		if msg.generation == m.generation {
 			m.data = &msg.data
+			m.reflow()
 		}
 		return m, nil
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.reflow()
 		return m, nil
 	case tea.KeyPressMsg:
 		switch msg.String() {
@@ -168,14 +172,22 @@ func (m terminalModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			m.selected--
-		case "pgdown":
-			m.scroll += max(1, m.height-5)
-			return m, nil
-		case "pgup":
-			m.scroll = max(0, m.scroll-max(1, m.height-5))
+		case "home", "end", "pgdown", "pgup", "space", " ", "backspace":
+			step := max(1, m.height-4)
+			switch msg.String() {
+			case "home":
+				m.scroll = 0
+			case "end":
+				m.scroll = m.lastLine()
+			case "pgup", "backspace":
+				m.scroll = max(0, m.scroll-step)
+			default:
+				m.scroll = min(m.lastLine(), m.scroll+step)
+			}
 			return m, nil
 		case "c":
 			m.color = !m.color
+			m.reflow()
 			return m, nil
 		case "r":
 			m.reload()
@@ -183,7 +195,7 @@ func (m terminalModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.generation++
-		m.data, m.scroll = nil, 0
+		m.data, m.scroll, m.wrapped = nil, 0, nil
 		return m, m.load()
 	}
 	return m, nil
@@ -213,24 +225,42 @@ func (m *terminalModel) reload() {
 	m.dashboard = next
 }
 
-func (m terminalModel) View() tea.View {
-	width, height := min(240, max(1, m.width)), max(1, m.height)
-	style := terminalStyle{width: width, color: m.color, palette: m.dashboard.Palette, theme: m.dashboard.Theme}
-	page := m.dashboard.Pages[m.page]
-	header := "Overlook  " + terminalText(page.Name, false)
-	var sidebar int
-	if width >= 80 && height >= 8 && len(page.Widgets) > 1 {
+func (m terminalModel) layout() (terminalStyle, int) {
+	width := min(240, max(1, m.width))
+	sidebar := 0
+	if width >= 80 && m.height >= 8 && len(m.dashboard.Pages[m.page].Widgets) > 1 {
 		sidebar = min(26, width/3)
 	}
-	contentStyle := style
-	contentStyle.width -= sidebar
-	body := "This page has no widgets."
-	if len(page.Widgets) != 0 {
-		widget := page.Widgets[m.selected]
-		body = contentStyle.title(widget.Title) + "\nLoading..."
-		if m.data != nil {
-			body = contentStyle.widget(*m.data)
+	return terminalStyle{width: width, color: m.color, palette: m.dashboard.Palette, theme: m.dashboard.Theme}, sidebar
+}
+
+func (m terminalModel) lastLine() int {
+	return max(0, len(m.wrapped)-max(1, m.height-3))
+}
+
+func (m *terminalModel) reflow() {
+	if m.data == nil {
+		return
+	}
+	style, sidebar := m.layout()
+	style.width -= sidebar
+	m.wrapped = strings.Split(style.widget(*m.data), "\n")
+	m.scroll = min(m.scroll, m.lastLine())
+}
+
+func (m terminalModel) View() tea.View {
+	style, sidebar := m.layout()
+	width, height := style.width, max(1, m.height)
+	page := m.dashboard.Pages[m.page]
+	header := "Overlook  " + terminalText(page.Name, false)
+	content := m.wrapped
+	if content == nil {
+		body := "This page has no widgets."
+		if len(page.Widgets) > 0 {
+			style.width -= sidebar
+			body = style.title(page.Widgets[m.selected].Title) + "\nLoading..."
 		}
+		content = strings.Split(body, "\n")
 	}
 	label := "Tab: page  Up/Down: widget  PgUp/PgDn: scroll  r: refresh  c: color  q: quit"
 	if width < 76 {
@@ -239,11 +269,13 @@ func (m terminalModel) View() tea.View {
 	lines := []string{style.title(ansi.Truncate(header, width, ""))}
 	if height > 2 {
 		summary := m.positionLine()
+		if last := m.lastLine(); last > 0 {
+			summary = fmt.Sprintf("%d%%  %s", m.scroll*100/last, summary)
+		}
 		lines = append(lines, ansi.Truncate(summary, width, ""))
 	}
 	if height > len(lines)+1 {
 		room := height - len(lines) - 1
-		content := strings.Split(body, "\n")
 		start := min(m.scroll, max(0, len(content)-room))
 		content = content[start:min(start+room, len(content))]
 		if sidebar > 0 {

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/static/comfyware/components.css">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/comfyware/palettes.css">
+  {{if .Link}}<script src="/static/comfyware/suite.js" defer></script>{{end}}
 </head>
 <body>
   <main class="sign-in">
@@ -19,7 +20,7 @@
     <section class="fields" aria-labelledby="invite-ready">
       <h2 id="invite-ready">Invitation ready</h2>
       <label for="invite-link">Link shown once</label>
-      <input id="invite-link" type="text" value="{{.Link}}" readonly>
+      <input id="invite-link" type="text" value="{{.Link}}" readonly data-comfy-copy autocomplete="off" spellcheck="false">
       <a href="{{.Link}}">Invitation link</a>
     </section>
     {{end}}
@@ -71,6 +72,7 @@
     {{end}}
     <section aria-labelledby="recent-invites">
       <h2 id="recent-invites">Recent invitations</h2>
+      <nav aria-label="Filter invitations">{{if .InviteBrowse.OnlyOpen}}<a href="/settings/invitations">Show all invitations</a>{{else}}<a href="/settings/invitations?open=1">Show open invitations</a>{{end}}{{if .InviteBrowse.Start}} · <a href="/settings/invitations{{if .InviteBrowse.OnlyOpen}}?open=1{{end}}">Newest invitations</a>{{end}}</nav>
       {{range .Entries}}
       <article>
         <p><strong>{{if .Label}}{{.Label}}{{else}}Invitation {{.ID}}{{end}}</strong> · {{.Status.Label}}<br>
@@ -83,7 +85,8 @@
         </form>
         {{end}}
       </article>
-      {{else}}<p>No invitations yet.</p>{{end}}
+      {{else}}<p>No invitations on this page.</p>{{end}}
+      {{with .OlderInvites}}<p><a href="/settings/invitations{{.}}">Older invitations</a></p>{{end}}
     </section>
     <p><a href="/">Back to your dashboard</a></p>
   </main>

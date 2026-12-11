@@ -226,7 +226,7 @@ func TestRegistrationRejectsClosedExpiredAndRevokedInvitations(t *testing.T) {
 			t.Fatal(err)
 		}
 		if test.revoke {
-			entries, err := r.invites(t.Context(), time.Now())
+			entries, err := r.invites(t.Context(), time.Now(), invitation.Browse{})
 			if err != nil || len(entries) == 0 {
 				t.Fatalf("could not load recent invites: %v", err)
 			}
@@ -321,5 +321,40 @@ func TestRegisteredAccountRecoveryPreservesDashboard(t *testing.T) {
 	var preserved string
 	if err := openTestSettings(t, dir).db.QueryRow("SELECT account_key FROM dashboard_documents WHERE account_key=?", user.key).Scan(&preserved); err != nil {
 		t.Errorf("revoking access lost the dashboard: %v", err)
+	}
+}
+
+func TestOlderInvitationsStayManageable(t *testing.T) {
+	accounts, owner, _ := testRegistration(t)
+	reg := accounts.registration
+	handler := NewService(owner, Config{Accounts: accounts})
+	admin := testSession(t, accounts, "marcus")
+	const path = "/settings/invitations"
+	get := func(query string) string {
+		return registrationRequest(handler, "GET", path+query, "", nil, admin).Body.String()
+	}
+	raw, err := reg.invite(t.Context(), "Oldest", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reg.db.Exec(`WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<100)
+ INSERT INTO invitations(token_hash,label,used) SELECT lower(hex(randomblob(32))),'Spent',1 FROM n`); err != nil {
+		t.Fatal(err)
+	}
+	if body := get(""); strings.Contains(body, "Oldest") || !strings.Contains(body, path+"?start=1") {
+		t.Fatal("missing next page or unbounded invitation list")
+	}
+	for _, q := range []string{"?start=1", "?open=1"} {
+		if body := get(q); !strings.Contains(body, "Oldest") || strings.Contains(body, raw) || strings.Contains(body, "Spent") {
+			t.Fatal("incorrect or unsafe invitation view", q)
+		}
+	}
+	csrf := token.SessionCSRF(admin.Value, "overlook-invitations")
+	w := registrationRequest(handler, "POST", path+"/revoke", registrationOrigin, url.Values{"id": {"1"}, "csrf": {csrf}}, admin)
+	if w.Code != 303 || strings.Contains(get("?open=1"), "Oldest") {
+		t.Fatal("revocation failed")
+	}
+	if err := accounts.joinAccount(t.Context(), "oldinvite", registrationPassword, raw); !errors.Is(err, errInvite) {
+		t.Fatal("revoked invitation was accepted", err)
 	}
 }

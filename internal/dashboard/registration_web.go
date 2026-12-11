@@ -156,10 +156,23 @@ func (s *Service) invitationSettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Could not load registration settings.", http.StatusServiceUnavailable)
 		return
 	}
-	entries, err := reg.invites(r.Context(), time.Now())
+	var b invitation.Browse
+	if r.Method == http.MethodGet {
+		b, err = invitation.ParseBrowse(r.URL.RawQuery)
+		if err != nil {
+			http.Error(w, "Invalid invitation page.", http.StatusBadRequest)
+			return
+		}
+	}
+	entries, err := reg.invites(r.Context(), time.Now(), b)
 	if err != nil {
 		http.Error(w, "Could not load invitations.", http.StatusServiceUnavailable)
 		return
+	}
+	older := ""
+	if len(entries) > invitation.PageSize {
+		older = b.Older(entries[invitation.PageSize].ID)
+		entries = entries[:invitation.PageSize]
 	}
 	queue, err := reg.joinQueue(r.Context(), mode, csrf)
 	if err != nil {
@@ -174,9 +187,11 @@ func (s *Service) invitationSettings(w http.ResponseWriter, r *http.Request) {
 		Theme, CSRF, Mode, Label, Days, Link, Message string
 		Palette                                       template.HTMLAttr
 		Entries                                       []signupInvite
+		InviteBrowse                                  invitation.Browse
+		OlderInvites                                  string
 		MaxDays                                       int
 		Join                                          joinAdmin
-	}{d.Theme, csrf, mode, label, days, link, message, ui.PaletteAttrs(ui.SiteDefault(d.Palette, ui.Sage)), entries, invitation.MaxLifetimeDays, queue})
+	}{d.Theme, csrf, mode, label, days, link, message, ui.PaletteAttrs(ui.SiteDefault(d.Palette, ui.Sage)), entries, b, older, invitation.MaxLifetimeDays, queue})
 }
 
 // joinAdmin is the requests to join part of the admin's page.

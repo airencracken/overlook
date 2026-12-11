@@ -270,9 +270,10 @@ type signupInvite struct {
 	Status  invitation.Status
 }
 
-func (r *registration) invites(ctx context.Context, now time.Time) ([]signupInvite, error) {
+func (r *registration) invites(ctx context.Context, now time.Time, b invitation.Browse) ([]signupInvite, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id, label, expires_at, used, revoked FROM invitations
-		ORDER BY id DESC LIMIT 100`)
+		WHERE id<=? AND (NOT ? OR (revoked=0 AND used=0 AND (expires_at IS NULL OR expires_at>?)))
+ ORDER BY id DESC LIMIT ?`, b.UpperID(), b.OnlyOpen, now.Unix(), invitation.PageSize+1)
 	if err != nil {
 		return nil, err
 	}

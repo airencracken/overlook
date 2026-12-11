@@ -234,6 +234,9 @@ create an account:
 Every new account has a separate dashboard and regular user permissions; an
 approved request never makes another owner.
 
+Choose **Copy link** while the invitation is visible. Use **Show open invitations** to find links that still have uses left.
+**Older invitations** continues through the list in groups of 100.
+
 #### Requests to join
 
 When the owner lets people ask, the sign-in page links to **Ask to join**.

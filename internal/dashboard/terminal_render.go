@@ -404,13 +404,19 @@ func encodeTerminalJSON(out *bytes.Buffer, data any) error {
 }
 
 func (s *Service) terminalHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Vary", "User-Agent")
+	w.Header().Set("Vary", "User-Agent, Accept")
 	q := r.URL.Query()
 	format := q.Get("format")
 	if !q.Has("format") {
 		format = "text"
-		if curlClient(r) {
-			format = "ansi"
+		switch strings.ToLower(strings.TrimSpace(r.Header.Get("Accept"))) {
+		case "application/json":
+			format = "json"
+		case "text/plain":
+		default:
+			if curlClient(r) {
+				format = "ansi"
+			}
 		}
 	}
 	if len(q["format"]) > 1 || format != "text" && format != "ansi" && format != "json" {
@@ -434,7 +440,13 @@ func (s *Service) terminalHTTP(w http.ResponseWriter, r *http.Request) {
 	var out bytes.Buffer
 	var data any
 	status := http.StatusOK
-	if id := r.PathValue("id"); id != "" {
+	if r.URL.Path == "/terminal/index" {
+		index := terminalDirectory(d)
+		data = index
+		if format != "json" {
+			style.writeDirectory(&out, index)
+		}
+	} else if id := r.PathValue("id"); id != "" {
 		page, widget, exists := findWidget(d, id, "")
 		if !exists {
 			http.Error(w, "Widget not found.", http.StatusNotFound)
@@ -470,6 +482,9 @@ func (s *Service) terminalHTTP(w http.ResponseWriter, r *http.Request) {
 	} else {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	}
+	w.Header().Set("Content-Length", strconv.Itoa(out.Len()))
 	w.WriteHeader(status)
-	_, _ = w.Write(out.Bytes())
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(out.Bytes())
+	}
 }

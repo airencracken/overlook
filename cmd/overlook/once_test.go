@@ -29,6 +29,9 @@ func TestOnceCommandOutputAndAuthentication(t *testing.T) {
 			return
 		}
 		switch r.URL.Path {
+		case "/terminal/index":
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = w.Write([]byte("Home (home)\n"))
 		case "/terminal":
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			if r.URL.Query().Get("format") != "text" {
@@ -45,11 +48,18 @@ func TestOnceCommandOutputAndAuthentication(t *testing.T) {
 		}
 	}))
 	defer server.Close()
+	var unauthenticated, message bytes.Buffer
+	if err := renderOnce([]string{"--url", server.URL, "--list"}, &unauthenticated, &message); err == nil || !strings.Contains(err.Error(), "--token-file") || unauthenticated.Len() != 0 {
+		t.Fatal("missing guidance for a protected dashboard")
+	}
 	for _, test := range []struct {
 		flags []string
 		want  string
 	}{
 		{nil, "Home\n"},
+		{[]string{"--list"}, "Home (home)\n"},
+		{[]string{"--list", "--widget", "notes"}, ""},
+		{[]string{"--list", "--page", "home"}, ""},
 		{[]string{"--widget", "notes", "--format", "json"}, "{\"data\":{\"text\":\"local note\"}}\n"},
 		{[]string{"--page", "redirect"}, ""},
 		{[]string{"--page", "missing"}, ""},
@@ -59,6 +69,9 @@ func TestOnceCommandOutputAndAuthentication(t *testing.T) {
 		var out, diagnostics bytes.Buffer
 		args := append([]string{"--url", server.URL, "--token-file", file}, test.flags...)
 		err := renderOnce(args, &out, &diagnostics)
+		if len(test.flags) == 2 && test.flags[1] == "missing" && (err == nil || !strings.Contains(err.Error(), "--list")) {
+			t.Fatal("missing discovery hint")
+		}
 		if (err == nil) != (test.want != "") || out.String() != test.want || strings.Contains(diagnostics.String(), secret) {
 			t.Errorf("flags %v: unexpected stdout or exit status: %v", test.flags, err)
 		}
@@ -97,6 +110,10 @@ func TestOnceCalendarUsesTheServerHighlight(t *testing.T) {
 	server := httptest.NewServer(dashboard.NewService(store, dashboard.Config{}))
 	t.Cleanup(server.Close)
 	var out, diagnostics bytes.Buffer
+	if err := renderOnce([]string{"--url", server.URL, "--list", "--format", "json"}, &out, &diagnostics); err != nil || !strings.Contains(out.String(), `"kind":"calendar"`) || strings.Contains(out.String(), `"data"`) {
+		t.Fatal(err, out.String())
+	}
+	out.Reset()
 	if err := renderOnce([]string{"--url", server.URL, "--widget", "calendar", "--format", "ansi"}, &out, &diagnostics); err != nil {
 		t.Fatal(err)
 	}

@@ -1590,5 +1590,21 @@
     "after": "_ = err\n\treturn clientip.Resolver{Trusted: trusted}, nil",
     "package": "./cmd/overlook",
     "run": "^TestTrustedProxiesSetting$"
+  },
+  {
+    "name": "scroll advances past the final screen",
+    "file": "internal/dashboard/terminal_ssh.go",
+    "before": "min(m.lastLine(), m.scroll+step)",
+    "after": "m.scroll+step",
+    "package": "./internal/dashboard",
+    "run": "^TestReaderScroll$"
+  },
+  {
+    "name": "widget directory exposes note bodies",
+    "file": "internal/dashboard/terminal_directory.go",
+    "before": "w.ID, w.Kind, w.Title",
+    "after": "w.ID, w.Kind, w.Text",
+    "package": "./internal/dashboard",
+    "run": "^TestTerminalDirectory$"
   }
 ]

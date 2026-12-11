@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -75,6 +76,8 @@ func TestTerminalRepresentationsAndAccountIsolation(t *testing.T) {
 		status                                    int
 	}{
 		{"/", "curl/8.16", "", "Use a terminal access token", "owner-only", 401},
+		{"/terminal/index", "", "", "Use a terminal access token", "work-note", 401},
+		{"/terminal/index?format=json", "curl/8", second, "work-note", "only notes", 200},
 		{"/terminal", "", "invalid", "Use a terminal access token", "alice-only", 401},
 		{"/terminal?token=" + first, "curl/8.16", "", "Use a terminal access token", "owner-only", 401},
 		{"/terminal/widgets/notes?format=text", "curl/8.16", first, "owner-only notes", "\x1b", 200},
@@ -168,6 +171,17 @@ func TestTerminalWeatherUsesTheSameProviderAndCoalescesRequests(t *testing.T) {
 		service.ServeHTTP(out, req)
 		return out
 	}
+	// Discovery must work before any provider is reachable.
+	original := connectors.client.Transport
+	connectors.client.Transport = transportFunc(func(req *http.Request) (*http.Response, error) {
+		t.Error("directory queried a provider")
+		return forecastResponse(req, 200, exampleForecast), nil
+	})
+	index := request("/terminal/index?format=json")
+	if index.Code != http.StatusOK || !strings.Contains(index.Body.String(), "weather-east") || strings.Contains(index.Body.String(), "Example") {
+		t.Fatal("weather directory exposed configuration or lost a widget")
+	}
+	connectors.client.Transport = original
 	var workers sync.WaitGroup
 	workers.Go(func() {
 		out := request("/api/weather/weather-east")
@@ -337,5 +351,58 @@ func TestTerminalEnrollmentRejectsInvalidOrAmbiguousCredentials(t *testing.T) {
 	}
 	if _, err := readLegacyTerminalAccess(file, accounts, false); err == nil {
 		t.Fatal("loaded credentials from a public file")
+	}
+}
+
+func TestTerminalDirectory(t *testing.T) {
+	s := NewService(terminalStore(t, "private note"), Config{})
+	read := func(method, path, accept string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://127.0.0.1"+path, nil)
+		r.Header.Set("Accept", accept)
+		r.Header.Set("User-Agent", "curl/8")
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		if w.Code != 200 || w.Header().Get("Vary") != "User-Agent, Accept" || w.Header().Get("Cache-Control") != "no-store" || strings.Contains(w.Body.String(), "private note") {
+			t.Fatal(w.Code, w.Header())
+		}
+		return w
+	}
+	cross := httptest.NewRequest("GET", "http://127.0.0.1/terminal/index", nil)
+	cross.Header.Set("Sec-Fetch-Site", "cross-site")
+	blocked := httptest.NewRecorder()
+	s.ServeHTTP(blocked, cross)
+	if blocked.Code != http.StatusForbidden || strings.Contains(blocked.Body.String(), "work-note") {
+		t.Fatal("cross-site discovery succeeded")
+	}
+	w := read("GET", "/terminal/index", "application/json")
+	var result struct {
+		Pages []struct {
+			ID, Title string
+			Shared    bool
+			Widgets   []struct{ ID, Kind, Title string }
+		}
+	}
+	decoder := json.NewDecoder(w.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&result); err != nil || w.Header().Get("Content-Type") != "application/json" || len(result.Pages) != 2 {
+		t.Fatal(result, err)
+	}
+	page := result.Pages[1]
+	if page.ID != "work" || page.Title != "Work" || page.Shared || len(page.Widgets) != 1 || page.Widgets[0].ID != "work-note" || page.Widgets[0].Kind != "notes" || page.Widgets[0].Title != "Work note" {
+		t.Fatal(page)
+	}
+	plain := read("GET", "/terminal/index", "text/plain").Body.String()
+	if !strings.Contains(plain, "Work (work)") || !strings.Contains(plain, "work-note  Work note [notes]") || strings.Contains(plain, "") {
+		t.Fatal(plain)
+	}
+	if explicit := read("GET", "/terminal/index?format=text", "application/json"); explicit.Body.String() != plain {
+		t.Fatal("explicit format lost")
+	}
+	head := read("HEAD", "/terminal/index", "text/plain")
+	if head.Body.Len() != 0 || head.Header().Get("Content-Length") != strconv.Itoa(len(plain)) {
+		t.Fatal(head.Header())
+	}
+	if !strings.Contains(read("GET", "/terminal/index", "*/*").Body.String(), "[") {
+		t.Fatal("lost default curl colors")
 	}
 }

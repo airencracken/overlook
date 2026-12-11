@@ -119,6 +119,14 @@ try {
   await page.getByRole('button', { name: 'Create invitation', exact: true }).click();
   assert.equal((await creation).status(), 200, await page.locator('body').innerText());
   const invitation = await page.getByLabel('Link shown once').inputValue();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {value: {
+      writeText: async text => { window.copied = text; }
+    }});
+  });
+  await page.getByRole('button', {name: 'Copy link', exact: true}).click();
+  await page.getByText('Link copied.', {exact: true}).waitFor();
+  assert.equal(await page.evaluate(() => window.copied === document.querySelector('[data-comfy-copy]').value), true);
   const guestContext = await browser.newContext();
   const guestPage = await guestContext.newPage();
   await guestPage.goto(new URL(invitation, origin).href);
