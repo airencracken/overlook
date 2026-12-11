@@ -1,3 +1,19 @@
+# Unreleased
+
+With named accounts, the owner can let people ask to join. Choose **Anyone can ask; you approve each account** under **Invitations**. The sign-in page then links to **Ask to join**, where someone picks a username and password and writes a short message to you. Until you approve it, that account sees only a page saying its request is waiting, with buttons to sign out or withdraw; it reaches no dashboard, widget, shared household page, terminal output, or app data, and no terminal token or SSH key works for it. A count beside your username and the Invitations link shows waiting requests. Approve makes an ordinary account with its own dashboard, never another owner; Decline deletes the request. Requests nobody answers are deleted after 30 days. Approved accounts are listed with who approved them and their message. An invitation link still makes an account at once, and **No one** still refuses invitations. Overlook sends no email about requests. Requests are off until you turn them on.
+
+You can change how many requests may wait at once (50 by default) and how many one network may send an hour (5 by default) on the Invitations page, without a restart. Overlook counts networks by the connecting address, so behind a reverse proxy all visitors share one hourly budget.
+
+Overlook now enforces the 12-character password minimum itself when an account is created on the web, instead of relying on the form. Before, a request sent without the form could create an account with a shorter password. `reset-password` and the account functions behind it check the same rule.
+
+A member who joined with an invitation or open registration now sees their new dashboard at once, instead of an empty one until Overlook restarted.
+
+`list-users` no longer shows pending requests, and `rename-user` refuses a name that a pending request holds.
+
+This release upgrades `settings.db` to version 5: it rebuilds the registration tables to add the requests mode, the request limits, a key that signs the waiting page, and the pending state on web accounts. Existing accounts keep their ids and their registration mode. Back up the stopped data directory before upgrading. An older Overlook cannot open the upgraded database.
+
+This release uses Comfylib 0.18.0 and its OIDC module 0.1.1.
+
 # Overlook 0.7.0
 
 With named accounts, the admin can turn on a shared household page in Settings. Everyone signed in sees it as a tab and can edit its notes, checklists, links, dates, and other widgets. Each widget saves on its own, a stale edit asks you to try again instead of replacing a newer change, and each card shows who changed it last. The page appears in curl, `overlook once`, and SSH as `shared`.

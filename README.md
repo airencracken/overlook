@@ -220,17 +220,61 @@ On first start after upgrading, Overlook imports the old dashboard JSON files an
 ### Invitations and registration
 
 The owner of a named-account installation can open **Invitations** from the
-username menu. Registration starts in invitation-only mode. You can also allow
-anyone to create an account or close registration, including unspent invitations.
-Every new account has a separate dashboard and regular user permissions.
+username menu. Registration starts in invitation-only mode. Choose who can
+create an account:
+
+| Setting | Who can create an account |
+| --- | --- |
+| People with an invitation (default) | Only people with an invitation link |
+| Anyone can ask; you approve each account | Anyone can ask to join at `/ask`; the owner approves each account. An invitation still makes an account at once |
+| Anyone | Anybody, at once |
+| No one | Nobody, not even with an unspent invitation |
+
+Every new account has a separate dashboard and regular user permissions; an
+approved request never makes another owner.
+
+#### Requests to join
+
+When the owner lets people ask, the sign-in page links to **Ask to join**.
+Someone without an invitation chooses a username, a password of at least 12
+characters, and an optional message to the owner of up to 500 characters. Until
+the owner answers, that account can do nothing: signing in with its password
+shows only "Your request is waiting for an owner to approve it", with buttons to
+sign out and to withdraw the request. It sees no dashboard, widget, shared
+household page, terminal output, or app data, and terminal tokens and SSH keys
+never work for it. `/join` without an invitation sends people to `/ask`.
+
+The owner sees a count beside their username and the **Invitations** link, and
+the waiting requests on the Invitations page with each username, message, time,
+and how it came in. **Approve** makes an ordinary account with its own
+dashboard. **Decline** deletes the request and frees the username. A request
+nobody answers is deleted after 30 days. Overlook sends no email, so check the
+count. Approved accounts are listed under **Joined by request** with who
+approved them, when, and their original message.
+
+Two limits protect the queue, and the owner can change them on the same page
+while Overlook runs: how many requests may wait at once (default 50, 1 to
+1,000; past it the form says requests are paused) and how many requests one
+network may send an hour (default 5, 1 to 60). Overlook counts the network by
+the connecting address, so behind a reverse proxy every visitor shares one
+hourly budget, as with the existing sign-in limits.
+
+Requests are available only with named accounts. Single-password and
+loopback-only installations answer `/ask` with a note that requests to join
+are unavailable. The command-line `list-users` leaves pending requests out,
+and `rename-user` refuses a name a request holds.
+
+Every way of choosing a password on the web, `reset-password` and
+`user-hash` use the shared Comfyware rule: at least 12 characters and at most
+72 bytes.
 
 Set `OVERLOOK_BASE_URL` to the origin you use in your browser to get a complete
 link. Each link admits one person and defaults to seven days. Choose a lifetime
 up to 3,650 days or leave it blank or zero for no expiry. Copy the link when it
 appears. You can revoke it at any time.
 
-Overlook stores web-created accounts, invitations, and the current registration
-mode in `settings.db` in its data directory. Back it up with the rest of the
+Overlook stores web-created accounts, pending requests, invitations, the
+current registration mode, and the request limits in `settings.db` in its data directory. Back it up with the rest of the
 data directory. Single-password and loopback-only installations can switch to
 named accounts to use registration.
 

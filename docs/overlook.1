@@ -117,7 +117,14 @@ The SSH host key defaults to ssh\-host\-ed25519 in the data directory.
 Set OVERLOOK_SSH_HOST_KEY to use a different private file.
 .SH INVITATIONS
 In a named account installation, the owner opens Invitations from the username menu.
-Registration starts in invitation\-only mode. The owner can open or close it.
+Registration starts in invitation\-only mode. The owner can let anyone create an account, let anyone ask to join and approve each account, or close registration, which refuses invitations too.
+When requests are on, the sign\-in page links to Ask to join at /ask.
+A pending account sees only a waiting page until the owner approves it; it reaches no dashboard, widget, shared page, terminal output, or app data.
+The owner sees a count beside the Invitations link and approves or declines each request on the Invitations page.
+Declining deletes the request; requests nobody answers are deleted after 30 days.
+The owner can change how many requests may wait at once (default 50, 1 to 1000) and how many one network may send an hour (default 5, 1 to 60).
+Requests to join are unavailable without named accounts.
+Passwords chosen on the web need at least 12 characters and at most 72 bytes.
 Each link admits one person. The default expiry is seven days.
 Choose up to 3650 days or enter zero for no expiry.
 Set OVERLOOK_BASE_URL to the public origin for a complete invitation link.
