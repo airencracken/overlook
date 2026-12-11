@@ -9,6 +9,9 @@ The packaged service runs as `overlook`, stores dashboards in `/var/lib/overlook
 3. Use the [Caddy example](../deploy/caddy/Caddyfile) to put Overlook behind HTTPS. Preserve the original Host header.
 
 Set `OVERLOOK_BASE_URL` to your public origin for complete invitation links.
+Set `OVERLOOK_TRUSTED_PROXIES=127.0.0.1/32,::1/128` when Caddy runs on the same
+machine, so the sign-in and registration limits count each visitor rather than
+the proxy.
 Seed the first named account with `overlook user-hash owner`; renaming it keeps
 its invitation-management permissions. If the named users file has no account
 with the `owner` key, set `OVERLOOK_ADMIN_USER` to the operator's local username.

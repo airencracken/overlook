@@ -1550,5 +1550,45 @@
     "after": "slices.Contains(members, next) && reserved != nil",
     "package": "./cmd/overlook",
     "run": "^TestAccountCommandsLeavePendingRequestsAlone$"
+  },
+  {
+    "name": "the limits ignore trusted proxies",
+    "file": "internal/dashboard/accounts.go",
+    "before": "return clientip.NetworkKey(a.proxies.Client(r))",
+    "after": "return clientip.NetworkKey(clientip.Resolver{}.Client(r))",
+    "package": "./internal/dashboard",
+    "run": "^TestLimitsFindTheVisitorBehindTrustedProxies$"
+  },
+  {
+    "name": "the sign-in limit believes any forwarding header",
+    "file": "internal/dashboard/accounts.go",
+    "before": "host := a.clientKey(r)",
+    "after": "host := r.Header.Get(\"X-Forwarded-For\")",
+    "package": "./internal/dashboard",
+    "run": "^TestLimitsFindTheVisitorBehindTrustedProxies$"
+  },
+  {
+    "name": "the registration limit believes any forwarding header",
+    "file": "internal/dashboard/registration_web.go",
+    "before": "reg.attempts.Allow(a.clientKey(r))",
+    "after": "reg.attempts.Allow(r.Header.Get(\"X-Forwarded-For\"))",
+    "package": "./internal/dashboard",
+    "run": "^TestLimitsFindTheVisitorBehindTrustedProxies$"
+  },
+  {
+    "name": "the request limit believes any forwarding header",
+    "file": "internal/dashboard/join_requests.go",
+    "before": "RateKey: a.clientKey,",
+    "after": "RateKey: func(r *http.Request) string { return r.Header.Get(\"X-Forwarded-For\") },",
+    "package": "./internal/dashboard",
+    "run": "^TestLimitsFindTheVisitorBehindTrustedProxies$"
+  },
+  {
+    "name": "an invalid trusted proxy list starts anyway",
+    "file": "cmd/overlook/main.go",
+    "before": "return clientip.Resolver{Trusted: trusted}, err",
+    "after": "_ = err\n\treturn clientip.Resolver{Trusted: trusted}, nil",
+    "package": "./cmd/overlook",
+    "run": "^TestTrustedProxiesSetting$"
   }
 ]

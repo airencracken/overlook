@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/airencracken/comfylib/clientip"
+
 	"github.com/airencracken/comfylib/password"
 	"github.com/airencracken/comfylib/suite"
 	"github.com/gofrs/flock"
@@ -55,6 +57,14 @@ func userHash(args []string) error {
 	}
 	_, err = fmt.Printf("%s:%s\n", flags.Arg(0), hash)
 	return err
+}
+
+// trustedProxies reads OVERLOOK_TRUSTED_PROXIES: the reverse proxies whose
+// X-Forwarded-For names the visitor for the sign-in, registration and request
+// limits. Empty trusts none, so the connecting address is the visitor.
+func trustedProxies() (clientip.Resolver, error) {
+	trusted, err := clientip.ParseTrusted(option("OVERLOOK_TRUSTED_PROXIES", ""), "OVERLOOK_TRUSTED_PROXIES")
+	return clientip.Resolver{Trusted: trusted}, err
 }
 
 func run() error {
@@ -108,6 +118,10 @@ func run() error {
 	if secret == "" && userFile == "" && !dashboard.Loopback(*address) {
 		return errors.New("set OVERLOOK_USERS_FILE or OVERLOOK_PASSWORD_FILE to listen outside loopback")
 	}
+	proxies, err := trustedProxies()
+	if err != nil {
+		return err
+	}
 	apps, err := suite.ParseApps(setting("APPS", ""))
 	if err != nil {
 		return fmt.Errorf("OVERLOOK_APPS: %w", err)
@@ -153,6 +167,7 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("OVERLOOK_USERS_FILE: %w", err)
 		}
+		config.Accounts.TrustProxies(proxies)
 		if err := config.Accounts.OpenRegistration(baseURL, option("OVERLOOK_ADMIN_USER", ""), links); err != nil {
 			return fmt.Errorf("registration: %w", err)
 		}

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"html/template"
 	"log/slog"
-	"net"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -16,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/airencracken/comfylib/clientip"
 	"github.com/airencracken/comfylib/join"
 	"github.com/airencracken/comfylib/password"
 	"github.com/airencracken/comfylib/ratelimit"
@@ -114,9 +114,12 @@ type Accounts struct {
 	registration *registration
 	users        map[string]account
 	attempts     *ratelimit.Window
-	dummy        []byte
-	mu           sync.RWMutex
-	sessions     map[string]accountSession
+	// proxies names the reverse proxies whose X-Forwarded-For is believed
+	// when the sign-in, registration and request limits find the visitor.
+	proxies  clientip.Resolver
+	dummy    []byte
+	mu       sync.RWMutex
+	sessions map[string]accountSession
 }
 
 // OpenAccounts reads an operator-managed bcrypt user file. The owner account
@@ -264,7 +267,7 @@ func (a *Accounts) login(w http.ResponseWriter, r *http.Request) {
 		a.signInPage(w, r, http.StatusForbidden, "Open this page again to sign in.")
 		return
 	}
-	host := accountClientHost(r)
+	host := a.clientKey(r)
 	if allowed, retry := a.attempts.Allow(host); !allowed {
 		w.Header().Set("Retry-After", strconv.Itoa(int(retry.Round(time.Second)/time.Second)+1))
 		a.signInPage(w, r, http.StatusTooManyRequests, "Too many attempts. Try again in a minute.")
@@ -311,12 +314,15 @@ func (a *Accounts) findAccount(username string) (account, bool) {
 	return user, ok
 }
 
-func accountClientHost(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
+// TrustProxies sets the reverse proxies whose forwarding headers count
+// when the limits find the visitor. Call it before serving. The zero Resolver,
+// the default, believes no header and keys by the connecting address.
+func (a *Accounts) TrustProxies(proxies clientip.Resolver) { a.proxies = proxies }
+
+// clientKey is the visitor's key for the sign-in, registration and request
+// limits: the client behind trusted proxies, grouped by clientip.NetworkKey.
+func (a *Accounts) clientKey(r *http.Request) string {
+	return clientip.NetworkKey(a.proxies.Client(r))
 }
 
 func parseAccountForm(w http.ResponseWriter, r *http.Request) bool {

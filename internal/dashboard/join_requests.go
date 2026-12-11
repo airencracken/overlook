@@ -10,11 +10,9 @@ import (
 	"html/template"
 	"math"
 	"net/http"
-	"net/netip"
 	"strings"
 	"time"
 
-	"github.com/airencracken/comfylib/clientip"
 	"github.com/airencracken/comfylib/join"
 	"github.com/airencracken/comfylib/token"
 	"github.com/airencracken/comfylib/ui"
@@ -396,14 +394,6 @@ func hashPassword(secret string) (string, error) {
 	return string(hash), err
 }
 
-func joinRateKey(r *http.Request) string {
-	host := accountClientHost(r)
-	if addr, err := netip.ParseAddr(host); err == nil {
-		return clientip.NetworkKey(addr)
-	}
-	return host
-}
-
 var joinPageTemplate = template.Must(template.ParseFS(assets, "ask.html"))
 
 func joinLayout(w http.ResponseWriter, r *http.Request, status int, title string, content template.HTML) {
@@ -446,7 +436,7 @@ func (a *Accounts) openJoin(ctx context.Context, r *registration, now func() tim
 	pages := func(secure bool) (*join.Pages, error) {
 		return requests.Pages(join.PagesConfig{
 			Prefix: askPrefix, SignIn: "/login", Cookie: "overlook", Secure: secure,
-			RateKey: joinRateKey, Site: "Overlook",
+			RateKey: a.clientKey, Site: "Overlook",
 			UsernameHint: "Start with a lowercase letter. Use up to 32 lowercase letters, numbers, hyphens or underscores.",
 			Layout:       joinLayout,
 		})

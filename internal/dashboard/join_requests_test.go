@@ -18,8 +18,10 @@ import (
 	"testing/quick"
 	"time"
 
+	"github.com/airencracken/comfylib/clientip"
 	"github.com/airencracken/comfylib/join"
 	"github.com/airencracken/comfylib/join/jointest"
+	"github.com/airencracken/comfylib/ratelimit"
 	"github.com/airencracken/comfylib/token"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -1023,5 +1025,115 @@ func TestJoinSubmissionProperty(t *testing.T) {
 	}
 	if n, err := f.requests().Count(t.Context()); err != nil || n != made || made == 0 {
 		t.Fatalf("Count = %d, %v; %d were made", n, err, made)
+	}
+}
+
+func TestLimitsFindTheVisitorBehindTrustedProxies(t *testing.T) {
+	f := newJoinFixture(t)
+	f.setMode(t, joinRequests)
+	if err := f.accounts.registration.setJoinLimits(t.Context(), join.Limits{Waiting: 50, PerHour: 1}); err != nil {
+		t.Fatal(err)
+	}
+	from := func(peer, forwarded string) *http.Request {
+		r := httptest.NewRequest(http.MethodGet, registrationOrigin+"/login", nil)
+		r.RemoteAddr = peer
+		if forwarded != "" {
+			r.Header.Set("X-Forwarded-For", forwarded)
+		}
+		return r
+	}
+	// By default no header is believed, not even from loopback.
+	if got := f.accounts.clientKey(from("127.0.0.1:4000", "198.51.100.7")); got != "127.0.0.1" {
+		t.Fatalf("without trusted proxies the key = %q", got)
+	}
+	trusted, err := clientip.ParseTrusted("127.0.0.1/32, ::1", "OVERLOOK_TRUSTED_PROXIES")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.accounts.TrustProxies(clientip.Resolver{Trusted: trusted})
+	for _, test := range []struct{ peer, forwarded, want string }{
+		{"127.0.0.1:4000", "198.51.100.7", "198.51.100.7"},
+		{"[::1]:4000", "2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"},
+		{"127.0.0.1:4000", "198.51.100.7, 127.0.0.1", "198.51.100.7"},
+		{"203.0.113.9:4000", "198.51.100.7", "203.0.113.9"},
+		{"127.0.0.1:4000", "not-an-address", "127.0.0.1"},
+		{"127.0.0.1:4000", "", "127.0.0.1"},
+	} {
+		if got := f.accounts.clientKey(from(test.peer, test.forwarded)); got != test.want {
+			t.Errorf("peer %s forwarding %q: key %q, want %q", test.peer, test.forwarded, got, test.want)
+		}
+	}
+	ask := func(peer, forwarded, name string) int {
+		b := f.browser(t)
+		page := b.do(http.MethodGet, askPrefix, nil)
+		r := httptest.NewRequest(http.MethodPost, registrationOrigin+askPrefix, strings.NewReader(url.Values{
+			join.CSRFField: {csrfField(t, page.Body.String(), join.CSRFField)}, "username": {name},
+			"password": {jointest.Password}, "confirm": {jointest.Password}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", registrationOrigin)
+		r.RemoteAddr = peer
+		if forwarded != "" {
+			r.Header.Set("X-Forwarded-For", forwarded)
+		}
+		for _, c := range b.cookies {
+			r.AddCookie(&http.Cookie{Name: c.Name, Value: c.Value})
+		}
+		w := httptest.NewRecorder()
+		f.handler.ServeHTTP(w, r)
+		return w.Code
+	}
+	// Behind the trusted proxy each visitor has a budget of their own.
+	if a, b := ask("127.0.0.1:4000", "198.51.100.1", "visitora"), ask("127.0.0.1:4001", "198.51.100.2", "visitorb"); a != http.StatusSeeOther || b != http.StatusSeeOther {
+		t.Fatalf("two visitors behind the proxy = %d, %d", a, b)
+	}
+	if code := ask("127.0.0.1:4002", "198.51.100.1", "visitorc"); code != http.StatusTooManyRequests {
+		t.Fatalf("the same visitor again = %d, want 429", code)
+	}
+	// A visitor that is not a proxy cannot claim new budgets by forging the header.
+	if code := ask("203.0.113.9:4000", "198.51.100.3", "forgera"); code != http.StatusSeeOther {
+		t.Fatalf("the first forged request = %d", code)
+	}
+	if code := ask("203.0.113.9:4000", "198.51.100.4", "forgerb"); code != http.StatusTooManyRequests {
+		t.Fatalf("a second forged request = %d, want 429", code)
+	}
+	// The sign-in and registration limits use the same key.
+	f.accounts.attempts = ratelimit.NewWindow(ratelimit.WindowConfig{Attempts: 1, Interval: time.Minute, Capacity: 16, RejectNew: true})
+	f.accounts.registration.attempts = ratelimit.NewWindow(ratelimit.WindowConfig{Attempts: 1, Interval: time.Minute, Capacity: 16, RejectNew: true})
+	signIn := func(peer, forwarded string) int {
+		b := f.browser(t)
+		b.do(http.MethodGet, "/login", nil)
+		r := httptest.NewRequest(http.MethodPost, registrationOrigin+"/login", strings.NewReader(url.Values{
+			"csrf": {b.cookies[loginCookie].Value}, "user": {"nobody"}, "password": {"a wrong password 1"}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.RemoteAddr, r.Header["X-Forwarded-For"] = peer, []string{forwarded}
+		r.AddCookie(&http.Cookie{Name: loginCookie, Value: b.cookies[loginCookie].Value})
+		w := httptest.NewRecorder()
+		f.handler.ServeHTTP(w, r)
+		return w.Code
+	}
+	if a, b := signIn("127.0.0.1:1", "198.51.100.1"), signIn("127.0.0.1:2", "198.51.100.2"); a != http.StatusUnauthorized || b != http.StatusUnauthorized {
+		t.Fatalf("two visitors signing in behind the proxy = %d, %d", a, b)
+	}
+	if a, b := signIn("203.0.113.9:1", "198.51.100.5"), signIn("203.0.113.9:1", "198.51.100.6"); a != http.StatusUnauthorized || b != http.StatusTooManyRequests {
+		t.Fatalf("forged sign-ins = %d, %d; want 401 then 429", a, b)
+	}
+	f.setMode(t, joinOpen)
+	register := func(peer, forwarded string) int {
+		b := f.browser(t)
+		b.do(http.MethodGet, "/join", nil)
+		r := httptest.NewRequest(http.MethodPost, registrationOrigin+"/join", strings.NewReader(url.Values{
+			"csrf": {b.cookies[joinCookie].Value}, "user": {"../bad"}, "password": {registrationPassword}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.RemoteAddr, r.Header["X-Forwarded-For"] = peer, []string{forwarded}
+		r.AddCookie(&http.Cookie{Name: joinCookie, Value: b.cookies[joinCookie].Value})
+		w := httptest.NewRecorder()
+		f.handler.ServeHTTP(w, r)
+		return w.Code
+	}
+	if a, b := register("127.0.0.1:1", "198.51.100.1"), register("127.0.0.1:2", "198.51.100.2"); a != http.StatusUnprocessableEntity || b != http.StatusUnprocessableEntity {
+		t.Fatalf("two visitors registering behind the proxy = %d, %d", a, b)
+	}
+	if a, b := register("203.0.113.9:1", "198.51.100.5"), register("203.0.113.9:1", "198.51.100.6"); a != http.StatusUnprocessableEntity || b != http.StatusTooManyRequests {
+		t.Fatalf("forged registrations = %d, %d; want 422 then 429", a, b)
 	}
 }

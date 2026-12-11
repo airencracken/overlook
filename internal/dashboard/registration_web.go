@@ -78,7 +78,7 @@ func (a *Accounts) join(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	code, user := strings.TrimSpace(r.PostForm.Get("code")), strings.TrimSpace(r.PostForm.Get("user"))
-	if ok, retry := reg.attempts.Allow(accountClientHost(r)); !ok {
+	if ok, retry := reg.attempts.Allow(a.clientKey(r)); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int(retry/time.Second)+1))
 		renderJoin(w, r, http.StatusTooManyRequests, mode, code, user, "Too many registration attempts. Try again later.")
 		return

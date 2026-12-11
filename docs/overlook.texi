@@ -140,6 +140,7 @@ A pending account sees only a waiting page until the owner approves it; it reach
 The owner sees a count beside the Invitations link and approves or declines each request on the Invitations page.
 Declining deletes the request; requests nobody answers are deleted after 30 days.
 The owner can change how many requests may wait at once (default 50, 1 to 1000) and how many one network may send an hour (default 5, 1 to 60).
+Behind a reverse proxy, set @code{OVERLOOK_TRUSTED_PROXIES} to the proxy addresses or CIDRs so the sign-in, registration and request limits count each visitor; unset, they count the connecting address.
 Requests to join are unavailable without named accounts.
 Passwords chosen on the web need at least 12 characters and at most 72 bytes.
 Each link admits one person. The default expiry is seven days.

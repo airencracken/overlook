@@ -177,6 +177,7 @@ Custom map URLs use `{latitude}` and `{longitude}`. Custom directions URLs use `
 | `OVERLOOK_USERS_FILE` | Unset | Path to a private file of named accounts, one `username:bcrypt-hash` per line. |
 | `OVERLOOK_PASSWORD_FILE` | Unset | Path to a private one-line password for the single `owner` account when named accounts are disabled. |
 | `OVERLOOK_ADMIN_USER` | Account with the `owner` key | Named account that manages invitations and registration settings. Set this when the users file has no `owner` key. |
+| `OVERLOOK_TRUSTED_PROXIES` | none | Reverse proxy IPs or CIDRs, comma-separated, whose `X-Forwarded-For` names the visitor for the sign-in, registration, and request-to-join limits, for example `127.0.0.1/32,::1/128`. Unset, Overlook believes no forwarding header and uses the connecting address, so every visitor behind a proxy shares one budget. An invalid value stops startup. |
 | `OVERLOOK_BASE_URL` | Unset | Public HTTPS origin for shareable invitations and optional Community sign-in. HTTP loopback origins work for local use. |
 | `OVERLOOK_APPS` | Unset | Comfylib suite links, for example `[{"id":"tidings","url":"https://tidings.example.com"}]`. These are always listed in Apps when configured and seed Quick links on first run. |
 | `OVERLOOK_PROVIDERS_FILE` | Unset | Private JSON file with additional weather or place search providers. |
@@ -255,9 +256,8 @@ approved them, when, and their original message.
 Two limits protect the queue, and the owner can change them on the same page
 while Overlook runs: how many requests may wait at once (default 50, 1 to
 1,000; past it the form says requests are paused) and how many requests one
-network may send an hour (default 5, 1 to 60). Overlook counts the network by
-the connecting address, so behind a reverse proxy every visitor shares one
-hourly budget, as with the existing sign-in limits.
+network may send an hour (default 5, 1 to 60). Behind a reverse proxy, set
+`OVERLOOK_TRUSTED_PROXIES` so each visitor gets a budget of their own.
 
 Requests are available only with named accounts. Single-password and
 loopback-only installations answer `/ask` with a note that requests to join
