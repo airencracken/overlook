@@ -98,6 +98,17 @@ try {
     await page.getByRole('heading', { name: 'Quick links' }).waitFor();
   }
   await signIn('owner');
+  await page.getByRole('button', { name: 'Jump to' }).click();
+  const jump = page.getByRole('dialog', { name: 'Jump to' });
+  const queryPage = jump.getByRole('combobox');
+  await queryPage.fill('missing-page');
+  assert.equal(await jump.getByRole('option').count(), 0);
+  await queryPage.press('Enter');
+  assert.match(await jump.getByRole('status').innerText(), /No matching/);
+  await queryPage.fill('Home');
+  assert.equal(new URL(await jump.getByRole('option').first().getAttribute('href')).hash, '#page-home');
+  await queryPage.press('Enter');
+  await page.waitForURL(origin + '/#page-home');
   assert.equal((await (await context.request.get(`${origin}/api/dashboard`)).json()).revision, 7);
   await page.locator('summary').filter({ hasText: /^owner$/ }).click();
   await page.getByRole('link', { name: 'Invitations', exact: true }).click();

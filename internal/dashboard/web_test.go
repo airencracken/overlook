@@ -84,7 +84,11 @@ func TestRoutesAndContract(t *testing.T) {
 			if w.Code != route.status || !strings.Contains(w.Body.String(), route.content) {
 				t.Fatalf("got %d and response %q", w.Code, w.Body.String())
 			}
-			if w.Header().Get("Cache-Control") != "no-store" {
+			if strings.HasPrefix(route.path, "/static/") {
+				if w.Header().Get("Cache-Control") != "public, no-cache" || w.Header().Get("ETag") == "" {
+					t.Fatal("embedded asset cannot be revalidated")
+				}
+			} else if w.Header().Get("Cache-Control") != "no-store" {
 				t.Fatal("dashboard response can be cached")
 			}
 			if route.path == "/api/export" && w.Header().Get("Content-Disposition") != `attachment; filename="overlook.json"` {
