@@ -118,6 +118,79 @@ try {
   assert.equal((await joining).status(), 303, await guestPage.locator('body').innerText());
   await guestPage.getByText('Your account is ready.', { exact: false }).waitFor();
   await guestContext.close();
+
+  // Requests to join: the owner turns them on and sets the limits.
+  await joinMode.selectOption('requests');
+  await page.getByRole('button', { name: 'Save registration settings', exact: true }).click();
+  await page.getByRole('heading', { name: 'Requests to join', exact: true }).waitFor();
+  await page.getByText('No requests are waiting.').waitFor();
+  await page.getByLabel('Requests that may wait at once').fill('3');
+  await page.getByLabel('Requests one visitor may send an hour').fill('10');
+  const limits = page.waitForResponse((response) => response.url() === `${origin}/settings/invitations/limits`);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  assert.equal((await limits).status(), 303);
+  assert.equal(await page.getByLabel('Requests that may wait at once').inputValue(), '3');
+  assert.equal(await page.getByLabel('Requests one visitor may send an hour').inputValue(), '10');
+  const askers = {};
+  async function ask(name, message) {
+    const askContext = await browser.newContext();
+    const askPage = await askContext.newPage();
+    askPage.setDefaultTimeout(8000);
+    await askPage.goto(`${origin}/login`);
+    await askPage.getByRole('link', { name: 'Ask to join', exact: true }).click();
+    await askPage.getByLabel('Username').fill(name);
+    await askPage.getByLabel('Password', { exact: true }).fill(`fixture-${name}-password`);
+    await askPage.getByLabel('Password again').fill(`fixture-${name}-password`);
+    await askPage.getByLabel(/Message to the owners/).fill(message);
+    await askPage.getByRole('button', { name: 'Send request', exact: true }).click();
+    await askPage.getByRole('heading', { name: 'Your request is waiting for an owner to approve it' }).waitFor();
+    askers[name] = { context: askContext, page: askPage };
+    return askPage;
+  }
+  async function askerSignIn(askPage, name) {
+    await askPage.goto(`${origin}/login`);
+    await askPage.getByLabel('Username').fill(name);
+    await askPage.getByLabel('Password').fill(`fixture-${name}-password`);
+    await askPage.getByRole('button', { name: 'Sign in' }).click();
+  }
+  const asker = await ask('asker', 'Hi, it is your neighbour.');
+  const waitingAccessibility = await new AxeBuilder({ page: asker }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  assert.deepEqual(waitingAccessibility.violations.map((violation) => violation.id), []);
+  // A pending account sees only the waiting page, whatever it opens.
+  await asker.goto(origin);
+  await asker.getByRole('heading', { name: 'Your request is waiting for an owner to approve it' }).waitFor();
+  assert.equal((await asker.context().request.get(`${origin}/api/dashboard`)).status(), 401);
+  await asker.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await asker.getByRole('heading', { name: 'Sign in' }).waitFor();
+  await askerSignIn(asker, 'asker');
+  await asker.getByRole('heading', { name: 'Your request is waiting for an owner to approve it' }).waitFor();
+  await asker.getByText('Hi, it is your neighbour.').waitFor();
+  const declinee = await ask('declinee', 'Please let me in.');
+  // The owner sees the count and answers both.
+  await page.reload();
+  await page.getByText('2 requests to join').first().waitFor();
+  await page.getByText('Hi, it is your neighbour.').waitFor();
+  await page.getByRole('button', { name: 'Approve asker', exact: true }).click();
+  await page.getByRole('button', { name: 'Approve asker', exact: true }).waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Decline and delete declinee', exact: true }).click();
+  await page.getByText('No requests are waiting.').waitFor();
+  await page.getByRole('heading', { name: 'Joined by request', exact: true }).waitFor();
+  await page.getByText(/approved by owner/).waitFor();
+  // The approved account is an ordinary member with a dashboard of its own.
+  await asker.goto(`${origin}/ask/waiting`);
+  await asker.getByRole('heading', { name: 'Your request was approved' }).waitFor();
+  await askerSignIn(asker, 'asker');
+  await asker.waitForURL(`${origin}/`);
+  assert.equal((await asker.context().request.get(`${origin}/api/dashboard`)).status(), 200);
+  assert.equal((await asker.context().request.get(`${origin}/settings/invitations`)).status(), 403);
+  // The declined request is gone.
+  await askerSignIn(declinee, 'declinee');
+  await declinee.getByText('The username or password was incorrect.').waitFor();
+  for (const { context: askContext } of Object.values(askers)) await askContext.close();
+  await joinMode.selectOption('invite');
+  await page.getByRole('button', { name: 'Save registration settings', exact: true }).click();
+  await page.getByRole('heading', { name: 'Recent invitations', exact: true }).waitFor();
+  assert.equal(await joinMode.inputValue(), 'invite');
   await page.getByRole('link', { name: 'Back to your dashboard' }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('link', { name: 'Terminal access', exact: true }).click();
