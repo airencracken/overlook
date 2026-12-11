@@ -897,6 +897,15 @@ func TestImvaultConcurrentConnectionsStaySeparate(t *testing.T) {
 }
 
 func TestImvaultTileCacheStaysWithinBudget(t *testing.T) {
+	// Fewer tiles than the count limit whose bytes exceed the memory budget
+	// must still be trimmed, whatever order concurrent callers run in.
+	big := &Imvault{tiles: map[string]cachedImvaultTile{}}
+	for i := range imvaultMaxTileMemory/imvaultMaxTileBytes + 4 {
+		big.keepTile(strconv.Itoa(i), imvaultTile{body: make([]byte, imvaultMaxTileBytes)})
+	}
+	if len(big.tiles) >= imvaultMaxTiles || big.tileBytes > imvaultMaxTileMemory {
+		t.Fatalf("large tiles left %d tiles and %d bytes cached", len(big.tiles), big.tileBytes)
+	}
 	m := &Imvault{tiles: map[string]cachedImvaultTile{}}
 	var group sync.WaitGroup
 	for i := range 400 {
