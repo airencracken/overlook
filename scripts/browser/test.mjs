@@ -249,6 +249,24 @@ try {
   await page.getByText('22:30', { exact: true }).waitFor();
   await page.getByText('07:30', { exact: true }).waitFor();
 
+  await page.getByRole('button', { name: 'Day view' }).click();
+  const dayView = page.getByRole('dialog', { name: 'Day view' });
+  const dayFind = dayView.getByLabel('Find across pages');
+  await dayView.getByText('Quick add').click();
+  await dayView.getByLabel('New content').fill('Print a <b>photo</b>\nCafé supplies');
+  await dayView.getByRole('button', {name: 'Add', exact:true}).click();
+  await dayView.getByText(/Added to Home/).waitFor();
+  assert.equal(await dayView.locator('b').count(),0);
+  await dayFind.fill('cafe');
+  assert.equal(await dayView.getByRole('checkbox').count(),1);
+  await dayFind.clear();
+  for (const name of ['Café supplies','Print a <b>photo</b>']) {
+    await dayView.getByRole('checkbox', {name}).check();
+    await dayView.locator('details:not([open])').getByText(name, {exact:true}).waitFor({ state:'attached' });
+  }
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', {name:'Clear completed', exact:true}).click();
+  await page.getByText('Café supplies').waitFor({state:'hidden'});
   const task = page.getByRole('textbox', { name: 'New checklist item' });
   await task.fill('Read Tidings');
   await task.press('Enter');
@@ -838,6 +856,22 @@ try {
   const albumLink = albumCard.getByRole('link', { name: 'Summer <b>trip</b> · 5 photos', exact: true });
   await albumLink.waitFor();
   assert.equal(await albumLink.getAttribute('href'), 'https://imvault.example.com/photo/a/summer-2026');
+  await page.keyboard.press('Alt+Shift+d');
+  await dayView.waitFor();
+  await dayView.getByText('Calendar appointment', {exact:true}).waitFor();
+  await page.waitForFunction(() => !document.querySelector('#day-progress').textContent.includes('Loading'));
+  assert.equal(await dayView.getByText('Radio club anniversary', {exact:true}).count(),1);
+  if (process.env.OVERLOOK_DAY_SCREENSHOT) await page.screenshot({path: process.env.OVERLOOK_DAY_SCREENSHOT});
+  await dayView.getByRole('button',{name:'Catch up'}).click();
+  await dayView.getByRole('link',{name:'A recipe for quiet Saturday mornings'}).waitFor();
+  await dayView.getByRole('link',{name:'Summer <b>trip</b> · 5 photos'}).waitFor();
+  await dayFind.fill('summer');
+  assert.equal(await dayView.locator('b').count(),0);
+  await page.setViewportSize({width:320,height:850});
+  assert.equal(await dayView.evaluate(el => el.scrollWidth <= el.clientWidth),true);
+  await page.setViewportSize({width:1440,height:900});
+  await assertAccessible();
+  await dayView.getByRole('button',{name:'Close'}).click();
   const collage = albumCard.locator('.comfy-collage');
   assert.equal(await collage.getAttribute('data-tiles'), '4');
   assert.equal(await collage.getAttribute('aria-hidden'), 'true');
@@ -997,8 +1031,14 @@ try {
   const sharedSave = (target) => target.waitForResponse((response) => response.url().startsWith(`${origin}/api/shared-page/widgets/`) &&
     response.request().method() === 'PUT');
   let saved = sharedSave(page);
-  await sharedList.getByRole('checkbox', { name: 'Milk', exact: true }).check();
+  await page.locator('#open-day').click();
+  await dayView.getByText('Quick add').click();
+  await dayView.getByLabel('Save to').selectOption({label:'Shared · Fridge door · Shopping'});
+  await dayView.getByText('Everyone signed in will see this addition.').waitFor();
+  await dayView.getByRole('checkbox', { name: 'Milk', exact: true }).check();
   assert.equal((await saved).status(), 200);
+  await dayView.getByText(/Completed ·/).waitFor();
+  await page.keyboard.press('Escape');
   saved = sharedSave(housemate);
   await theirList.getByRole('checkbox', { name: '<img src=x onerror=alert(1)>', exact: true }).check();
   assert.equal((await saved).status(), 409);

@@ -20,8 +20,8 @@ func TestAppSearchTargets(t *testing.T) {
 		{ID: "tidings", URL: "https://read.example:8443/reading%2Fshelf"},
 	}
 	want := []appSearch{
-		{ID: "imvault", Name: "Imvault", SearchURL: "https://photo.example/private%20photos/gallery", Shortcut: "Imvault albums", ShortcutURL: "https://photo.example/private%20photos/albums"},
-		{ID: "tidings", Name: "Tidings", SearchURL: "https://read.example:8443/reading%2Fshelf/?view=search", Shortcut: "Saved stories", ShortcutURL: "https://read.example:8443/reading%2Fshelf/?view=saved"},
+		{ID: "imvault", Name: "Imvault", SearchURL: "https://photo.example/private%20photos/gallery", ExploreURL: "https://photo.example/private%20photos/moments", Shortcut: "Imvault albums", ShortcutURL: "https://photo.example/private%20photos/albums"},
+		{ID: "tidings", Name: "Tidings", SearchURL: "https://read.example:8443/reading%2Fshelf/?view=search", ExploreURL: "https://read.example:8443/reading%2Fshelf/radar", Shortcut: "Saved stories", ShortcutURL: "https://read.example:8443/reading%2Fshelf/?view=saved"},
 	}
 	if got := appSearches(apps); !reflect.DeepEqual(got, want) {
 		t.Fatalf("search destinations = %#v, want %#v", got, want)
@@ -59,6 +59,7 @@ func TestDashboardRendersAppSearchForConfiguredApps(t *testing.T) {
 			`href="https://read.example/desk/?view=saved"`,
 			`value="imvault" data-url="https://photo.example/gallery"`,
 			`href="https://photo.example/albums"`,
+			`href="https://photo.example/moments"`, `href="https://read.example/desk/radar"`,
 		} {
 			if strings.Contains(w.Body.String(), part) != configured {
 				t.Errorf("configured = %t, unexpected dashboard markup for %s", configured, part)

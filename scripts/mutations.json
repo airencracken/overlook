@@ -1606,5 +1606,21 @@
     "after": "w.ID, w.Kind, w.Text",
     "package": "./internal/dashboard",
     "run": "^TestTerminalDirectory$"
+  },
+  {
+    "name": "Tidings radar preserves the proxy prefix",
+    "file": "internal/dashboard/app_search.go",
+    "before": "base.JoinPath(\"radar\").String()",
+    "after": "base.ResolveReference(&url.URL{Path:\"/radar\"}).String()",
+    "package": "./internal/dashboard",
+    "run": "^TestAppSearchTargets$"
+  },
+  {
+    "name": "moment shortcut opens the private photo selection",
+    "file": "internal/dashboard/app_search.go",
+    "before": "base.JoinPath(\"moments\").String()",
+    "after": "base.JoinPath(\"albums\").String()",
+    "package": "./internal/dashboard",
+    "run": "^TestDashboardRendersAppSearchForConfiguredApps$"
   }
 ]

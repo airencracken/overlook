@@ -14,6 +14,7 @@ type appSearch struct {
 	SearchURL   string
 	Shortcut    string
 	ShortcutURL string
+	ExploreURL  string
 }
 
 func appSearches(apps []suite.App) []appSearch {
@@ -29,7 +30,7 @@ func appSearches(apps []suite.App) []appSearch {
 		case "imvault":
 			searches = append(searches, appSearch{
 				ID: app.ID, Name: app.Name(), SearchURL: base.JoinPath("gallery").String(),
-				Shortcut: "Imvault albums", ShortcutURL: base.JoinPath("albums").String(),
+				ExploreURL: base.JoinPath("moments").String(), Shortcut: "Imvault albums", ShortcutURL: base.JoinPath("albums").String(),
 			})
 		case "tidings":
 			// Keep any proxy path prefix and ensure the reader's root ends in a slash.
@@ -37,12 +38,13 @@ func appSearches(apps []suite.App) []appSearch {
 			if base.RawPath != "" {
 				base.RawPath = strings.TrimRight(base.RawPath, "/") + "/"
 			}
+			radar := base.JoinPath("radar").String()
 			base.RawQuery = "view=search"
 			search := base.String()
 			base.RawQuery = "view=saved"
 			searches = append(searches, appSearch{
 				ID: app.ID, Name: app.Name(), SearchURL: search,
-				Shortcut: "Saved stories", ShortcutURL: base.String(),
+				ExploreURL: radar, Shortcut: "Saved stories", ShortcutURL: base.String(),
 			})
 		}
 	}

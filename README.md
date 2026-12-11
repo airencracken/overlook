@@ -23,6 +23,26 @@ iGoogle inspired the personal widget page. [Glance](https://github.com/glanceapp
 
 Use the [hosting guide](docs/deployment.md) for Linux archives, Gentoo packages, OpenRC, and systemd.
 
+## Day view
+
+Open **Day view** or press **Alt+Shift+D** from any dashboard page.
+**My day** shows checklists, connected task lists, upcoming calendar
+events and countdowns across pages. Each agenda keeps its own time zone.
+Check an item off here, or expand **Completed** to bring it back. Connected
+task exports are read-only. Select the page and widget name under an item
+to jump straight to it.
+
+**Quick add** can paste a whole checklist (one item per line), append
+to a note or save a bookmark. Choose the destination first. Shared
+destinations are labeled and show a warning before you add anything.
+
+**Browse** brings together notes, bookmarks and widgets. **Catch up**
+loads headlines, feeds, Tidings shelves and Imvault photos from your
+configured widgets. The Day view search box filters across pages locally,
+including stories and photos once loaded. Close and reopen to refresh.
+If the apps are configured, **Link radar** and **Photo moments** under
+the main search bar open those features in Tidings and Imvault.
+
 ## Pages for different places
 
 In **Page settings**, set a location and time zone for a trip or another city.

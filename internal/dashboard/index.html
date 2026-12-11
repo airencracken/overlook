@@ -68,13 +68,14 @@
           <button type="submit" class="button primary">Search</button>
         </form>
         {{if .AppSearches}}<nav class="app-shortcuts" aria-label="App shortcuts">
-          {{range .AppSearches}}<a href="{{.ShortcutURL}}" rel="noreferrer">{{.Shortcut}}</a>{{end}}
+          {{range .AppSearches}}<a href="{{.ShortcutURL}}" rel="noreferrer">{{.Shortcut}}</a><a href="{{.ExploreURL}}" rel="noreferrer">{{if eq .ID "imvault"}}Photo moments{{else}}Link radar{{end}}</a>{{end}}
         </nav>{{end}}
       </div>
     </div>
     <div class="toolbar">
       <nav id="pages" class="pages" data-comfy-destinations="Dashboard" aria-label="Dashboard pages"></nav>
       <div class="toolbar-actions">
+        <button id="open-day" class="button" type="button" aria-haspopup="dialog" aria-keyshortcuts="Alt+Shift+D" title="Day view (Alt+Shift+D)" disabled>Day view</button>
         <button id="edit-page" class="button quiet" type="button" disabled>Page settings</button>
         <button id="arrange" class="button quiet" type="button" aria-pressed="false" disabled>Arrange</button>
         <button id="add-widget" class="button primary" type="button" disabled>Add widget</button>
@@ -85,6 +86,7 @@
     <noscript><p>Enable JavaScript to display and customize your widgets.</p></noscript>
   </main>
 
+  <dialog id="day-view" aria-labelledby="day-heading"></dialog>
   <dialog id="editor" aria-labelledby="editor-title">
     <form id="editor-form">
       <div class="dialog-header">

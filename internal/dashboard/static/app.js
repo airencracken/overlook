@@ -6,6 +6,7 @@ import { pagePlaceEditor, refreshWeather } from './place-widgets.js';
 import { providerEditor } from './provider-settings.js';
 import { widgetGallery, widgetName } from './widget-gallery.js';
 import { refreshAgendas, refreshTimers } from './daily-widgets.js';
+import { dayView } from './day.js';
 import { refreshAppHealth } from './app-health.js';
 
 const $ = (id) => document.getElementById(id);
@@ -526,7 +527,7 @@ $('arrange').addEventListener('click', () => {
 
 // Show other people's shared page changes without interrupting an edit in progress.
 async function refreshShared() {
-  if (saving || dialog.open || arranging) return;
+  if (saving || dialog.open || $('day-view').open || arranging) return;
   if (grid.contains(document.activeElement) && document.activeElement.matches('input, textarea, select')) return;
   try {
     const next = await request('/api/shared-page');
@@ -577,6 +578,35 @@ try {
     $('settings').hasAttribute('data-calendar-access') ? request('/api/calendar-sources').catch(() => []) : [],
     sharedAccess ? request('/api/shared-page').catch(() => null) : null,
   ]);
+  dayView({
+    pages: () => [...dashboard.pages, sharedPage()].filter(Boolean),
+    save: ({ page, widget }, update, status) => {
+      if (page.shared) {
+        const next = structuredClone(widget);
+        try { update(next); } catch (error) { message(status, error.message); return false; }
+        return saveShared('PUT', '/api/shared-page/widgets/' + encodeURIComponent(widget.id),
+          { version: sharedVersion(widget.id), widget: next }, status);
+      }
+      return save(data => {
+        update(data.pages.find(p => p.id === page.id).widgets.find(w => w.id === widget.id));
+      }, status);
+    },
+    jump: ({ page, widget }) => {
+      const target = page.shared ? '#shared' : '#page-' + page.id;
+      function focusCard() {
+        const card = [...grid.children].find(c => c.dataset.id === widget.id);
+        if (!card) return;
+        card.tabIndex = -1;
+        card.focus();
+        card.scrollIntoView({ block: 'center' });
+      }
+      if (location.hash === target) focusCard();
+      else {
+        window.addEventListener('hashchange', focusCard, { once: true });
+        location.hash = target;
+      }
+    },
+  });
   $('settings').disabled = false;
   $('edit-page').disabled = false;
   if (searchTarget) {
