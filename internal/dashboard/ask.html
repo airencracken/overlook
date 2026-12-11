@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en" data-comfy-app="overlook" {{.Palette}}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{{.Title}} | Overlook</title>
+  <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="stylesheet" href="/static/comfyware/components.css">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/comfyware/palettes.css">
+</head>
+<body>
+  <main class="sign-in">
+    <a class="brand" href="/login"><img class="mark" src="/static/lookout.webp" width="40" height="40" alt=""> Overlook</a>
+    {{.Content}}
+  </main>
+</body>
+</html>

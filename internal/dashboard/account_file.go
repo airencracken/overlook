@@ -89,10 +89,10 @@ func ChangeAccount(path, previous, next, newPassword string) error {
 		return fmt.Errorf("Overlook account %q already exists", next)
 	}
 	if newPassword != "" {
-		if !password.Fits(newPassword) {
-			return errors.New("use a password of 12 to 72 bytes on one line")
+		if err := password.Validate(newPassword); err != nil {
+			return err
 		}
-		user.hash, err = bcrypt.GenerateFromPassword([]byte(newPassword), 12)
+		user.hash, err = bcrypt.GenerateFromPassword([]byte(newPassword), bcryptCost)
 		if err != nil {
 			return err
 		}
@@ -117,8 +117,11 @@ func ChangeAccount(path, previous, next, newPassword string) error {
 }
 
 func ResetOwnerPassword(path, newPassword string) error {
-	if !password.Fits(newPassword) {
-		return errors.New("use a password of 12 to 72 bytes on one line")
+	if err := password.Validate(newPassword); err != nil {
+		return err
+	}
+	if strings.ContainsAny(newPassword, "\r\n") {
+		return errors.New("use a password on one line")
 	}
 	old, info, err := readAccountFile(path, 1024)
 	if err != nil {

@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/airencracken/comfylib/join"
 	"github.com/airencracken/comfylib/password"
 	"github.com/airencracken/comfylib/ratelimit"
 	"github.com/airencracken/comfylib/suite"
@@ -53,6 +54,9 @@ type viewerKey struct{}
 func currentViewer(r *http.Request) viewer { return r.Context().Value(viewerKey{}).(viewer) }
 
 type account struct {
+	// id is the row id of an account made on the web, and zero for one in
+	// OVERLOOK_USERS_FILE.
+	id    int64
 	key   string
 	store *Store
 	hash  []byte
@@ -68,6 +72,11 @@ func (a account) accountKey(name string) string {
 func (a *Accounts) nameForKey(key string) string {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
+	return a.nameForKeyLocked(key)
+}
+
+// nameForKeyLocked is nameForKey for a caller that holds a.mu.
+func (a *Accounts) nameForKeyLocked(key string) string {
 	for name, user := range a.users {
 		if user.accountKey(name) == key {
 			return name
@@ -78,10 +87,17 @@ func (a *Accounts) nameForKey(key string) string {
 
 // adminKey names the account that manages invitations and the shared page.
 func (a *Accounts) adminKey() string {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.adminKeyLocked()
+}
+
+// adminKeyLocked is adminKey for a caller that holds a.mu.
+func (a *Accounts) adminKeyLocked() string {
 	if a.registration != nil {
 		return a.registration.adminKey
 	}
-	if a.nameForKey("owner") != "" {
+	if a.nameForKeyLocked("owner") != "" {
 		return "owner"
 	}
 	return ""
@@ -220,12 +236,13 @@ func (a *Accounts) signInPage(w http.ResponseWriter, r *http.Request, status int
 	setAuthCookie(w, r, loginCookie, "/login", csrf, int(loginTTL/time.Second))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
+	joinLabel, joinPath := a.joinLink(r.Context())
 	if err := signInTemplate.Execute(w, struct {
-		CSRF, Message string
-		SharedSignIn  bool
-		JoinLabel     string
-		Joined        bool
-	}{csrf, message, a.sharedSignInEnabled(), a.joinLabel(r.Context()), r.URL.Query().Get("joined") == "1"}); err != nil {
+		CSRF, Message       string
+		SharedSignIn        bool
+		JoinLabel, JoinPath string
+		Joined              bool
+	}{csrf, message, a.sharedSignInEnabled(), joinLabel, joinPath, r.URL.Query().Get("joined") == "1"}); err != nil {
 		slog.Warn("could not render sign-in", "error", err)
 	}
 }
@@ -254,13 +271,28 @@ func (a *Accounts) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	username, secret := r.PostForm.Get("user"), r.PostForm.Get("password")
-	user, exists := a.findAccount(username)
-	hash := a.dummy
-	if exists {
-		hash = user.hash
+	if !password.Fits(secret) {
+		a.signInPage(w, r, http.StatusUnauthorized, errSignIn.Error())
+		return
 	}
-	if !password.Fits(secret) || bcrypt.CompareHashAndPassword(hash, []byte(secret)) != nil || !exists {
-		a.signInPage(w, r, http.StatusUnauthorized, "The username or password was incorrect.")
+	id, err := a.authenticate(r.Context(), username, secret)
+	if errors.Is(err, join.ErrPending) {
+		// A pending account proved its password: it gets the waiting page,
+		// never a session.
+		a.attempts.Refund(host)
+		setAuthCookie(w, r, loginCookie, "/login", "", -1)
+		if a.registration != nil && a.registration.requests != nil && a.registration.pages(r).SignedIn(w, r, id) == nil {
+			return
+		}
+		err = errSignIn
+	}
+	if errors.Is(err, errSignIn) {
+		a.signInPage(w, r, http.StatusUnauthorized, errSignIn.Error())
+		return
+	}
+	if err != nil {
+		slog.Error("check Overlook sign-in", "error", err)
+		a.signInPage(w, r, http.StatusServiceUnavailable, "Sign-in is unavailable. Try again later.")
 		return
 	}
 	a.attempts.Refund(host)

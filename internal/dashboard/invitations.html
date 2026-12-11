@@ -13,7 +13,7 @@
 <body>
   <main class="sign-in">
     <a class="brand" href="/"><img class="mark" src="/static/lookout.webp" width="40" height="40" alt=""> Overlook</a>
-    <h1>Invitations</h1>
+    <h1>Invitations{{if .Join.Badge}} {{.Join.Badge}}{{end}}</h1>
     {{if .Message}}<p class="status error" role="alert">{{.Message}}</p>{{end}}
     {{if .Link}}
     <section class="fields" aria-labelledby="invite-ready">
@@ -31,6 +31,7 @@
           <label for="join-mode">Who can create an account</label>
           <select id="join-mode" name="mode">
             <option value="invite" {{if eq .Mode "invite"}}selected{{end}}>People with an invitation</option>
+            <option value="requests" {{if eq .Mode "requests"}}selected{{end}}>Anyone can ask; you approve each account</option>
             <option value="open" {{if eq .Mode "open"}}selected{{end}}>Anyone</option>
             <option value="closed" {{if eq .Mode "closed"}}selected{{end}}>No one</option>
           </select>
@@ -38,6 +39,21 @@
         <button class="button" type="submit">Save registration settings</button>
       </form>
     </section>
+    {{if .Join.Show}}
+    {{.Join.Queue}}
+    {{if .Join.Limits}}
+    <section aria-labelledby="join-limits">
+      <h2 id="join-limits">Limits on requests</h2>
+      {{.Join.Limits}}
+    </section>
+    {{end}}
+    {{end}}
+    {{if .Join.Records}}
+    <section aria-labelledby="joined-by-request">
+      <h2 id="joined-by-request">Joined by request</h2>
+      {{range .Join.Records}}<article><h3>{{.Username}}</h3>{{.Record}}</article>{{end}}
+    </section>
+    {{end}}
     {{if ne .Mode "closed"}}
     <section aria-labelledby="create-invite">
       <h2 id="create-invite">Create a single-use invitation</h2>

@@ -50,9 +50,14 @@ func manageAccounts(command string, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var members []string
+	// Pending requests to join are not accounts, but they hold their names.
+	var members, reserved []string
 	if *usersFile != "" {
 		members, err = dashboard.RegisteredAccountNames(*data)
+		if err != nil {
+			return err
+		}
+		reserved, err = dashboard.ReservedAccountNames(*data)
 		if err != nil {
 			return err
 		}
@@ -81,7 +86,7 @@ func manageAccounts(command string, args []string, out io.Writer) error {
 	}
 	if command == "rename-user" {
 		next := flags.Arg(1)
-		if next != name && (slices.Contains(local, next) || slices.Contains(members, next)) {
+		if next != name && (slices.Contains(local, next) || slices.Contains(reserved, next)) {
 			return fmt.Errorf("Overlook account %q already exists", next)
 		}
 		if manual {

@@ -237,7 +237,7 @@ func TestSharedPageSchemaConstraintsAndMigrationFromVersionOne(t *testing.T) {
 	if _, err := upgraded.db.Exec("PRAGMA user_version = 1"); err != nil {
 		t.Fatal(err)
 	}
-	db, err := existingRegistration(dir)
+	db, _, err := existingRegistration(dir)
 	if err != nil || db == nil {
 		t.Fatalf("account tools rejected a version 1 database: %v", err)
 	}
@@ -247,7 +247,7 @@ func TestSharedPageSchemaConstraintsAndMigrationFromVersionOne(t *testing.T) {
 	if _, err := upgraded.db.Exec(fmt.Sprintf("PRAGMA user_version = %d", settingsVersion+1)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := existingRegistration(dir); err == nil {
+	if _, _, err := existingRegistration(dir); err == nil {
 		t.Fatal("account tools accepted an unknown settings version")
 	}
 }

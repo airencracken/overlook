@@ -1143,7 +1143,7 @@ func TestImvaultSettingsUpgradeFromVersionTwo(t *testing.T) {
 	}
 	// The account tools read every version up to the current one.
 	_ = upgraded.Close()
-	db, err := existingRegistration(dir)
+	db, _, err := existingRegistration(dir)
 	if err != nil || db == nil {
 		t.Fatalf("account tools refused the current version: %v", err)
 	}

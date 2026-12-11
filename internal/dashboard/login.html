@@ -23,7 +23,7 @@
       <button class="button primary" type="submit">Sign in</button>
     </form>
     {{if .SharedSignIn}}<p><a class="button" href="/auth/shared/start">Community sign-in</a></p>{{end}}
-    {{if .JoinLabel}}<p><a href="/join">{{.JoinLabel}}</a></p>{{end}}
+    {{if .JoinLabel}}<p><a href="{{.JoinPath}}">{{.JoinLabel}}</a></p>{{end}}
   </main>
 </body>
 </html>

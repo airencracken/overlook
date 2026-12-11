@@ -24,7 +24,7 @@ import (
 	"github.com/airencracken/comfylib/websearch"
 )
 
-//go:embed index.html login.html join.html invitations.html credentials.html calendars.html imvault.html hub.html static/*
+//go:embed index.html login.html join.html ask.html invitations.html credentials.html calendars.html imvault.html hub.html static/*
 var assets embed.FS
 
 type Config struct {
@@ -148,6 +148,8 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 		if config.Accounts.registration != nil {
 			mux.HandleFunc("GET /join", config.Accounts.join)
 			mux.HandleFunc("POST /join", config.Accounts.join)
+			mux.Handle(askPrefix, http.HandlerFunc(config.Accounts.ask))
+			mux.Handle(askPrefix+"/", http.HandlerFunc(config.Accounts.ask))
 			mux.HandleFunc("GET /settings/invitations", s.invitationSettings)
 			mux.HandleFunc("POST /settings/invitations/{action}", s.invitationSettings)
 		}
@@ -196,8 +198,10 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 			switch {
 			case r.URL.Path == "/login", r.URL.Path == "/logout", strings.HasPrefix(r.URL.Path, "/static/"):
 				mux.ServeHTTP(w, r)
-			case config.Accounts.registration != nil && r.URL.Path == "/join":
+			case config.Accounts.registration != nil && (r.URL.Path == "/join" || askPath(r.URL.Path)):
 				mux.ServeHTTP(w, r)
+			case askPath(r.URL.Path):
+				joinUnavailable(w)
 			case s.sharedSignIn && strings.HasPrefix(r.URL.Path, "/auth/shared/"):
 				mux.ServeHTTP(w, r)
 			default:
@@ -207,10 +211,15 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 					terminalUnauthorized(w)
 				} else if strings.HasPrefix(r.URL.Path, "/api/") {
 					sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "Sign in to Overlook to continue."})
-				} else {
+				} else if !config.Accounts.redirectPending(w, r) {
+					// A pending request to join sees its waiting page instead.
 					http.Redirect(w, r, "/login", http.StatusSeeOther)
 				}
 			}
+			return
+		}
+		if askPath(r.URL.Path) {
+			joinUnavailable(w)
 			return
 		}
 		if s.protected && !s.authorized(r) {
@@ -279,6 +288,7 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 		Hubs           string
 		SharedPage     bool
 		AccountKey     string
+		JoinBadge      template.HTML
 	}{
 		Theme: dashboard.Theme, Apps: s.apps, AppSearches: s.appSearches,
 		PaletteAttrs: ui.PaletteAttrs(ui.SiteDefault(dashboard.Palette, ui.Sage)),
@@ -288,6 +298,9 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 		Imvault:    s.imvault != nil && s.authenticatedAccountKey(user) != "",
 		Hubs:       s.hubIDs(user),
 		SharedPage: s.sharedMember(user),
+	}
+	if manageInvites {
+		data.JoinBadge = s.accounts.joinBadge(r.Context())
 	}
 	if err := index.Execute(w, data); err != nil {
 		slog.Warn("could not render dashboard", "error", err)
@@ -395,4 +408,10 @@ func (s *Service) places(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) providers(w http.ResponseWriter, r *http.Request) {
 	sendJSON(w, http.StatusOK, s.connectors.publicChoices())
+}
+
+// joinUnavailable answers the request form's address when Overlook has no
+// web accounts: with one owner, or with no sign-in at all.
+func joinUnavailable(w http.ResponseWriter) {
+	http.Error(w, "Requests to join are unavailable. Only Overlook with named accounts (OVERLOOK_USERS_FILE) takes them.", http.StatusNotFound)
 }

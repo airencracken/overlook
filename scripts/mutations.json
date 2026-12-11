@@ -138,7 +138,7 @@
   {
     "name": "let people skip the invitation in invitation-only mode",
     "file": "internal/dashboard/registration_store.go",
-    "before": "if mode == joinInvite || code != \"\" {",
+    "before": "if mode != joinOpen || code != \"\" {",
     "after": "if code != \"\" {",
     "package": "./internal/dashboard",
     "run": "^TestRegistrationInviteRedemptionIsAtomic$"
@@ -1026,8 +1026,8 @@
   {
     "name": "version 3 settings gain the hub table",
     "file": "internal/dashboard/settings.go",
-    "before": "if _, err := tx.ExecContext(ctx, hubSchema); err != nil {\n\t\treturn fmt.Errorf(",
-    "after": "if _, err := tx.ExecContext(ctx, \"SELECT 1\"); err != nil {\n\t\treturn fmt.Errorf(",
+    "before": "if _, err := tx.ExecContext(ctx, hubSchema); err != nil {\n\t\t\treturn fmt.Errorf(",
+    "after": "if _, err := tx.ExecContext(ctx, \"SELECT 1\"); err != nil {\n\t\t\treturn fmt.Errorf(",
     "package": "./internal/dashboard",
     "run": "^TestHubSettingsUpgradeFromVersionThree$"
   },
@@ -1342,5 +1342,213 @@
     "after": "\t\t\treturn tidingsShelf{}, errTidingsInsecure\n",
     "package": "./internal/dashboard",
     "run": "^TestTidingsExplainsEachRefusal$"
+  },
+  {
+    "name": "a pending account signing in gets no waiting page",
+    "file": "internal/dashboard/accounts.go",
+    "before": "a.registration != nil && a.registration.requests != nil && a.registration.pages(r).SignedIn(w, r, id) == nil",
+    "after": "id < 0",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinPendingAccountReachesNothing$"
+  },
+  {
+    "name": "member routes do not send a pending account to its waiting page",
+    "file": "internal/dashboard/web.go",
+    "before": "} else if !config.Accounts.redirectPending(w, r) {",
+    "after": "} else if true {",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinRoutesContract$"
+  },
+  {
+    "name": "pending accounts load as members at startup",
+    "file": "internal/dashboard/registration_store.go",
+    "before": "FROM registered_accounts WHERE join_nonce IS NULL\")",
+    "after": "FROM registered_accounts\")",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinSurvivesRestart$"
+  },
+  {
+    "name": "a pending account's password signs in as a member",
+    "file": "internal/dashboard/join_requests.go",
+    "before": "return pending, join.ErrPending",
+    "after": "return pending, nil",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinPendingAccountReachesNothing$"
+  },
+  {
+    "name": "the waiting cap lets one more through",
+    "file": "internal/dashboard/join_requests.go",
+    "before": "if waiting >= limit {",
+    "after": "if waiting > limit {",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinStoreContract$"
+  },
+  {
+    "name": "a pending account's username is not reserved",
+    "file": "internal/dashboard/join_requests.go",
+    "before": "\tif held != 0 {\n\t\treturn join.Request{}, join.ErrTaken",
+    "after": "\tif false {\n\t\treturn join.Request{}, join.ErrTaken",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinStoreContract$"
+  },
+  {
+    "name": "a request can take a users-file account's name",
+    "file": "internal/dashboard/join_requests.go",
+    "before": "if _, member := s.a.users[account.Username]; member || account.Username == \"owner\" {",
+    "after": "if false {",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinFormRefusesAdversarialInput$"
+  },
+  {
+    "name": "an expired request can be approved",
+    "file": "internal/dashboard/join_requests.go",
+    "before": "WHERE id=? AND join_nonce=? AND join_requested_at > ? RETURNING",
+    "after": "WHERE id=? AND join_nonce=? AND ?>0 RETURNING",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinStoreContract$"
+  },
+  {
+    "name": "a stale nonce can decline a later request",
+    "file": "internal/dashboard/join_requests.go",
+    "before": "\"DELETE FROM registered_accounts WHERE id=? AND join_nonce=?\"",
+    "after": "\"DELETE FROM registered_accounts WHERE id=? AND length(?)=32\"",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinStoreContract$"
+  },
+  {
+    "name": "expiry deletes members too",
+    "file": "internal/dashboard/join_requests.go",
+    "before": "WHERE join_nonce IS NOT NULL AND join_requested_at <= ?\", before.Unix())",
+    "after": "WHERE join_requested_at IS NULL OR join_requested_at <= ?\", before.Unix())",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinStoreContract$"
+  },
+  {
+    "name": "approval past the account limit",
+    "file": "internal/dashboard/join_requests.go",
+    "before": "if len(s.a.users) >= maxAccounts {\n\t\treturn false, errJoinLimit",
+    "after": "if len(s.a.users) > maxAccounts {\n\t\treturn false, errJoinLimit",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinApprovalKeepsTheRosterSafe$"
+  },
+  {
+    "name": "approval takes a name the users file now holds",
+    "file": "internal/dashboard/join_requests.go",
+    "before": "if _, taken := s.a.users[username]; taken || s.a.nameForKeyLocked(accountKey) != \"\" {",
+    "after": "if false {",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinApprovalKeepsTheRosterSafe$"
+  },
+  {
+    "name": "the admin's approval is recorded as gone",
+    "file": "internal/dashboard/join_requests.go",
+    "before": "\t\treturn operatorApprover, nil\n",
+    "after": "\t\treturn 0, nil\n",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinAdminQueueApprovesAndDeclines$"
+  },
+  {
+    "name": "loopback HTTP gets Secure join cookies",
+    "file": "internal/dashboard/join_requests.go",
+    "before": "if req.TLS != nil || !Loopback(req.Host) {",
+    "after": "if true {",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinCookiesFollowOverlooksSecureRule$"
+  },
+  {
+    "name": "registration skips the shared password rule",
+    "file": "internal/dashboard/registration_store.go",
+    "before": "if err := password.Validate(secret); err != nil {\n\t\treturn err\n\t}\n\tif code",
+    "after": "if err := error(nil); err != nil {\n\t\treturn err\n\t}\n\tif code",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinUsesTheSharedPasswordRuleEverywhere$"
+  },
+  {
+    "name": "a password reset skips the shared password rule",
+    "file": "internal/dashboard/registration_store.go",
+    "before": "if err := password.Validate(secret); err != nil {\n\t\t\treturn err",
+    "after": "if err := error(nil); err != nil {\n\t\t\treturn err",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinUsesTheSharedPasswordRuleEverywhere$"
+  },
+  {
+    "name": "registration ignores a pending account's name",
+    "file": "internal/dashboard/registration_store.go",
+    "before": "\tif held != 0 {\n\t\treturn errJoinName",
+    "after": "\tif false {\n\t\treturn errJoinName",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinFormRefusesAdversarialInput$"
+  },
+  {
+    "name": "requests mode registers without an invitation",
+    "file": "internal/dashboard/registration_store.go",
+    "before": "if mode != joinOpen || code != \"\" {",
+    "after": "if mode == joinInvite || code != \"\" {",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinOnlyInRequestsMode$"
+  },
+  {
+    "name": "a new member's dashboard is empty until a restart",
+    "file": "internal/dashboard/registration_store.go",
+    "before": "\tstore.publish(encoded)\n\ta.users[username] = account{id: id",
+    "after": "\tstore.data = encoded\n\ta.users[username] = account{id: id",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinedMemberDashboardIsReadyAtOnce$"
+  },
+  {
+    "name": "the member list includes pending accounts",
+    "file": "internal/dashboard/registration_store.go",
+    "before": "\tif !membersOnly {\n\t\tmembers = \"1\"",
+    "after": "\tif true {\n\t\tmembers = \"1\"",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinPendingAccountReachesNothing$"
+  },
+  {
+    "name": "join without an invitation stays in requests mode",
+    "file": "internal/dashboard/registration_web.go",
+    "before": "if mode == joinRequests && code == \"\" {",
+    "after": "if false {",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinOnlyInRequestsMode$"
+  },
+  {
+    "name": "a member sees the requests badge",
+    "file": "internal/dashboard/web.go",
+    "before": "\tif manageInvites {\n\t\tdata.JoinBadge",
+    "after": "\tif true {\n\t\tdata.JoinBadge",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinAdminQueueApprovesAndDeclines$"
+  },
+  {
+    "name": "the request form answers without named accounts",
+    "file": "internal/dashboard/web.go",
+    "before": "\t\tif askPath(r.URL.Path) {\n\t\t\tjoinUnavailable(w)",
+    "after": "\t\tif false {\n\t\t\tjoinUnavailable(w)",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinUnavailableWithoutNamedAccounts$"
+  },
+  {
+    "name": "the upgrade adds app connections twice",
+    "file": "internal/dashboard/settings.go",
+    "before": "\tif version < 4 {",
+    "after": "\tif version < 5 {",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinUpgradeFromVersion4$"
+  },
+  {
+    "name": "a users-file reset skips the shared password rule",
+    "file": "internal/dashboard/account_file.go",
+    "before": "\t\tif err := password.Validate(newPassword); err != nil {",
+    "after": "\t\tif err := error(nil); err != nil {",
+    "package": "./internal/dashboard",
+    "run": "^TestJoinUsesTheSharedPasswordRuleEverywhere$"
+  },
+  {
+    "name": "rename onto a pending request's name",
+    "file": "cmd/overlook/accounts.go",
+    "before": "slices.Contains(reserved, next)",
+    "after": "slices.Contains(members, next) && reserved != nil",
+    "package": "./cmd/overlook",
+    "run": "^TestAccountCommandsLeavePendingRequestsAlone$"
   }
 ]

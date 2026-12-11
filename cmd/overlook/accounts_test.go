@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,9 @@ import (
 	"testing"
 
 	"golang.org/x/crypto/bcrypt"
+	_ "modernc.org/sqlite"
+
+	"github.com/airencracken/overlook/internal/dashboard"
 )
 
 func TestAccountCommands(t *testing.T) {
@@ -75,5 +79,56 @@ func TestResetSinglePassword(t *testing.T) {
 	raw, err := os.ReadFile(target)
 	if err != nil || string(raw) != "new single-user password\n" {
 		t.Fatal("single user password was not updated", err)
+	}
+}
+
+func TestAccountCommandsLeavePendingRequestsAlone(t *testing.T) {
+	dir := t.TempDir()
+	users := filepath.Join(dir, "users")
+	hash, err := bcrypt.GenerateFromPassword([]byte("previous named password"), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(users, []byte("owner:"+string(hash)+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := dashboard.OpenSettings(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := settings.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(dir, "settings.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		"INSERT INTO registered_accounts(username,account_key,password_hash) VALUES('member','member-aaaaaaaaaaaaaaaaaaaaaaaa','" + string(hash) + "')",
+		"INSERT INTO registered_accounts(username,account_key,password_hash,join_nonce,join_requested_at) VALUES('asker','member-bbbbbbbbbbbbbbbbbbbbbbbb','" + string(hash) + "','" + strings.Repeat("ab", 16) + "',1)",
+	} {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = db.Close()
+	config := []string{"-data-dir", dir, "-users-file", users}
+	var out bytes.Buffer
+	if err := manageAccounts("list-users", config, &out); err != nil || out.String() != "member\nowner\n" {
+		t.Fatalf("list-users = %q, %v; a pending request is not an account", out.String(), err)
+	}
+	for _, args := range [][]string{{"rename-user", "member", "asker"}, {"rename-user", "owner", "asker"}} {
+		if err := manageAccounts(args[0], append(slices.Clone(config), args[1:]...), &out); err == nil || !strings.Contains(err.Error(), "already exists") {
+			t.Errorf("%v onto a pending request's name = %v", args, err)
+		}
+	}
+	for _, command := range []string{"remove-user", "rename-user"} {
+		args := append(slices.Clone(config), "asker")
+		if command == "rename-user" {
+			args = append(args, "other")
+		}
+		if err := manageAccounts(command, args, &out); err == nil || !strings.Contains(err.Error(), "unknown Overlook account") {
+			t.Errorf("%s on a pending request = %v", command, err)
+		}
 	}
 }
