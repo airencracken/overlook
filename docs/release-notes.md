@@ -1,3 +1,19 @@
+# Overlook 0.9.0
+
+Use **Day view** to see upcoming dates, tasks, photos and stories across
+pages. Search notes and bookmarks locally, add tasks in batches and jump
+back to the original widget. Shared lists keep their existing permissions.
+Open Link radar or Photo moments from the shortcuts under the search box.
+
+List widgets from the terminal without contacting providers. Browse older
+invitations and filter to those still open.
+
+Press Ctrl K or Command K to open **Jump to**. With connected apps, type
+`@` to browse shortcuts or enter a search and choose its destination.
+Typing stays local. Only the app you choose receives the search.
+
+This release uses Comfylib 0.19.0. Back up the data directory before upgrading.
+
 # Overlook 0.8.0
 
 With named accounts, the owner can let people ask to join. Choose **Anyone can ask; you approve each account** under **Invitations**. The sign-in page then links to **Ask to join**, where someone picks a username and password and writes a short message to you. Until you approve it, that account sees only a page saying its request is waiting, with buttons to sign out or withdraw; it reaches no dashboard, widget, shared household page, terminal output, or app data, and no terminal token or SSH key works for it. A count beside your username and the Invitations link shows waiting requests. Approve makes an ordinary account with its own dashboard, never another owner; Decline deletes the request. Requests nobody answers are deleted after 30 days. Approved accounts are listed with who approved them and their message. An invitation link still makes an account at once, and **No one** still refuses invitations. Overlook sends no email about requests. Requests are off until you turn them on.

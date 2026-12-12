@@ -23,7 +23,7 @@
         <details class="comfy-menu" data-comfy-menu>
           <summary>Apps</summary>
           <nav class="comfy-menu-panel" aria-label="Comfyware apps">
-            {{range .Apps}}<a href="{{.URL}}" rel="noreferrer">{{.Name}}</a>{{end}}
+            {{range .Apps}}<a data-comfy-target="{{.ID}}" href="{{.URL}}" rel="noreferrer">{{.Name}}</a>{{end}}
           </nav>
         </details>
         {{end}}

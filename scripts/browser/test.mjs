@@ -105,6 +105,29 @@ try {
   assert.equal(await jump.getByRole('option').count(), 0);
   await queryPage.press('Enter');
   assert.match(await jump.getByRole('status').innerText(), /No matching/);
+  await jump.getByRole('button', {name:'Browse app shortcuts'}).click();
+  for (const [label, address] of [['tidings radar', 'https://tidings.example.com/reader/radar'],
+    ['imvault moments','https://imvault.example.com/photo/moments'], ['songstead playlists','https://music.example.com/playlists'],
+    ['folkweave catch','https://people.example.com/catch-up'], ['witmoot unread','https://forum.example.com/recent/unread']]) {
+    await queryPage.fill('@' + label);
+    assert.equal(await jump.getByRole('option').getAttribute('href'),address);
+  }
+  const searches = [];
+  const appHosts = /^https:\/\/[^/]+\.example\.com\//;
+  await page.route(appHosts, async route => {
+    const request = route.request();
+    searches.push([request.url(), request.headers().referer]);
+    await route.fulfill({ contentType: 'text/html', body: '<title>Reader</title>' });
+  });
+  await queryPage.fill('Garden & coffee');
+  assert.equal(await jump.locator('a[href*="Garden"]').count(), 0);
+  assert.deepEqual(searches, []);
+  await jump.getByRole('button', {name: 'Search in Tidings'}).click();
+  await page.waitForURL('https://tidings.example.com/reader/?view=search&q=Garden+%26+coffee');
+  assert.deepEqual(searches, [[page.url(), undefined]]);
+  await page.unroute(appHosts);
+  await page.goto(origin);
+  await page.getByRole('button', {name: 'Jump to'}).click();
   await queryPage.fill('Home');
   assert.equal(new URL(await jump.getByRole('option').first().getAttribute('href')).hash, '#page-home');
   await queryPage.press('Enter');
