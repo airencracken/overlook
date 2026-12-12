@@ -12,8 +12,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	tea "charm.land/bubbletea/v2"
 )
 
 type sharedFixture struct {
@@ -321,7 +319,8 @@ func TestSharedPageRejectsAdversarialRequests(t *testing.T) {
 	}
 }
 
-func TestSharedPageInTerminalViewsAndWidgetRoutes(t *testing.T) {
+func sharedTerminalFixture(t *testing.T) *sharedFixture {
+	t.Helper()
 	f := newSharedFixture(t)
 	f.enable()
 	for _, widget := range []Widget{
@@ -332,6 +331,11 @@ func TestSharedPageInTerminalViewsAndWidgetRoutes(t *testing.T) {
 			t.Fatal(w.Body.String())
 		}
 	}
+	return f
+}
+
+func TestSharedPageInTerminalViewsAndWidgetRoutes(t *testing.T) {
+	f := sharedTerminalFixture(t)
 	for _, user := range []string{"marcus", "sam"} {
 		index := f.do(user, "GET", "/terminal/index?format=json", "")
 		if index.Code != 200 || !strings.Contains(index.Body.String(), "house-notes") || !strings.Contains(index.Body.String(), `"shared":true`) || strings.Contains(index.Body.String(), "Boiler service Monday") {
@@ -383,19 +387,6 @@ func TestSharedPageInTerminalViewsAndWidgetRoutes(t *testing.T) {
 	template := f.do("sam", "GET", "/api/shared-page/template", "")
 	if template.Code != http.StatusOK || template.Body.String() != `{"version":1,"columns":3,"widgets":[{"kind":"notes"},{"kind":"agenda"}]}`+"\n" {
 		t.Fatalf("shared page template: %d %s", template.Code, template.Body.String())
-	}
-
-	// The SSH dashboard moves to the shared page with Tab.
-	v := viewer{Store: f.owner, Name: "marcus", key: "owner"}
-	model := terminalModel{ctx: t.Context(), service: f.service, viewer: v, dashboard: f.service.viewDashboard(v), width: 100, height: 30}
-	var next tea.Model = model
-	for range len(model.dashboard.Pages) - 1 {
-		var load tea.Cmd
-		next, load = next.Update(tea.KeyPressMsg{Code: tea.KeyTab})
-		next, _ = next.Update(load())
-	}
-	if view := next.View().Content; !strings.Contains(view, "Fridge door") || !strings.Contains(view, "Changed by sam") {
-		t.Fatalf("SSH did not show the shared page:\n%s", view)
 	}
 
 	// Turning it off removes it from every terminal view.

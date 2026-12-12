@@ -273,3 +273,19 @@ func TestTerminalPageSwitchUsesSelectedTimeZone(t *testing.T) {
 		t.Fatal("the SSH dashboard used the previous page's time zone")
 	}
 }
+
+func TestSSHSharedPageNavigation(t *testing.T) {
+	f := sharedTerminalFixture(t)
+	// The SSH dashboard moves to the shared page with Tab.
+	v := viewer{Store: f.owner, Name: "marcus", key: "owner"}
+	model := terminalModel{ctx: t.Context(), service: f.service, viewer: v, dashboard: f.service.viewDashboard(v), width: 100, height: 30}
+	var next tea.Model = model
+	for range len(model.dashboard.Pages) - 1 {
+		var load tea.Cmd
+		next, load = next.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+		next, _ = next.Update(load())
+	}
+	if view := next.View().Content; !strings.Contains(view, "Fridge door") || !strings.Contains(view, "Changed by sam") {
+		t.Fatalf("SSH did not show the shared page:\n%s", view)
+	}
+}
