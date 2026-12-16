@@ -13,7 +13,7 @@ Current release **[0.9.0](https://github.com/airencracken/overlook/releases/tag/
 
 iGoogle inspired the personal widget page. [Glance](https://github.com/glanceapp/glance) is an inspiration for gathering feeds, weather, and other information you check throughout the day.
 
-- **Pages and layout**. Add up to eight pages, choose one to four columns, and make individual widgets span two columns. Use Arrange to drag widgets or move them with Earlier and Later.
+- **Pages and layout**. Add up to eight pages and choose one to four columns. Widgets stack in columns so short ones leave no blank space, and any widget can span two columns. Choose Arrange to drag widgets, move them with Earlier and Later, or make them Wide, then save the whole arrangement at once or cancel it. On a touch screen, drag a widget by its grip.
 - **A shared household page**. With named accounts, the admin can turn on one page that everyone signed in sees and edits, like a fridge door for the shopping list and this week’s plans.
 - **Widgets**. Save bookmarks, notes, and checklists. Add clocks with up to eight time zones and 12-hour or 24-hour time, month calendars, and countdowns alongside your connectors.
 - **Search and appearance**. Choose DuckDuckGo, Google, Brave Search, Bing, Kagi, Startpage, your SearXNG instance, or a custom HTTPS search address. Comfylib supplies the search choices and the Sage and Slate color palettes, each with light, dark, and system appearance.

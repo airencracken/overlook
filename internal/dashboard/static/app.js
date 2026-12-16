@@ -8,6 +8,7 @@ import { widgetGallery, widgetName } from './widget-gallery.js';
 import { refreshAgendas, refreshTimers } from './daily-widgets.js';
 import { dayView } from './day.js';
 import { refreshAppHealth } from './app-health.js';
+import { arranged, draftChanged, draftFrom, dragCards, layoutCards, moveTo } from './arrange.js';
 
 const $ = (id) => document.getElementById(id);
 const grid = $('widgets');
@@ -28,9 +29,12 @@ let connectorChoices;
 let taskSources;
 let calendarSources;
 let searchProviders;
-let arranging = false;
+// While arranging, a draft of the page's order and wide widgets, saved
+// together on Done. null otherwise.
+let arranging = null;
 let saving = false;
-let dragged = null;
+let dragger = null;
+let cardRects = new Map();
 let editor = null;
 
 function connectors(page) {
@@ -407,28 +411,113 @@ function sharedSettings(container, stillOpen) {
   return () => ({ enabled: enabled.checked, name: name.value.trim() });
 }
 
-async function move(page, id, target, focusLabel) {
-  if (target < 0 || target >= page.widgets.length) return;
-  const reorder = (list) => {
-    const [widget] = list.splice(list.findIndex((item) => item.id === id), 1);
-    list.splice(target, 0, widget);
-  };
-  let updated;
-  if (page.shared) {
-    const widgets = [...page.widgets];
-    reorder(widgets);
-    updated = await saveSharedLayout({ ...page, widgets });
-  } else {
-    updated = await save((data) => { reorder(data.pages.find((item) => item.id === page.id).widgets); });
-  }
-  if (updated && focusLabel) {
-    const card = grid.querySelector(`[data-id="${id}"]`);
-    const choices = [...card.querySelectorAll('button:not(:disabled)')];
-    (choices.find((control) => control.textContent === focusLabel) ?? choices.at(-1))?.focus();
-  }
+function pageKey(page) {
+  return page.shared ? 'shared' : page.id;
 }
 
-function cardFor(page, widget, position) {
+function announce(text) {
+  const live = $('arrange-status');
+  live.textContent = '';
+  // A fresh node each time makes screen readers repeat the same words.
+  live.append(element('span', {}, text));
+}
+
+// applyDraft shows a changed draft without rebuilding the cards, so their
+// contents stay as they are and the layout can animate.
+function applyDraft(page, focus) {
+  const widgets = arranged(page.widgets, arranging);
+  const cards = new Map([...grid.querySelectorAll('.card')].map((card) => [card.dataset.id, card]));
+  const active = document.activeElement;
+  widgets.forEach((widget, index) => {
+    const card = cards.get(widget.id);
+    if (!card) return;
+    grid.append(card);
+    card.classList.toggle('wide', Boolean(widget.wide));
+    card.querySelector('[data-arrange="earlier"]').disabled = index === 0;
+    card.querySelector('[data-arrange="later"]').disabled = index === widgets.length - 1;
+    const size = card.querySelector('[data-arrange="size"]');
+    size.setAttribute('aria-pressed', String(Boolean(widget.wide)));
+  });
+  cardRects = layoutCards(grid, { animate: true });
+  const target = focus ?? (grid.contains(active) ? active : null);
+  if (target?.disabled) target.closest('.order-controls')?.querySelector('button:not(:disabled)')?.focus();
+  else target?.focus();
+  updateArrangeButtons(page);
+}
+
+function positionText(page, id) {
+  const order = arranged(page.widgets, arranging);
+  const index = order.findIndex((widget) => widget.id === id);
+  return `${order[index].title}, ${index + 1} of ${order.length}.`;
+}
+
+function move(page, id, target, focus) {
+  arranging = { ...arranging, order: moveTo(arranging.order, id, target) };
+  applyDraft(page, focus);
+  announce(`Moved ${positionText(page, id)}`);
+}
+
+function resize(page, id, control) {
+  const wide = new Set(arranging.wide);
+  if (wide.has(id)) wide.delete(id);
+  else wide.add(id);
+  arranging = { ...arranging, wide: [...wide] };
+  applyDraft(page, control);
+  const widget = page.widgets.find((item) => item.id === id);
+  announce(`${widget.title} is ${wide.has(id) ? 'wide' : 'normal width'}.`);
+}
+
+function updateArrangeButtons(page) {
+  const changed = Boolean(arranging) && draftChanged(page.widgets, arranging);
+  $('arrange').textContent = arranging ? (changed ? 'Save arrangement' : 'Done arranging') : 'Arrange';
+}
+
+// finishArranging saves the draft once. A conflict means the page changed
+// elsewhere: the draft no longer fits, so it is dropped and the message
+// stays. Other failures keep the draft so Save can be tried again.
+async function finishArranging() {
+  const page = currentPage();
+  if (!arranging) return;
+  if (!draftChanged(page.widgets, arranging)) {
+    stopArranging();
+    return;
+  }
+  const draft = arranging;
+  let saved;
+  if (page.shared) {
+    const widgets = arranged(page.widgets, draft);
+    saved = await saveSharedLayout({ ...page, widgets }, { wide: widgets.filter(({ wide }) => wide).map(({ id }) => id) });
+  } else {
+    saved = await save((data) => {
+      const target = data.pages.find((item) => item.id === page.id);
+      if (target) target.widgets = arranged(target.widgets, draft);
+    });
+  }
+  const now = currentPage();
+  if (saved || !now || pageKey(now) !== draft.page || draftFits(now, draft) === false) stopArranging(saved ? 'Arrangement saved.' : '');
+}
+
+function draftFits(page, draft) {
+  const ids = page.widgets.map(({ id }) => id).sort().join('\n');
+  return ids === [...draft.order].sort().join('\n');
+}
+
+function startArranging() {
+  const page = currentPage();
+  arranging = { page: pageKey(page), ...draftFrom(page.widgets) };
+  render();
+  announce('Arranging. Drag cards or use Earlier, Later and Wide, then save.');
+}
+
+function stopArranging(note = '') {
+  arranging = null;
+  render();
+  if (note) announce(note);
+}
+
+// cardFor builds one card. page lists the widgets in the order shown;
+// source is the page as saved, which the draft is applied to.
+function cardFor(page, widget, position, source = page) {
   const titleID = `title-${widget.id}`;
   const edit = button('Edit', () => editWidget(page, widget.kind, widget), { 'aria-label': `Edit ${widget.title}` });
   const header = element('div', { class: 'card-heading' }, element('h2', { id: titleID }, widget.title), edit);
@@ -454,54 +543,44 @@ function cardFor(page, widget, position) {
   }
   if (!arranging) return card;
 
-  header.draggable = true;
-  header.addEventListener('dragstart', (event) => {
-    dragged = widget.id;
-    event.dataTransfer.setData('text/plain', widget.id);
-    event.dataTransfer.effectAllowed = 'move';
-  });
-  header.addEventListener('dragend', () => {
-    dragged = null;
-    grid.querySelectorAll('.drop').forEach((item) => item.classList.remove('drop'));
-  });
-  card.addEventListener('dragover', (event) => {
-    if (!dragged || dragged === widget.id) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    card.classList.add('drop');
-  });
-  card.addEventListener('dragleave', (event) => {
-    if (!card.contains(event.relatedTarget)) card.classList.remove('drop');
-  });
-  card.addEventListener('drop', (event) => {
-    if (!dragged) return;
-    event.preventDefault();
-    card.classList.remove('drop');
-    if (dragged !== widget.id) void move(page, dragged, position);
-    dragged = null;
-  });
-  const earlier = button('Earlier', () => move(page, widget.id, position - 1, 'Earlier'), { 'aria-label': `Move ${widget.title} earlier` });
-  const later = button('Later', () => move(page, widget.id, position + 1, 'Later'), { 'aria-label': `Move ${widget.title} later` });
+  // While arranging, a card's contents cannot be used, so a drag can start
+  // anywhere on it, and Edit waits until arranging is done.
+  body.inert = true;
+  edit.hidden = true;
+  header.prepend(element('span', { class: 'grip', 'aria-hidden': 'true', title: 'Drag to move' }));
+  const earlier = button('Earlier', () => move(source, widget.id, arranging.order.indexOf(widget.id) - 1, earlier),
+    { 'aria-label': `Move ${widget.title} earlier`, 'data-arrange': 'earlier' });
+  const later = button('Later', () => move(source, widget.id, arranging.order.indexOf(widget.id) + 1, later),
+    { 'aria-label': `Move ${widget.title} later`, 'data-arrange': 'later' });
+  const size = button('Wide', () => resize(source, widget.id, size),
+    { 'aria-label': `Show ${widget.title} wide`, 'aria-pressed': String(Boolean(widget.wide)), 'data-arrange': 'size' });
   earlier.disabled = position === 0;
   later.disabled = position === page.widgets.length - 1;
-  card.append(element('div', { class: 'order-controls' }, earlier, later));
+  card.append(element('div', { class: 'order-controls' }, earlier, later, size));
   return card;
 }
 
 function render() {
   const page = currentPage();
-  const widgets = page.widgets ?? [];
+  if (arranging && pageKey(page) !== arranging.page) arranging = null;
+  const saved = { ...page, widgets: page.widgets ?? [] };
+  const widgets = arranging ? arranged(saved.widgets, arranging) : saved.widgets;
+  dragger?.stop();
+  dragger = null;
   document.documentElement.dataset.theme = dashboard.theme;
   document.documentElement.dataset.palette = dashboard.palette ?? 'sage';
   document.title = `${page.name} | Overlook`;
   $('page-title').textContent = page.name;
   message($('page-context'), [page.shared ? 'Shared with everyone signed in' : '', page.place?.label, page.timeZone].filter(Boolean).join(' · '));
-  $('arrange').setAttribute('aria-pressed', String(arranging));
-  $('arrange').textContent = arranging ? 'Done arranging' : 'Arrange';
-  $('arrange').disabled = widgets.length < 2 && !arranging;
-  $('add-widget').disabled = widgets.length >= 24;
+  $('arrange').setAttribute('aria-pressed', String(Boolean(arranging)));
+  $('arrange').disabled = !widgets.length && !arranging;
+  $('cancel-arrange').hidden = !arranging;
+  updateArrangeButtons(saved);
+  $('add-widget').disabled = widgets.length >= 24 || Boolean(arranging);
+  $('edit-page').disabled = Boolean(arranging);
+  $('pages').inert = Boolean(arranging);
   grid.dataset.columns = page.columns;
-  grid.classList.toggle('arranging', arranging);
+  grid.classList.toggle('arranging', Boolean(arranging));
   $('pages').replaceChildren(...dashboard.pages.map((item) => element('a', {
     class: 'button page', href: `#page-${item.id}`, ...(!page.shared && page.id === item.id ? { 'aria-current': 'page' } : {}),
   }, item.name)));
@@ -512,8 +591,24 @@ function render() {
     }, household.name, ' ', element('span', { class: 'page-badge' }, 'Shared')));
   }
   if (dashboard.pages.length < 8) $('pages').append(button('Add page', () => editPage(), { class: 'button new-page' }));
-  grid.replaceChildren(...widgets.map((widget, index) => cardFor({ ...page, widgets }, widget, index)));
+  grid.replaceChildren(...widgets.map((widget, index) => cardFor({ ...page, widgets }, widget, index, saved)));
   if (!widgets.length) grid.append(element('p', { class: 'empty wide-empty' }, 'Add a widget to this page.'));
+  cardRects = layoutCards(grid);
+  if (arranging) {
+    dragger = dragCards(grid, {
+      order: () => arranging.order,
+      rects: () => cardRects,
+      onMove: (order) => {
+        arranging = { ...arranging, order };
+        applyDraft(saved);
+      },
+      onDrop: (order, cancelled) => {
+        arranging = { ...arranging, order };
+        applyDraft(saved);
+        announce(cancelled ? 'Move cancelled.' : 'Order changed. Save arrangement to keep it.');
+      },
+    });
+  }
   updateClocks($('today'), currentPage().timeZone);
 }
 
@@ -521,8 +616,30 @@ $('settings').addEventListener('click', settings);
 $('edit-page').addEventListener('click', () => editPage(currentPage()));
 $('add-widget').addEventListener('click', () => chooseWidget(currentPage()));
 $('arrange').addEventListener('click', () => {
-  arranging = !arranging;
-  render();
+  if (arranging) void finishArranging();
+  else startArranging();
+});
+$('cancel-arrange').addEventListener('click', () => stopArranging('Arrangement cancelled.'));
+
+// Cards change height as their contents load, and the grid width follows
+// the window, so the layout follows both.
+let layoutFrame = 0;
+const relayout = new ResizeObserver(() => {
+  if (layoutFrame || dragger?.active) return;
+  layoutFrame = requestAnimationFrame(() => {
+    layoutFrame = 0;
+    cardRects = layoutCards(grid);
+  });
+});
+relayout.observe(grid);
+new MutationObserver((records) => {
+  for (const record of records) {
+    for (const node of record.addedNodes) if (node.classList?.contains('card')) relayout.observe(node);
+    for (const node of record.removedNodes) if (node.classList?.contains('card')) relayout.unobserve(node);
+  }
+}).observe(grid, { childList: true });
+window.addEventListener('beforeunload', (event) => {
+  if (arranging && draftChanged(currentPage().widgets ?? [], arranging)) event.preventDefault();
 });
 
 // Show other people's shared page changes without interrupting an edit in progress.
@@ -565,7 +682,12 @@ $('search').addEventListener('submit', (event) => {
 });
 window.addEventListener('hashchange', () => {
   if (!dashboard || (location.hash && !location.hash.startsWith('#page-') && location.hash !== '#shared')) return;
-  arranging = false;
+  if (arranging) {
+    const dropped = arranging.page !== pageKey(currentPage()) && draftChanged(
+      (arranging.page === 'shared' ? sharedPage() : dashboard.pages.find((page) => page.id === arranging.page))?.widgets ?? [], arranging);
+    arranging = null;
+    if (dropped) message($('status'), 'Your unsaved arrangement was discarded when you changed page.');
+  }
   render();
   if (location.hash && document.activeElement === document.body) {
     $('pages').querySelector('[aria-current]')?.focus();

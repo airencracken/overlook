@@ -1622,5 +1622,45 @@
     "after": "base.JoinPath(\"albums\").String()",
     "package": "./internal/dashboard",
     "run": "^TestDashboardRendersAppSearchForConfiguredApps$"
+  },
+  {
+    "name": "an order-only layout clears widths",
+    "file": "internal/dashboard/shared_page.go",
+    "before": "\t\tif layout.Wide != nil {",
+    "after": "\t\tif true {",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageLayoutSetsWidths$"
+  },
+  {
+    "name": "wide may name widgets outside the order",
+    "file": "internal/dashboard/shared_page.go",
+    "before": "\t\t\t\tif !seen[id] || wide[id] {",
+    "after": "\t\t\t\tif wide[id] {",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageLayoutSetsWidths$"
+  },
+  {
+    "name": "wide may repeat a widget",
+    "file": "internal/dashboard/shared_page.go",
+    "before": "\t\t\t\tif !seen[id] || wide[id] {",
+    "after": "\t\t\t\tif !seen[id] {",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageLayoutSetsWidths$"
+  },
+  {
+    "name": "widths are never applied",
+    "file": "internal/dashboard/shared_page.go",
+    "before": "\t\t\t\twidgets[i].Wide = wide[widgets[i].ID]",
+    "after": "\t\t\t\t_ = wide[widgets[i].ID]",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageLayoutSetsWidths$"
+  },
+  {
+    "name": "widths only ever turn on",
+    "file": "internal/dashboard/shared_page.go",
+    "before": "\t\t\t\twidgets[i].Wide = wide[widgets[i].ID]",
+    "after": "\t\t\t\twidgets[i].Wide = widgets[i].Wide || wide[widgets[i].ID]",
+    "package": "./internal/dashboard",
+    "run": "^TestSharedPageLayoutSetsWidths$"
   }
 ]

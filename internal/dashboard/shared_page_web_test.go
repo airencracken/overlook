@@ -256,6 +256,15 @@ func TestSharedPageEditsDetectConflictsOverHTTP(t *testing.T) {
 	if w := f.do("sam", "PUT", "/api/shared-page/layout", layout); w.Code != http.StatusOK {
 		t.Fatalf("a member could not change the layout: %d %s", w.Code, w.Body.String())
 	}
+	// Widths travel with the order, and a stale width change conflicts too.
+	state = f.state("sam")
+	wide := mustJSON(t, map[string]any{"layout": state.Layout, "columns": 2, "place": nil, "timeZone": "Europe/Oslo", "order": []string{"shopping"}, "wide": []string{"shopping"}})
+	if w := f.do("sam", "PUT", "/api/shared-page/layout", wide); w.Code != http.StatusOK || !f.state("marcus").Page.Widgets[0].Wide {
+		t.Fatalf("a member could not make a widget wide: %d %s", w.Code, w.Body.String())
+	}
+	if w := f.do("marcus", "PUT", "/api/shared-page/layout", wide); w.Code != http.StatusConflict {
+		t.Fatalf("a stale width change was accepted: %d", w.Code)
+	}
 	if w := f.do("sam", "DELETE", "/api/shared-page/widgets/shopping", `{"version":2}`); w.Code != http.StatusOK {
 		t.Fatalf("a member could not remove a widget: %d", w.Code)
 	}
@@ -303,6 +312,8 @@ func TestSharedPageRejectsAdversarialRequests(t *testing.T) {
 		{"layout": state.Layout, "columns": 5, "place": nil, "timeZone": "", "order": []string{"note"}},
 		{"layout": state.Layout, "columns": 2, "place": nil, "timeZone": "Mars/Base", "order": []string{"note"}},
 		{"layout": state.Layout, "columns": 2, "place": map[string]any{"label": "x", "latitude": 99, "longitude": 0}, "timeZone": "", "order": []string{"note"}},
+		{"layout": state.Layout, "columns": 2, "place": nil, "timeZone": "", "order": []string{"note"}, "wide": "note"},
+		{"layout": state.Layout, "columns": 2, "place": nil, "timeZone": "", "order": []string{"note"}, "wide": []any{1}},
 	} {
 		if w := f.do("sam", "PUT", "/api/shared-page/layout", mustJSON(t, layout)); w.Code != http.StatusBadRequest {
 			t.Fatalf("invalid layout %v got %d", layout, w.Code)

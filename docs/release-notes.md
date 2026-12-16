@@ -1,3 +1,18 @@
+# Unreleased
+
+Widgets now stack in columns, so a short widget no longer leaves blank
+space under it beside a tall one, and a wide widget no longer leaves an
+empty cell at the end of a row. The saved order still decides where each
+widget goes.
+
+**Arrange** is easier to use. Drag a widget from anywhere on its card, or
+from its grip on a touch screen. Other widgets make room as you go, and a
+dashed outline shows where it will land. Press Escape to put it back. Make
+any widget **Wide** or normal width from the same controls. Changes save
+together when you choose **Save arrangement**, and **Cancel** puts
+everything back. On the shared household page, widths save with the
+order.
+
 # Overlook 0.9.0
 
 Use **Day view** to see upcoming dates, tasks, photos and stories across

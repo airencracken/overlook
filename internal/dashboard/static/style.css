@@ -130,11 +130,13 @@ h1 {
 .toolbar-actions { flex-wrap: wrap; }
 
 .widgets {
+  --columns: 3;
+  --gap: 1rem;
   display: grid;
   grid-template-columns: repeat(var(--columns, 3), minmax(0, 1fr));
   grid-auto-flow: row;
   align-items: start;
-  gap: 1rem;
+  gap: var(--gap);
   padding-block: 1.1rem 4rem;
 }
 .widgets[data-columns="1"] { --columns: 1; }
@@ -237,8 +239,30 @@ input:not([type="checkbox"]), select, textarea { min-width: 0; }
   padding: .48rem .65rem;
 }
 .add-task input { width: 0; flex: 1; }
-.arranging .card-heading { cursor: grab; }
-.card.drop { outline: 2px dashed var(--focus); outline-offset: 3px; }
+/* Masonry: arrange.js places each card in the shortest columns. Without
+   it the grid above still shows every card in order. */
+.widgets.masonry { display: block; position: relative; padding-block: 0; margin-block: 1.1rem 4rem; }
+.widgets.masonry > .card {
+  --unit: calc((100% - var(--gap) * (var(--columns) - 1)) / var(--columns));
+  --across: min(var(--span, 1), var(--columns));
+  position: absolute; top: 0; margin: 0;
+  width: calc(var(--unit) * var(--across) + var(--gap) * (var(--across) - 1));
+  left: calc((var(--unit) + var(--gap)) * max(0, min(var(--col, 0), var(--columns) - var(--across))));
+  translate: 0 var(--top, 0px);
+}
+.widgets.masonry > .card.settling { transition: translate .2s ease, left .2s ease; }
+/* A stray sideways swipe must not go back a page and lose the arrangement. */
+html:has(.widgets.arranging), body:has(.widgets.arranging) { overscroll-behavior-x: none; }
+.arranging .card { cursor: grab; user-select: none; }
+.arranging .card-heading { justify-content: flex-start; }
+.arranging .card-body { opacity: .72; }
+.grip { width: 1.4rem; height: 1.6rem; flex: none; margin: .1rem .1rem 0 -.4rem; border-radius: .3rem; cursor: grab; touch-action: none;
+  background: radial-gradient(circle, var(--muted) 1.4px, transparent 1.6px) 0 0 / .45rem .45rem content-box; padding: .3rem .25rem; }
+.card.dragging { z-index: 2; cursor: grabbing; box-shadow: 0 .9rem 2.2rem rgb(0 0 0 / .22); outline: 2px solid var(--focus); outline-offset: 2px; }
+.dragging-card .card:not(.dragging) { cursor: grabbing; }
+.drop-slot { position: absolute; top: 0; left: 0; border: 2px dashed var(--focus); border-radius: .78rem; background: var(--soft); opacity: .6; pointer-events: none; }
+.order-controls [aria-pressed="true"] { background: var(--soft); color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .widgets.masonry > .card.settling { transition: none; } }
 .app-health { list-style: none; padding: 0; margin: 0 0 .5rem; }
 .app-health li { border-top: 1px solid var(--line); padding-block: .46rem; display: grid; gap: .1rem; }
 .app-health li:first-child { border: 0; }

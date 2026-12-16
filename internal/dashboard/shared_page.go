@@ -69,6 +69,9 @@ type sharedLayout struct {
 	Place    *Place   `json:"place"`
 	TimeZone string   `json:"timeZone"`
 	Order    []string `json:"order"`
+	// Wide lists the widgets shown two columns wide. Left out, every
+	// widget keeps its width, as older pages that only sent an order expect.
+	Wide []string `json:"wide"`
 }
 
 type SharedPage struct {
@@ -335,8 +338,9 @@ func (p *SharedPage) RemoveWidget(ctx context.Context, id string, version uint64
 	})
 }
 
-// UpdateLayout changes the order, columns, location, and time zone together.
-// The order must list exactly the widgets the caller saw.
+// UpdateLayout changes the order, widths, columns, location, and time zone
+// together. The order must list exactly the widgets the caller saw, and
+// wide only widgets from it.
 func (p *SharedPage) UpdateLayout(ctx context.Context, layout sharedLayout) (sharedDocument, error) {
 	return p.update(ctx, func(d *sharedDocument) error {
 		if !d.Enabled {
@@ -354,6 +358,18 @@ func (p *SharedPage) UpdateLayout(ctx context.Context, layout sharedLayout) (sha
 			}
 			seen[id] = true
 			widgets = append(widgets, d.Page.Widgets[i])
+		}
+		if layout.Wide != nil {
+			wide := make(map[string]bool, len(layout.Wide))
+			for _, id := range layout.Wide {
+				if !seen[id] || wide[id] {
+					return errSharedLayout
+				}
+				wide[id] = true
+			}
+			for i := range widgets {
+				widgets[i].Wide = wide[widgets[i].ID]
+			}
 		}
 		d.Page.Widgets = widgets
 		d.Page.Columns, d.Page.Place, d.Page.TimeZone = layout.Columns, layout.Place, layout.TimeZone

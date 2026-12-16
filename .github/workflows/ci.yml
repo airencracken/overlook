@@ -72,6 +72,9 @@ jobs:
       - name: Install locked browser test dependencies
         timeout-minutes: 2
         run: npm ci --prefix scripts/browser --no-audit --no-fund
+      - name: Script unit tests
+        timeout-minutes: 1
+        run: node --test scripts/browser/*.test.mjs
       - name: Browser checks
         timeout-minutes: 2
         run: |

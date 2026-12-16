@@ -306,14 +306,133 @@ try {
   await page.getByRole('button', { name: 'Clear completed', exact: true }).click();
   await item.waitFor({ state: 'hidden' });
 
-  await page.getByRole('button', { name: 'Arrange', exact: true }).click();
-  await page.getByRole('button', { name: 'Move Clock earlier' }).press('Enter');
+  // Arranging edits a draft: order and widths change on screen at once and
+  // are saved together, or dropped with Cancel.
   const titles = page.locator('.card h2');
-  await page.waitForFunction(() => document.querySelectorAll('.card h2')[1]?.textContent === 'Clock');
+  const savedOrder = async () => (await (await page.request.get(`${origin}/api/dashboard`)).json())
+    .pages[0].widgets.map(({ id, wide }) => id + (wide ? '*' : ''));
+  async function dragCard(target, from, to, { escape = false } = {}) {
+    const a = await target.locator(`[data-id="${from}"]`).boundingBox();
+    const b = await target.locator(`[data-id="${to}"]`).boundingBox();
+    await target.mouse.move(a.x + a.width / 2, a.y + 40);
+    await target.mouse.down();
+    await target.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
+    // While held, a dashed slot shows where the card will land.
+    assert.equal(await target.locator('.drop-slot').count(), 1);
+    if (escape) await target.keyboard.press('Escape');
+    await target.mouse.up();
+    assert.equal(await target.locator('.drop-slot').count(), 0);
+  }
+  async function cardBoxes(target) {
+    return target.locator('#widgets').evaluate((grid) => ({
+      height: grid.getBoundingClientRect().height,
+      top: grid.getBoundingClientRect().top,
+      cards: [...grid.querySelectorAll('.card')].map((card) => {
+        const box = card.getBoundingClientRect();
+        return { id: card.dataset.id, left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width };
+      }),
+    }));
+  }
+  const originalOrder = await savedOrder();
+  assert.deepEqual(originalOrder, ['quick-links', 'notes', 'clock', 'checklist']);
+  await page.getByRole('button', { name: 'Arrange', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Add widget', exact: true }).isDisabled(), true);
+  await page.getByRole('button', { name: 'Move Clock earlier' }).press('Enter');
   assert.deepEqual(await titles.allTextContents(), ['Quick links', 'Clock', 'Notes', 'Checklist']);
-  await page.locator('[data-id="checklist"] .card-heading').dragTo(page.locator('[data-id="quick-links"]'));
-  await page.waitForFunction(() => document.querySelector('.card h2')?.textContent === 'Checklist');
-  await page.getByRole('button', { name: 'Done arranging' }).click();
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Move Clock earlier');
+  await page.locator('#arrange-status').getByText('Moved Clock, 2 of 4.').waitFor();
+  await page.getByRole('button', { name: 'Save arrangement', exact: true }).waitFor();
+  await dragCard(page, 'checklist', 'quick-links');
+  assert.deepEqual(await titles.allTextContents(), ['Checklist', 'Quick links', 'Clock', 'Notes']);
+  // Escape puts a card back where the drag began.
+  await dragCard(page, 'notes', 'checklist', { escape: true });
+  assert.deepEqual(await titles.allTextContents(), ['Checklist', 'Quick links', 'Clock', 'Notes']);
+  const wideNotes = page.getByRole('button', { name: 'Show Notes wide' });
+  await wideNotes.click();
+  assert.equal(await wideNotes.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('[data-id="notes"]').evaluate((card) => card.classList.contains('wide')), true);
+  await assertAccessible();
+  assert.deepEqual(await savedOrder(), originalOrder, 'arranging saved before Save arrangement');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: 'Arrange', exact: true }).waitFor();
+  assert.deepEqual(await titles.allTextContents(), ['Quick links', 'Notes', 'Clock', 'Checklist']);
+  assert.equal(await page.locator('.card.wide').count(), 0);
+  // Done with no changes saves nothing.
+  await page.getByRole('button', { name: 'Arrange', exact: true }).click();
+  await page.getByRole('button', { name: 'Done arranging', exact: true }).click();
+  await page.getByRole('button', { name: 'Arrange', exact: true }).waitFor();
+  assert.deepEqual(await savedOrder(), originalOrder);
+
+  await page.getByRole('button', { name: 'Arrange', exact: true }).click();
+  await page.getByRole('button', { name: 'Move Clock earlier' }).click();
+  await dragCard(page, 'checklist', 'quick-links');
+  await page.getByRole('button', { name: 'Show Notes wide' }).click();
+  const arrangementSaved = page.waitForResponse((response) => response.url() === `${origin}/api/dashboard` && response.request().method() === 'PUT');
+  await page.getByRole('button', { name: 'Save arrangement', exact: true }).click();
+  assert.equal((await arrangementSaved).status(), 200);
+  await page.getByRole('button', { name: 'Arrange', exact: true }).waitFor();
+  assert.deepEqual(await savedOrder(), ['checklist', 'quick-links', 'clock', 'notes*']);
+  await page.reload();
+  await page.getByRole('heading', { name: 'Quick links' }).waitFor();
+  assert.deepEqual(await titles.allTextContents(), ['Checklist', 'Quick links', 'Clock', 'Notes']);
+  // Masonry: cards never overlap, the wide card spans two columns, and the
+  // grid is exactly as tall as its lowest card.
+  await page.waitForFunction(() => document.querySelector('#widgets').classList.contains('masonry'));
+  const boxes = await cardBoxes(page);
+  for (const [i, a] of boxes.cards.entries()) {
+    for (const b of boxes.cards.slice(i + 1)) {
+      const apart = a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5;
+      assert.ok(apart, `${a.id} overlaps ${b.id}`);
+    }
+  }
+  const narrow = boxes.cards.find(({ id }) => id === 'clock').width;
+  const wide = boxes.cards.find(({ id }) => id === 'notes').width;
+  assert.ok(wide > narrow * 2 && wide < narrow * 2.2, `wide card is ${wide}px beside ${narrow}px`);
+  assert.ok(Math.abs(boxes.top + boxes.height - Math.max(...boxes.cards.map(({ bottom }) => bottom))) < 1, 'grid height');
+
+  // Touch drags from the grip; a finger anywhere else on a card scrolls.
+  const touchContext = await browser.newContext({ storageState: await context.storageState(), hasTouch: true,
+    viewport: { width: 700, height: 900 }, locale: 'en-US', timezoneId: 'UTC' });
+  const touchPage = await touchContext.newPage();
+  touchPage.setDefaultTimeout(8000);
+  touchPage.on('pageerror', (error) => errors.push(error.message));
+  await touchPage.goto(origin);
+  await touchPage.getByRole('heading', { name: 'Quick links' }).waitFor();
+  await touchPage.getByRole('button', { name: 'Arrange', exact: true }).click();
+  const touch = await touchContext.newCDPSession(touchPage);
+  async function touchDrag(from, to) {
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from.x, y: from.y }] });
+    for (let step = 1; step <= 10; step++) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{
+        x: from.x + (to.x - from.x) * step / 10, y: from.y + (to.y - from.y) * step / 10 }] });
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+  const touchTitles = touchPage.locator('.card h2');
+  const centre = async (selector) => {
+    const box = await touchPage.locator(selector).boundingBox();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  await touchDrag(await centre('[data-id="clock"] .card-body'), await centre('[data-id="checklist"]'));
+  assert.deepEqual(await touchTitles.allTextContents(), ['Checklist', 'Quick links', 'Clock', 'Notes'], 'a touch on the card body moved it');
+  // That swipe scrolled the page, which may still be gliding: wait for it to stop.
+  await touchPage.waitForFunction(() => new Promise((done) => {
+    const before = scrollY;
+    requestAnimationFrame(() => requestAnimationFrame(() => done(scrollY === before)));
+  }));
+  assert.ok(await touchPage.evaluate(() => scrollY) > 0, 'a swipe on a card body did not scroll the page');
+  // A sideways swipe on a card body neither drags the card nor goes back a
+  // page, which would lose the arrangement.
+  const clockBody = await centre('[data-id="clock"] .card-body');
+  await touchDrag(clockBody, { x: clockBody.x + 300, y: clockBody.y });
+  assert.deepEqual(await touchTitles.allTextContents(), ['Checklist', 'Quick links', 'Clock', 'Notes'], 'a sideways touch on the card body moved it');
+  assert.equal(new URL(touchPage.url()).origin, origin, 'a sideways swipe left the page');
+  await touchDrag(await centre('[data-id="clock"] .grip'), await centre('[data-id="checklist"]'));
+  assert.deepEqual(await touchTitles.allTextContents(), ['Clock', 'Checklist', 'Quick links', 'Notes'], 'the grip did not move the card');
+  await touchPage.getByRole('button', { name: 'Cancel', exact: true }).click();
+  assert.deepEqual(await touchTitles.allTextContents(), ['Checklist', 'Quick links', 'Clock', 'Notes']);
+  await touchContext.close();
 
   await page.getByRole('button', { name: 'Add page' }).click();
   await page.getByLabel('Page name').fill('Reading');
@@ -1040,6 +1159,15 @@ try {
   assert.equal(await sharedList.locator('img').count(), 0);
   await sharedList.getByText(/^Changed by owner, /).waitFor();
   await assertAccessible();
+  // Widths on the shared page save with its layout.
+  await page.getByRole('button', { name: 'Arrange', exact: true }).click();
+  await page.getByRole('button', { name: 'Show Shopping wide' }).click();
+  const sharedLayoutSaved = page.waitForResponse((response) => response.url() === `${origin}/api/shared-page/layout`);
+  await page.getByRole('button', { name: 'Save arrangement', exact: true }).click();
+  assert.equal((await sharedLayoutSaved).status(), 200);
+  assert.equal((await (await page.request.get(`${origin}/api/shared-page`)).json()).page.widgets[0].wide, true);
+  await page.getByRole('button', { name: 'Arrange', exact: true }).waitFor();
+  assert.equal(await sharedList.evaluate((card) => card.classList.contains('wide')), true);
   const householdContext = await browser.newContext({ locale: 'en-US', timezoneId: 'UTC' });
   const housemate = await householdContext.newPage();
   housemate.setDefaultTimeout(8000);

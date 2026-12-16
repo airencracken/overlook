@@ -490,3 +490,64 @@ func TestSharedPageRestoreRoundTrip(t *testing.T) {
 		t.Fatal("an empty restore left widgets or change records")
 	}
 }
+
+// A layout can set which widgets are wide together with the order. Leaving
+// wide out keeps every width, and a wide list must name only widgets in the
+// order, once each.
+func TestSharedPageLayoutSetsWidths(t *testing.T) {
+	page := openTestSharedPage(t, openTestSettings(t, t.TempDir()))
+	enableShared(t, page)
+	for _, id := range []string{"shopping", "plans", "chores"} {
+		if _, err := page.AddWidget(t.Context(), "owner", sharedNote(id, "")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	widths := func(d sharedDocument) string {
+		var out []string
+		for _, w := range d.Page.Widgets {
+			if w.Wide {
+				out = append(out, w.ID+"*")
+			} else {
+				out = append(out, w.ID)
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	order := []string{"plans", "shopping", "chores"}
+	layout := page.Snapshot().Layout
+	d, err := page.UpdateLayout(t.Context(), sharedLayout{Layout: layout, Columns: 3, Order: order, Wide: []string{"chores", "plans"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := widths(d); got != "plans* shopping chores*" {
+		t.Fatalf("widths after setting wide: %q", got)
+	}
+	// An older page sends only the order: widths stay.
+	d, err = page.UpdateLayout(t.Context(), sharedLayout{Layout: d.Layout, Columns: 3, Order: []string{"chores", "plans", "shopping"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := widths(d); got != "chores* plans* shopping" {
+		t.Fatalf("an order-only layout changed widths: %q", got)
+	}
+	// An empty list makes every widget normal width.
+	d, err = page.UpdateLayout(t.Context(), sharedLayout{Layout: d.Layout, Columns: 3, Order: []string{"chores", "plans", "shopping"}, Wide: []string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := widths(d); got != "chores plans shopping" {
+		t.Fatalf("an empty wide list kept widths: %q", got)
+	}
+	before := widths(d)
+	for _, wide := range [][]string{{"missing"}, {"plans", "plans"}, {""}, {sharedPageID}} {
+		if _, err := page.UpdateLayout(t.Context(), sharedLayout{Layout: d.Layout, Columns: 3, Order: []string{"chores", "plans", "shopping"}, Wide: wide}); !errors.Is(err, errSharedLayout) {
+			t.Fatalf("wide list %q was accepted: %v", wide, err)
+		}
+	}
+	if got := page.Snapshot(); widths(got) != before || got.Layout != d.Layout {
+		t.Fatalf("a refused layout changed the page: %q layout %d", widths(got), got.Layout)
+	}
+	if d.Changes["plans"].Version != 1 {
+		t.Fatal("changing widths changed a widget version")
+	}
+}
