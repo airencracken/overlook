@@ -1,4 +1,4 @@
-# Unreleased
+# Overlook 0.10.0
 
 Widgets now stack in columns, so a short widget no longer leaves blank
 space under it beside a tall one, and a wide widget no longer leaves an
@@ -12,6 +12,8 @@ any widget **Wide** or normal width from the same controls. Changes save
 together when you choose **Save arrangement**, and **Cancel** puts
 everything back. On the shared household page, widths save with the
 order.
+
+This release uses Comfylib 0.19.0. Back up the data directory before upgrading.
 
 # Overlook 0.9.0
 
