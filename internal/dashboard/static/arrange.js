@@ -140,7 +140,7 @@ export function layoutCards(grid, { animate = false } = {}) {
 // so a finger elsewhere still scrolls the page. While a card is held over
 // another it takes that card's place, and the layout shows the result.
 // onMove receives the new order; onDrop the final order, or null when the
-// drag was cancelled with Escape or by the browser.
+// drag was canceled with Escape or by the browser.
 export function dragCards(grid, { order, rects, onMove, onDrop }) {
   let drag = null;
 
@@ -190,7 +190,7 @@ export function dragCards(grid, { order, rects, onMove, onDrop }) {
     drag.frame = requestAnimationFrame(scroll);
   }
 
-  function finish(cancelled) {
+  function finish(canceled) {
     if (!drag) return;
     const { card, started, before, pointer, slot } = drag;
     slot?.remove();
@@ -201,7 +201,7 @@ export function dragCards(grid, { order, rects, onMove, onDrop }) {
     card.style.transform = '';
     grid.classList.remove('dragging-card');
     grid.style.minHeight = '';
-    if (started) onDrop(cancelled ? before : order(), cancelled);
+    if (started) onDrop(canceled ? before : order(), canceled);
   }
 
   function down(event) {

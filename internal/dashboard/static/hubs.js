@@ -86,7 +86,7 @@ function unreadSummary(data) {
 }
 
 // hubWidget loads one widget's JSON and draws it, with the same loading,
-// error and refresh behaviour as the other connector widgets.
+// error and refresh behavior as the other connector widgets.
 function hubWidget({ app, name, label, empty, draw, summary = () => '' }) {
   return (container, widget) => {
     const status = element('p', { class: 'empty', role: 'status' });

@@ -72,7 +72,7 @@
     "run": "^TestCalendarConnectionsRemainPrivateAcrossInterfaces$"
   },
   {
-    "name": "calendar expansions omit cancelled occurrences",
+    "name": "calendar expansions omit canceled occurrences",
     "file": "internal/dashboard/calendar_ical.go",
     "before": "if event.Status() == \"CANCELLED\" {",
     "after": "if false && event.Status() == \"CANCELLED\" {",

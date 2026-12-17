@@ -92,7 +92,7 @@ func trimAgendaEvent(event *ical.Component, budget *int) (partial bool) {
 		partial = true
 		return true
 	})
-	// A cancelled exception may omit DTSTART. Keep its recurrence ID
+	// A canceled exception may omit DTSTART. Keep its recurrence ID
 	// available to suppress the original occurrence without showing a row.
 	if event.Get("DTSTART") == nil {
 		status, original := event.Get("STATUS"), event.Get("RECURRENCE-ID")

@@ -324,7 +324,7 @@ func TestHubConnectAcceptsOnlyReadOnlyKeys(t *testing.T) {
 		"write key":        {write, "can do more than read"},
 		"no permission":    {none, "cannot read your group timeline"},
 		"unknown scope":    {unknown, "can do more than read"},
-		"capitalised read": {capital, "cannot read your group timeline"},
+		"capitalized read": {capital, "cannot read your group timeline"},
 		"read twice":       {twice, "can do more than read"},
 		"unknown key":      {token.NewPrefixed("fwk").Full, "did not accept that key"},
 		"Songstead key":    {h.keys["songstead/alice"], "That is not a Folkweave API key"},

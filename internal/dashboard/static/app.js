@@ -602,10 +602,10 @@ function render() {
         arranging = { ...arranging, order };
         applyDraft(saved);
       },
-      onDrop: (order, cancelled) => {
+      onDrop: (order, canceled) => {
         arranging = { ...arranging, order };
         applyDraft(saved);
-        announce(cancelled ? 'Move cancelled.' : 'Order changed. Save arrangement to keep it.');
+        announce(canceled ? 'Move canceled.' : 'Order changed. Save arrangement to keep it.');
       },
     });
   }
@@ -619,7 +619,7 @@ $('arrange').addEventListener('click', () => {
   if (arranging) void finishArranging();
   else startArranging();
 });
-$('cancel-arrange').addEventListener('click', () => stopArranging('Arrangement cancelled.'));
+$('cancel-arrange').addEventListener('click', () => stopArranging('Arrangement canceled.'));
 
 // Cards change height as their contents load, and the grid width follows
 // the window, so the layout follows both.

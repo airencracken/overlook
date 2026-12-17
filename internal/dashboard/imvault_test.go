@@ -587,7 +587,7 @@ func TestImvaultUpstreamAdversarialReplies(t *testing.T) {
 			return response
 		}, "/api/imvault/pics", http.StatusBadGateway},
 		{"oversized JSON", album(padded), "/api/imvault/pics", http.StatusBadGateway},
-		{"JSON labelled as HTML", album2(`{"title":"Trip","slug":"summer-2026","file_count":0,"more":0,"tiles":[]}`, "text/html"), "/api/imvault/pics", http.StatusBadGateway},
+		{"JSON labeled as HTML", album2(`{"title":"Trip","slug":"summer-2026","file_count":0,"more":0,"tiles":[]}`, "text/html"), "/api/imvault/pics", http.StatusBadGateway},
 		{"photos while turned off", memoriesReply(`{"enabled":false,"date":"2026-12-09","items":[{"id":"file00000000","years_ago":1,"thumb_url":"/f/file00000000/thumb"}]}`), "/api/imvault/memories", http.StatusBadGateway},
 		{"no enabled flag", memoriesReply(`{"date":"2026-12-09","items":[]}`), "/api/imvault/memories", http.StatusBadGateway},
 		{"bad date", memoriesReply(`{"enabled":true,"date":"09/12/2026","items":[]}`), "/api/imvault/memories", http.StatusBadGateway},
@@ -606,7 +606,7 @@ func TestImvaultUpstreamAdversarialReplies(t *testing.T) {
 		{"HTML tile", thumb("text/html", "<script>alert(1)</script>"), "/api/imvault/pics/tiles/0", http.StatusBadGateway},
 		{"SVG tile", thumb("image/svg+xml", "<svg onload=alert(1)>"), "/api/imvault/pics/tiles/0", http.StatusBadGateway},
 		{"missing tile type", thumb("", string(testJPEG(t, 2, 2, nil))), "/api/imvault/pics/tiles/0", http.StatusBadGateway},
-		{"PNG labelled JPEG", thumb("image/jpeg", smallPNG.String()), "/api/imvault/pics/tiles/0", http.StatusBadGateway},
+		{"PNG labeled JPEG", thumb("image/jpeg", smallPNG.String()), "/api/imvault/pics/tiles/0", http.StatusBadGateway},
 		{"truncated JPEG", thumb("image/jpeg", string(testJPEG(t, 8, 8, nil)[:60])), "/api/imvault/pics/tiles/0", http.StatusBadGateway},
 		{"oversized tile", func(r *http.Request) *http.Response {
 			if !strings.HasSuffix(r.URL.Path, "/thumb") {
@@ -618,8 +618,8 @@ func TestImvaultUpstreamAdversarialReplies(t *testing.T) {
 			response.ContentLength = -1
 			return response
 		}, "/api/imvault/pics/tiles/0", http.StatusBadGateway},
-		{"JPEG labelled as HTML", thumb("text/html", string(testJPEG(t, 2, 2, nil))), "/api/imvault/pics/tiles/0", http.StatusBadGateway},
-		{"JPEG labelled as GIF", thumb("image/gif", string(testJPEG(t, 2, 2, nil))), "/api/imvault/pics/tiles/0", http.StatusBadGateway},
+		{"JPEG labeled as HTML", thumb("text/html", string(testJPEG(t, 2, 2, nil))), "/api/imvault/pics/tiles/0", http.StatusBadGateway},
+		{"JPEG labeled as GIF", thumb("image/gif", string(testJPEG(t, 2, 2, nil))), "/api/imvault/pics/tiles/0", http.StatusBadGateway},
 		{"oversized dimensions", thumb("image/png", wide.String()), "/api/imvault/pics/tiles/0", http.StatusBadGateway},
 		{"tile redirect", func(r *http.Request) *http.Response {
 			if !strings.HasSuffix(r.URL.Path, "/thumb") {

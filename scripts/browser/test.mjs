@@ -195,7 +195,7 @@ try {
     await askPage.getByLabel('Password').fill(`fixture-${name}-password`);
     await askPage.getByRole('button', { name: 'Sign in' }).click();
   }
-  const asker = await ask('asker', 'Hi, it is your neighbour.');
+  const asker = await ask('asker', 'Hi, it is your neighbor.');
   const waitingAccessibility = await new AxeBuilder({ page: asker }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   assert.deepEqual(waitingAccessibility.violations.map((violation) => violation.id), []);
   // A pending account sees only the waiting page, whatever it opens.
@@ -206,12 +206,12 @@ try {
   await asker.getByRole('heading', { name: 'Sign in' }).waitFor();
   await askerSignIn(asker, 'asker');
   await asker.getByRole('heading', { name: 'Your request is waiting for an owner to approve it' }).waitFor();
-  await asker.getByText('Hi, it is your neighbour.').waitFor();
+  await asker.getByText('Hi, it is your neighbor.').waitFor();
   const declinee = await ask('declinee', 'Please let me in.');
   // The owner sees the count and answers both.
   await page.reload();
   await page.getByText('2 requests to join').first().waitFor();
-  await page.getByText('Hi, it is your neighbour.').waitFor();
+  await page.getByText('Hi, it is your neighbor.').waitFor();
   await page.getByRole('button', { name: 'Approve asker', exact: true }).click();
   await page.getByRole('button', { name: 'Approve asker', exact: true }).waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'Decline and delete declinee', exact: true }).click();
@@ -410,11 +410,11 @@ try {
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   }
   const touchTitles = touchPage.locator('.card h2');
-  const centre = async (selector) => {
+  const center = async (selector) => {
     const box = await touchPage.locator(selector).boundingBox();
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   };
-  await touchDrag(await centre('[data-id="clock"] .card-body'), await centre('[data-id="checklist"]'));
+  await touchDrag(await center('[data-id="clock"] .card-body'), await center('[data-id="checklist"]'));
   assert.deepEqual(await touchTitles.allTextContents(), ['Checklist', 'Quick links', 'Clock', 'Notes'], 'a touch on the card body moved it');
   // That swipe scrolled the page, which may still be gliding: wait for it to stop.
   await touchPage.waitForFunction(() => new Promise((done) => {
@@ -424,11 +424,11 @@ try {
   assert.ok(await touchPage.evaluate(() => scrollY) > 0, 'a swipe on a card body did not scroll the page');
   // A sideways swipe on a card body neither drags the card nor goes back a
   // page, which would lose the arrangement.
-  const clockBody = await centre('[data-id="clock"] .card-body');
+  const clockBody = await center('[data-id="clock"] .card-body');
   await touchDrag(clockBody, { x: clockBody.x + 300, y: clockBody.y });
   assert.deepEqual(await touchTitles.allTextContents(), ['Checklist', 'Quick links', 'Clock', 'Notes'], 'a sideways touch on the card body moved it');
   assert.equal(new URL(touchPage.url()).origin, origin, 'a sideways swipe left the page');
-  await touchDrag(await centre('[data-id="clock"] .grip'), await centre('[data-id="checklist"]'));
+  await touchDrag(await center('[data-id="clock"] .grip'), await center('[data-id="checklist"]'));
   assert.deepEqual(await touchTitles.allTextContents(), ['Clock', 'Checklist', 'Quick links', 'Notes'], 'the grip did not move the card');
   await touchPage.getByRole('button', { name: 'Cancel', exact: true }).click();
   assert.deepEqual(await touchTitles.allTextContents(), ['Checklist', 'Quick links', 'Clock', 'Notes']);

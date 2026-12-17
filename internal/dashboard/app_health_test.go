@@ -232,7 +232,7 @@ func TestAppHealthConcurrentReadersShareOneCheck(t *testing.T) {
 	waiting, stop := context.WithCancel(t.Context())
 	stop()
 	if _, err := f.checker.read(waiting); err == nil {
-		t.Fatal("a cancelled reader waited for the check")
+		t.Fatal("a canceled reader waited for the check")
 	}
 	for range 15 {
 		wg.Go(func() {
