@@ -170,7 +170,7 @@ Open **Settings → Your apps**. Overlook sign-in must be on: set `OVERLOOK_PASS
 
 Each person connects their own account, and nobody else sees it. Overlook receives a key that can only read, checks that it can do nothing more, keeps it in `settings.db`, and never shows it. Press **Disconnect** to end it in both places, or revoke it in the app. Changing or removing an app's address disconnects everyone from that app, so a key is never sent to another server.
 
-Connecting needs HTTPS, for the app and for the address you open Overlook at. HTTP works only for a loopback address, such as `http://127.0.0.1:8085`, opened on that same machine. The app must be new enough to offer connections. For older releases, use a key as described below.
+Connecting needs HTTPS, for the app and for the address you open Overlook at. HTTP works only for a loopback address, such as `http://127.0.0.1:8085`, opened on that same machine, unless you allow [plain HTTP on a home network](#plain-http-on-a-home-network). The app must be new enough to offer connections. For older releases, use a key as described below.
 
 ### Connect Tidings with a token file
 
@@ -219,6 +219,7 @@ Custom map URLs use `{latitude}` and `{longitude}`. Custom directions URLs use `
 | `OVERLOOK_ADMIN_USER` | Account with the `owner` key | Named account that manages invitations and registration settings. Set this when the users file has no `owner` key. |
 | `OVERLOOK_TRUSTED_PROXIES` | none | Reverse proxy IPs or CIDRs, comma-separated, whose `X-Forwarded-For` names the visitor for the sign-in, registration, and request-to-join limits, for example `127.0.0.1/32,::1/128`. Unset, Overlook believes no forwarding header and uses the connecting address, so every visitor behind a proxy shares one budget. An invalid value stops startup. |
 | `OVERLOOK_BASE_URL` | Unset | Public HTTPS origin for shareable invitations and optional Community sign-in. HTTP loopback origins work for local use. |
+| `OVERLOOK_HOME_HTTP` | `false` | `true` allows plain HTTP at private IP addresses, and a list such as `nas.local,100.64.0.0/10` at those too, for signing in and for app connections. Nothing is encrypted. See [plain HTTP on a home network](#plain-http-on-a-home-network). |
 | `OVERLOOK_APPS` | Unset | Comfylib suite links, for example `[{"id":"tidings","url":"https://tidings.example.com"}]`. These are always listed in Apps when configured and seed Quick links on first run. The admin can add others in **Settings → Your apps**. |
 | `OVERLOOK_PROVIDERS_FILE` | Unset | Private JSON file with additional weather or place search providers. |
 | `OVERLOOK_TASK_SOURCES_FILE` | Unset | Private JSON file with Taskwarrior or todo.txt exports and their allowed accounts. |
@@ -228,6 +229,22 @@ Custom map URLs use `{latitude}` and `{longitude}`. Custom directions URLs use `
 | `OVERLOOK_SSH_HOST_KEY` | `ssh-host-ed25519` in the data directory | Persistent SSH server identity. |
 
 To use Overlook from other devices, leave it listening on loopback and proxy it over HTTPS with the public Host header preserved. Configure named accounts or a single `owner` password before exposing it.
+
+### Plain HTTP on a home network
+
+HTTPS is the better choice. If you only use Overlook at home and have no HTTPS, set `OVERLOOK_HOME_HTTP=true` to open it and its apps over plain HTTP at private IP addresses, such as `http://192.168.1.20:8086`.
+
+**Nothing sent this way is encrypted.** Other devices on your network could read passwords, sessions and what your apps show. Leave it off if you don't trust every device on the network, or if Overlook can be reached from the internet.
+
+1. Listen on the network and turn the setting on: `OVERLOOK_ADDR=0.0.0.0:8086` and `OVERLOOK_HOME_HTTP=true`.
+2. Set the matching setting on each app, such as `TIDINGS_HOME_HTTP=true`.
+3. In **Settings → Your apps**, add each app at the address your other devices use, such as `http://192.168.1.20:8085`. An app added at `127.0.0.1` only opens on the machine it runs on.
+
+`true` covers private addresses: `10.x.x.x`, `172.16.x.x` to `172.31.x.x`, `192.168.x.x`, and IPv6 addresses starting with `fc` or `fd`. To also use names or other addresses, list them instead, such as `OVERLOOK_HOME_HTTP="nas.local,100.64.0.0/10"`, here and on each app.
+
+Routers often change the numbers they hand out, and an app at a new address has to be connected again by everyone. Use a name, or reserve a fixed address in your router. Overlook's server must be able to look the name up; containers often cannot do that for `.local` names.
+
+Terminal tokens and Community sign-in always need HTTPS.
 
 ### Named accounts
 

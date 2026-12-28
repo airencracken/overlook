@@ -12,12 +12,12 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/airencracken/comfylib/connect"
 	"github.com/airencracken/comfylib/suite"
 	"golang.org/x/sync/singleflight"
 )
@@ -70,7 +70,7 @@ func ReadTidingsTokens(path string) (map[string]string, error) {
 }
 
 // NewTidings makes the client for the Tidings in apps, or nil without one.
-func NewTidings(apps []suite.App, tokens map[string]string, connections *TidingsConnections) (*TidingsConnection, error) {
+func NewTidings(apps []suite.App, tokens map[string]string, connections *TidingsConnections, plain connect.PlainHTTP) (*TidingsConnection, error) {
 	var endpoint string
 	for _, app := range apps {
 		if app.ID == "tidings" {
@@ -85,9 +85,8 @@ func NewTidings(apps []suite.App, tokens map[string]string, connections *Tidings
 	if err != nil || base.RawQuery != "" || base.Fragment != "" || base.ForceQuery {
 		return nil, errors.New("configure a Tidings address in OVERLOOK_APPS")
 	}
-	ip, _ := netip.ParseAddr(base.Hostname())
-	if base.Scheme != "https" && !ip.Unmap().IsLoopback() {
-		return nil, errors.New("the Tidings address must use HTTPS or an HTTP loopback IP")
+	if !carriesKeys(base, plain) {
+		return nil, errors.New("the Tidings address must use HTTPS or an HTTP loopback IP, or one OVERLOOK_HOME_HTTP allows")
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil

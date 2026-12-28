@@ -177,7 +177,7 @@ func (s *Service) addApp(w http.ResponseWriter, r *http.Request, v viewer) {
 	problem := ""
 	switch {
 	case errors.Is(err, connect.ErrRequest):
-		problem = "Enter an address that starts with https://, such as https://news.example.org. Plain http works only for an app on this machine."
+		problem = "Enter an address that starts with https://, such as https://news.example.org. " + s.plainHelp(address)
 	case errors.Is(err, connect.ErrUnavailable):
 		problem = "Nothing answered at " + address + ". Check the address, and that this server can reach it."
 	case err != nil:
@@ -230,9 +230,18 @@ func (s *Service) beginConnect(w http.ResponseWriter, r *http.Request, session, 
 	// The browser says which address it opened Overlook at, HTTPS included,
 	// which a proxy may hide from this server. parseAccountForm has checked
 	// that its host is this one.
-	from, err := connect.Origin(r.Header.Get("Origin"))
+	from, err := s.plain.Origin(r.Header.Get("Origin"))
 	if err != nil {
-		s.writeApps(w, r, http.StatusConflict, "", "Open Overlook over HTTPS, or on the machine it runs on, to connect apps.")
+		problem := "Open Overlook over HTTPS, or on the machine it runs on, to connect apps."
+		if advice := connect.HomeAdvice("overlook", r.Host); advice != "" {
+			problem += " To allow plain HTTP on your home network, whoever runs Overlook can set " + advice + "."
+		}
+		s.writeApps(w, r, http.StatusConflict, "", problem)
+		return
+	}
+	// On another device, this machine's own address leads nowhere.
+	if from, err := url.Parse(from); err == nil && from.Scheme == "http" && !Loopback(from.Host) && loopbackAddress(set.address(app)) {
+		s.writeApps(w, r, http.StatusConflict, "", appName(app)+" was added at "+set.address(app)+", which only works on the machine it runs on. Its address needs to be one your other devices can open, such as http://192.168.1.20:8085.")
 		return
 	}
 	target, err := s.flows.Begin(flowOwner(session, account), "overlook", app, set.address(app), from)
@@ -242,6 +251,29 @@ func (s *Service) beginConnect(w http.ResponseWriter, r *http.Request, session, 
 		return
 	}
 	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+func loopbackAddress(address string) bool {
+	u, err := url.Parse(address)
+	return err == nil && Loopback(u.Host)
+}
+
+// plainHelp says where an app may use plain HTTP.
+func (s *Service) plainHelp(address string) string {
+	help := "Plain http works only for an app on this machine"
+	if s.plain.AtHome() {
+		help += ", or at a home address the server’s OVERLOOK_HOME_HTTP allows"
+	}
+	if u, err := url.Parse(address); err == nil && u.Scheme == "http" && !s.plain.Allows(u.Host) {
+		if advice := connect.HomeAdvice("overlook", u.Host); advice != "" {
+			if s.plain.AtHome() {
+				name, value, _ := strings.Cut(advice, "=")
+				advice = name + " with " + value + " added to it"
+			}
+			return help + ". To allow this address without encryption, whoever runs Overlook can set " + advice + "."
+		}
+	}
+	return help + "."
 }
 
 // flowOwner ties a connection to one account and session, so nobody else's
@@ -379,9 +411,9 @@ func (s *Service) writeApps(w http.ResponseWriter, r *http.Request, status int, 
 	page := struct {
 		Theme, CSRF, Notice, Problem, Address string
 		Palette                               template.HTMLAttr
-		SignedIn, Admin                       bool
+		SignedIn, Admin, HomeHTTP             bool
 		Apps                                  []appState
-	}{Notice: notice, Problem: problem, SignedIn: account != "", Admin: s.appAdmin(v)}
+	}{Notice: notice, Problem: problem, SignedIn: account != "", Admin: s.appAdmin(v), HomeHTTP: s.plain.AtHome()}
 	d := v.Store.current()
 	page.Theme, page.Palette = d.Theme, ui.PaletteAttrs(ui.SiteDefault(d.Palette, ui.Sage))
 	if problem != "" && r.PathValue("action") == "add" {
@@ -398,10 +430,10 @@ func (s *Service) writeApps(w http.ResponseWriter, r *http.Request, status int, 
 		}
 	}
 	// Browsers apply form-action to the redirect that follows a form, and
-	// an app on this machine may use plain HTTP.
+	// an app may use plain HTTP where the server allows it.
 	policy := documentPolicy
 	for _, app := range page.Apps {
-		if u, err := url.Parse(app.Address); err == nil && u.Scheme == "http" && Loopback(u.Host) {
+		if u, err := url.Parse(app.Address); err == nil && u.Scheme == "http" && s.plain.Allows(u.Host) {
 			policy = strings.Replace(policy, "form-action 'self'", "form-action 'self' http://"+u.Host, 1)
 		}
 	}

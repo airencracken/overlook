@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/airencracken/comfylib/connect"
 	"github.com/airencracken/comfylib/suite"
 )
 
@@ -29,7 +30,7 @@ func tidingsTestConnection(t *testing.T, address string) (*TidingsConnection, st
 	if err != nil {
 		t.Fatal(err)
 	}
-	connection, err := NewTidings([]suite.App{{ID: "tidings", URL: address}}, tokens, nil)
+	connection, err := NewTidings([]suite.App{{ID: "tidings", URL: address}}, tokens, nil, connect.ThisMachine)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +156,7 @@ func TestTidingsConnectionValidatesSecretsAndBlocksRedirects(t *testing.T) {
 			t.Fatal("invalid token settings were accepted or exposed")
 		}
 	}
-	if _, err := NewTidings([]suite.App{{ID: "tidings", URL: "http://read.example"}}, nil, nil); err == nil ||
+	if _, err := NewTidings([]suite.App{{ID: "tidings", URL: "http://read.example"}}, nil, nil, connect.ThisMachine); err == nil ||
 		!strings.Contains(err.Error(), "HTTPS") {
 		t.Fatal("nonloopback cleartext credential transport was accepted")
 	}

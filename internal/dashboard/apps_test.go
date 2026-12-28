@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -42,6 +43,10 @@ type connectApp struct {
 
 func newConnectApp(t *testing.T, id string) *connectApp {
 	t.Helper()
+	plain, err := connect.ParsePlainHTTP(id, "nas.local")
+	if err != nil {
+		t.Fatal(err)
+	}
 	a := &connectApp{id: id, scopes: []string{"read"}, keys: map[string]bool{}}
 	provider, err := connect.NewProvider(connect.Config{
 		App: id, Scopes: []apiscope.Scope{{Name: "read", Label: "Read", Description: "Read."}},
@@ -69,7 +74,7 @@ func newConnectApp(t *testing.T, id string) *connectApp {
 			}
 			return nil
 		},
-		SignIn: "/login", Cookie: id,
+		SignIn: "/login", Cookie: id, PlainHTTP: plain,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -129,16 +134,26 @@ type appsHarness struct {
 	settings *Settings
 	accounts *Accounts
 	cookies  map[string]*http.Cookie
+	// site is where the browser opened Overlook, and client is that browser.
+	site   string
+	client http.Client
 }
 
 func newAppsHarness(t *testing.T, fixed []suite.App, tokens map[string]string) *appsHarness {
 	t.Helper()
-	h := &appsHarness{t: t, settings: openTestSettings(t, t.TempDir()), cookies: map[string]*http.Cookie{},
+	return newAppsHarnessAt(t, appsSite, connect.ThisMachine, fixed, tokens)
+}
+
+func newAppsHarnessAt(t *testing.T, site string, plain connect.PlainHTTP, fixed []suite.App, tokens map[string]string) *appsHarness {
+	t.Helper()
+	h := &appsHarness{t: t, site: site, settings: openTestSettings(t, t.TempDir()), cookies: map[string]*http.Cookie{},
 		accounts: &Accounts{users: map[string]account{}, sessions: map[string]accountSession{}}}
 	for _, name := range []string{"owner", "guest"} {
 		h.accounts.users[name] = account{key: name, store: terminalStore(t, name)}
 	}
-	h.service = NewService(h.accounts.users["owner"].store, Config{Accounts: h.accounts, Addresses: h.settings.AppAddresses(fixed, tokens)})
+	h.accounts.AllowPlainHTTP(plain)
+	h.client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	h.service = NewService(h.accounts.users["owner"].store, Config{Accounts: h.accounts, Addresses: h.settings.AppAddresses(fixed, tokens), PlainHTTP: plain})
 	if err := h.service.OpenApps(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +166,7 @@ func newAppsHarness(t *testing.T, fixed []suite.App, tokens map[string]string) *
 func (h *appsHarness) signIn(name string) {
 	h.t.Helper()
 	w := httptest.NewRecorder()
-	if !h.accounts.issue(w, httptest.NewRequest(http.MethodGet, appsSite+"/", nil), name) {
+	if !h.accounts.issue(w, httptest.NewRequest(http.MethodGet, h.site+"/", nil), name) {
 		h.t.Fatal("could not issue a session")
 	}
 	h.cookies[name] = w.Result().Cookies()[0]
@@ -159,10 +174,10 @@ func (h *appsHarness) signIn(name string) {
 
 func (h *appsHarness) send(user, method, path string, form url.Values, headers ...string) *httptest.ResponseRecorder {
 	h.t.Helper()
-	r := httptest.NewRequest(method, appsSite+path, strings.NewReader(form.Encode()))
+	r := httptest.NewRequest(method, h.site+path, strings.NewReader(form.Encode()))
 	if form != nil {
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		r.Header.Set("Origin", appsSite)
+		r.Header.Set("Origin", h.site)
 	}
 	for i := 0; i+1 < len(headers); i += 2 {
 		r.Header.Set(headers[i], headers[i+1])
@@ -201,13 +216,12 @@ func (h *appsHarness) approve(started *httptest.ResponseRecorder, decision strin
 	}
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.Header.Set("Origin", origin)
-	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	response, err := client.Do(r)
+	response, err := h.client.Do(r)
 	if err != nil {
 		h.t.Fatal(err)
 	}
 	defer func() { _ = response.Body.Close() }()
-	back, found := strings.CutPrefix(response.Header.Get("Location"), appsSite)
+	back, found := strings.CutPrefix(response.Header.Get("Location"), h.site)
 	if !found {
 		body, _ := io.ReadAll(response.Body)
 		h.t.Fatalf("approval: %d to %q\n%s", response.StatusCode, response.Header.Get("Location"), body)
@@ -554,5 +568,111 @@ func TestAppsSchemaUpgradesAndRefusesBadRows(t *testing.T) {
 	}
 	if _, err := upgraded.db.Exec(fmt.Sprintf("INSERT INTO tidings_connections VALUES('alex','%s','alex',1)", good)); err != nil {
 		t.Error(err)
+	}
+}
+
+const homeSite = "http://192.168.1.20:8086"
+
+// Overlook and an app on a home network, over plain HTTP throughout.
+func TestAppsConnectOnAHomeNetwork(t *testing.T) {
+	listed, err := connect.ParsePlainHTTP("overlook", "nas.local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("address", func(t *testing.T) { connectAtHome(t, connect.HomeNetwork, homeSite, "192.168.1.30:8084") })
+	t.Run("name", func(t *testing.T) { connectAtHome(t, listed, "http://nas.local:8086", "nas.local:8084") })
+}
+
+func connectAtHome(t *testing.T, plain connect.PlainHTTP, site, host string) {
+	t.Helper()
+	address := "http://" + host
+	app := newConnectApp(t, "folkweave")
+	h := newAppsHarnessAt(t, site, plain, []suite.App{{ID: "folkweave", URL: address}}, nil)
+	if c := h.cookies["owner"]; c.Secure || !c.HttpOnly {
+		t.Fatalf("a browser would drop this cookie over plain HTTP: %+v", c)
+	}
+	// The home address stands for the test server.
+	transport := &http.Transport{DialContext: func(ctx context.Context, network, to string) (net.Conn, error) {
+		if to != host {
+			return nil, errors.New("dialed " + to)
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, app.server.Listener.Addr().String())
+	}}
+	h.client.Transport = transport
+	h.service.connect.HTTP = &http.Client{Transport: transport}
+	h.service.apps().hubs.client("folkweave").client.Transport = transport
+
+	page := h.send("owner", http.MethodGet, "/settings/apps", nil)
+	if !strings.Contains(page.Header().Get("Content-Security-Policy"), "form-action 'self' "+address) || !strings.Contains(page.Body.String(), "Plain HTTP is allowed on this home network.") {
+		t.Errorf("policy %q\n%s", page.Header().Get("Content-Security-Policy"), page.Body)
+	}
+	if w := h.connectTo("owner", "folkweave"); w.Code != http.StatusSeeOther || h.state("owner", "folkweave") != "connected" || app.held() != 1 {
+		t.Fatalf("connect: %d %s", w.Code, w.Body)
+	}
+	if w := h.act("owner", "disconnect", "app", "folkweave"); w.Code != http.StatusOK || app.held() != 0 {
+		t.Errorf("disconnect: %d, %d keys held", w.Code, app.held())
+	}
+}
+
+func TestHomeNetworkIsOffByDefault(t *testing.T) {
+	apps := []suite.App{{ID: "folkweave", URL: "http://192.168.1.30:8084"}, {ID: "imvault", URL: "https://photos.example"}}
+	h := newAppsHarnessAt(t, homeSite, connect.ThisMachine, apps, nil)
+	if !h.cookies["owner"].Secure {
+		t.Error("a session may travel over plain HTTP")
+	}
+	if got := h.state("owner", "folkweave"); got != "unsafe" {
+		t.Errorf("a plain address is %q", got)
+	}
+	if w := h.act("owner", "connect", "app", "imvault"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "OVERLOOK_HOME_HTTP=true") {
+		t.Errorf("connecting from a plain address: %d %s", w.Code, w.Body)
+	}
+	if w := h.act("owner", "add", "address", "http://192.168.1.30:8085"); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "OVERLOOK_HOME_HTTP=true") {
+		t.Errorf("adding a plain address: %d %s", w.Code, w.Body)
+	}
+	if page := h.send("owner", http.MethodGet, "/settings/apps", nil).Body.String(); strings.Contains(page, "Plain HTTP is allowed") {
+		t.Error("the page says plain HTTP is allowed")
+	}
+}
+
+// A name that isn't allowed yet is told how it can be, and a site's never is.
+func TestAddingAnUnlistedHomeName(t *testing.T) {
+	for _, test := range []struct {
+		plain         connect.PlainHTTP
+		address, want string
+	}{
+		{connect.ThisMachine, "http://nas.local:8085", "OVERLOOK_HOME_HTTP=nas.local."},
+		{connect.HomeNetwork, "http://nas.local:8085", "OVERLOOK_HOME_HTTP with nas.local added to it."},
+		{connect.HomeNetwork, "http://news.example.org", "OVERLOOK_HOME_HTTP allows."},
+	} {
+		h := newAppsHarnessAt(t, "https://overlook.example", test.plain, nil, nil)
+		w := h.act("owner", "add", "address", test.address)
+		if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), test.want) {
+			t.Errorf("%s: %d, want %q in %s", test.address, w.Code, test.want, w.Body)
+		}
+	}
+}
+
+// 127.0.0.1 on a phone is the phone.
+func TestAppsOnThisMachineCannotConnectFromAnotherDevice(t *testing.T) {
+	app := newConnectApp(t, "imvault")
+	h := newAppsHarnessAt(t, homeSite, connect.HomeNetwork, []suite.App{{ID: "imvault", URL: app.server.URL}}, nil)
+	if w := h.act("owner", "connect", "app", "imvault"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "only works on the machine it runs on") {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}
+
+func TestKeysTravelOnlyWhereAllowed(t *testing.T) {
+	for address, want := range map[string][2]bool{
+		"https://a.example": {true, true}, "http://127.0.0.1:1": {true, true}, "http://[::1]": {true, true},
+		"http://192.168.1.2": {false, true}, "http://[fd12::1]:80": {false, true},
+		"http://nas.local": {false, false}, "http://localhost": {false, false}, "http://8.8.8.8": {false, false}, "http://[fe80::1]": {false, false},
+	} {
+		u, err := url.Parse(address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := [2]bool{carriesKeys(u, connect.ThisMachine), carriesKeys(u, connect.HomeNetwork)}; got != want {
+			t.Errorf("%s: %v, want %v", address, got, want)
+		}
 	}
 }

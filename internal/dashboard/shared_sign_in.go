@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/airencracken/comfylib/connect"
 	sharedoidc "github.com/airencracken/comfylib/oidc"
 	"github.com/airencracken/comfylib/suite"
 	"github.com/airencracken/comfylib/token"
@@ -35,7 +36,7 @@ func OpenSharedSignIn(dataDir, baseURL string, accounts *Accounts) (*sql.DB, err
 	if accounts == nil {
 		return nil, errors.New("shared sign-in requires named accounts in OVERLOOK_USERS_FILE")
 	}
-	if !validSharedBaseURL(baseURL) {
+	if !validSharedBaseURL(baseURL, connect.ThisMachine) {
 		return nil, errors.New("shared sign-in requires OVERLOOK_BASE_URL with an HTTPS origin or an HTTP loopback origin")
 	}
 	db, err := openIdentityDB(dataDir)
@@ -94,7 +95,7 @@ func OpenSharedSignIn(dataDir, baseURL string, accounts *Accounts) (*sql.DB, err
 	return db, nil
 }
 
-func validSharedBaseURL(raw string) bool {
+func validSharedBaseURL(raw string, plain connect.PlainHTTP) bool {
 	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" || strings.ContainsAny(u.Host, "\\%") ||
 		u.User != nil || u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") || u.RawPath != "" ||
@@ -107,7 +108,7 @@ func validSharedBaseURL(raw string) bool {
 			return false
 		}
 	}
-	return u.Scheme == "https" || (u.Scheme == "http" && Loopback(u.Host))
+	return u.Scheme == "https" || (u.Scheme == "http" && plain.Allows(u.Host))
 }
 
 func openIdentityDB(dataDir string) (*sql.DB, error) {

@@ -17,7 +17,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -27,6 +26,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/airencracken/comfylib/connect"
 	"github.com/airencracken/comfylib/plaintext"
 	"github.com/airencracken/comfylib/suite"
 	"github.com/airencracken/comfylib/token"
@@ -162,7 +162,7 @@ type imvaultCover struct {
 // NewImvault connects the Imvault widget to the Imvault app in OVERLOOK_APPS.
 // It reports nil when Imvault is not configured, and an error when the address
 // could carry a key in the clear.
-func NewImvault(apps []suite.App, connections *ImvaultConnections) (*Imvault, error) {
+func NewImvault(apps []suite.App, connections *ImvaultConnections, plain connect.PlainHTTP) (*Imvault, error) {
 	var endpoint string
 	for _, app := range apps {
 		if app.ID == "imvault" {
@@ -177,9 +177,8 @@ func NewImvault(apps []suite.App, connections *ImvaultConnections) (*Imvault, er
 	if err != nil || base.RawQuery != "" || base.Fragment != "" || base.ForceQuery {
 		return nil, errors.New("configure an Imvault address without a query in OVERLOOK_APPS")
 	}
-	ip, _ := netip.ParseAddr(base.Hostname())
-	if base.Scheme != "https" && !ip.Unmap().IsLoopback() {
-		return nil, errors.New("the Imvault address must use HTTPS or an HTTP loopback IP to carry API keys")
+	if !carriesKeys(base, plain) {
+		return nil, errors.New("the Imvault address must use HTTPS or an HTTP loopback IP, or one OVERLOOK_HOME_HTTP allows, to carry API keys")
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil

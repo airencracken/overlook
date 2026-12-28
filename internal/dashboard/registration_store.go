@@ -42,7 +42,7 @@ type registration struct {
 	links             []Link
 	attempts          *ratelimit.Window
 	// requests takes requests to join; the two sets of pages serve its form
-	// and waiting page over HTTPS and over plain loopback HTTP.
+	// and waiting page over HTTPS and over allowed plain HTTP.
 	requests                *join.Requests
 	securePages, plainPages *join.Pages
 }
@@ -61,8 +61,8 @@ func (a *Accounts) OpenRegistration(baseURL, adminUser string, appLinks []Link) 
 	} else if a.nameForKey("owner") != "" {
 		adminKey = "owner"
 	}
-	if baseURL != "" && !validSharedBaseURL(baseURL) {
-		return errors.New("OVERLOOK_BASE_URL must be an HTTPS origin or an HTTP loopback origin")
+	if baseURL != "" && !validSharedBaseURL(baseURL, a.plain) {
+		return errors.New("OVERLOOK_BASE_URL must be an HTTPS origin or an HTTP loopback origin, or one OVERLOOK_HOME_HTTP allows")
 	}
 	if err := a.loadRegistered(context.Background(), appLinks); err != nil {
 		return err

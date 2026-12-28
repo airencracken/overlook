@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/airencracken/comfylib/clientip"
+	"github.com/airencracken/comfylib/connect"
 
 	"github.com/airencracken/comfylib/password"
 	"github.com/airencracken/comfylib/suite"
@@ -122,6 +123,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	plain, err := connect.ParsePlainHTTP("overlook", option("OVERLOOK_HOME_HTTP", ""))
+	if err != nil {
+		return err
+	}
 	apps, err := suite.ParseApps(setting("APPS", ""))
 	if err != nil {
 		return fmt.Errorf("OVERLOOK_APPS: %w", err)
@@ -160,7 +165,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	config := dashboard.Config{Password: secret, Apps: apps, Providers: providers, TaskSources: taskSources}
+	config := dashboard.Config{Password: secret, Apps: apps, Providers: providers, TaskSources: taskSources, PlainHTTP: plain}
 	baseURL := option("OVERLOOK_BASE_URL", "")
 	if userFile != "" {
 		config.Accounts, err = dashboard.OpenAccounts(userFile, store, links)
@@ -168,6 +173,7 @@ func run() error {
 			return fmt.Errorf("OVERLOOK_USERS_FILE: %w", err)
 		}
 		config.Accounts.TrustProxies(proxies)
+		config.Accounts.AllowPlainHTTP(plain)
 		if err := config.Accounts.OpenRegistration(baseURL, option("OVERLOOK_ADMIN_USER", ""), links); err != nil {
 			return fmt.Errorf("registration: %w", err)
 		}

@@ -11,12 +11,12 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/airencracken/comfylib/connect"
 	"github.com/airencracken/comfylib/suite"
 	"github.com/airencracken/comfylib/token"
 	"golang.org/x/sync/singleflight"
@@ -144,7 +144,7 @@ type hubClient struct {
 // nil when none is configured. An app whose address could carry a key in the
 // clear is left out, and the error names it, so one bad address does not turn
 // off the others.
-func NewHubs(apps []suite.App, connections *HubConnections) (*Hubs, error) {
+func NewHubs(apps []suite.App, connections *HubConnections, plain connect.PlainHTTP) (*Hubs, error) {
 	if connections == nil {
 		return nil, nil
 	}
@@ -160,7 +160,7 @@ func NewHubs(apps []suite.App, connections *HubConnections) (*Hubs, error) {
 		if endpoint == "" {
 			continue
 		}
-		client, err := newHubClient(app, endpoint)
+		client, err := newHubClient(app, endpoint, plain)
 		if err != nil {
 			problems = append(problems, err)
 			continue
@@ -173,14 +173,13 @@ func NewHubs(apps []suite.App, connections *HubConnections) (*Hubs, error) {
 	return hubs, errors.Join(problems...)
 }
 
-func newHubClient(app hubApp, endpoint string) (*hubClient, error) {
+func newHubClient(app hubApp, endpoint string, plain connect.PlainHTTP) (*hubClient, error) {
 	base, err := webURL(endpoint)
 	if err != nil || base.RawQuery != "" || base.Fragment != "" || base.ForceQuery {
 		return nil, fmt.Errorf("configure a %s address without a query in OVERLOOK_APPS", app.name)
 	}
-	ip, _ := netip.ParseAddr(base.Hostname())
-	if base.Scheme != "https" && !ip.Unmap().IsLoopback() {
-		return nil, fmt.Errorf("the %s address must use HTTPS or an HTTP loopback IP to carry API keys", app.name)
+	if !carriesKeys(base, plain) {
+		return nil, fmt.Errorf("the %s address must use HTTPS or an HTTP loopback IP, or one OVERLOOK_HOME_HTTP allows, to carry API keys", app.name)
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil

@@ -8,6 +8,12 @@ connection can only read, belongs to one person, and can be ended from
 either side. Connecting needs an app release that offers it; keys and the
 Tidings token file keep working.
 
+Connecting needs HTTPS, or everything on one machine. For a home without
+HTTPS, `OVERLOOK_HOME_HTTP=true` allows plain HTTP at private IP addresses,
+unencrypted, for signing in and for connections. It can list names and other
+ranges too, and is off by default. See
+[plain HTTP on a home network](../README.md#plain-http-on-a-home-network).
+
 Overlook now opens on **Today** when sign-in is on. It gathers replies
 waiting, today's and tomorrow's dates, open tasks, unread stories, the
 forecast, photos from this day, new group posts, and songs in your queue.

@@ -146,6 +146,7 @@ Passwords chosen on the web need at least 12 characters and at most 72 bytes.
 Each link admits one person. The default expiry is seven days.
 Choose up to 3650 days or enter zero for no expiry.
 Set @code{OVERLOOK_BASE_URL} to the public origin for a complete invitation link.
+Set @code{OVERLOOK_HOME_HTTP} to true to sign in and connect apps over plain HTTP at private IP addresses on a home network, or to a list of names and ranges to allow as well, such as @code{nas.local,100.64.0.0/10}. Nothing sent that way is encrypted.
 People who join can link their ComfySSO identity after signing in locally.
 
 @node Account recovery

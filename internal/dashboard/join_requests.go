@@ -452,18 +452,18 @@ func (a *Accounts) openJoin(ctx context.Context, r *registration, now func() tim
 	return err
 }
 
-// pages returns the join pages for the request's scheme, by the rule
+// joinPages returns the join pages for the request's scheme, by the rule
 // setAuthCookie uses.
-func (r *registration) pages(req *http.Request) *join.Pages {
-	if req.TLS != nil || !Loopback(req.Host) {
-		return r.securePages
+func (a *Accounts) joinPages(req *http.Request) *join.Pages {
+	if a.plainRequest(req) {
+		return a.registration.plainPages
 	}
-	return r.plainPages
+	return a.registration.securePages
 }
 
 // redirectPending sends a browser with a waiting ticket to the waiting page.
 func (a *Accounts) redirectPending(w http.ResponseWriter, r *http.Request) bool {
-	return a.registration != nil && a.registration.requests != nil && a.registration.pages(r).RedirectPending(w, r)
+	return a.registration != nil && a.registration.requests != nil && a.joinPages(r).RedirectPending(w, r)
 }
 
 // joinBadge is the count of waiting requests for the admin's menu.
@@ -490,5 +490,5 @@ func (a *Accounts) ask(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	a.registration.pages(r).ServeHTTP(w, r)
+	a.joinPages(r).ServeHTTP(w, r)
 }

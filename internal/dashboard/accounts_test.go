@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/airencracken/comfylib/clientip"
+	"github.com/airencracken/comfylib/connect"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -172,8 +174,48 @@ func TestRosterRejectsUnsafeEntries(t *testing.T) {
 		}
 	}
 	w := httptest.NewRecorder()
-	setAuthCookie(w, httptest.NewRequest(http.MethodGet, "http://overlook.example.net/login", nil), sessionCookie, "/", "value", 60)
+	(&Accounts{}).setAuthCookie(w, httptest.NewRequest(http.MethodGet, "http://overlook.example.net/login", nil), sessionCookie, "/", "value", 60)
 	if cookies := w.Result().Cookies(); len(cookies) != 1 || !cookies[0].Secure {
 		t.Fatal("remote sessions must use Secure cookies behind HTTPS proxies")
+	}
+}
+
+func TestCookiesFollowTheHomeNetworkSetting(t *testing.T) {
+	trusted, err := clientip.ParseTrusted("192.0.2.1", "OVERLOOK_TRUSTED_PROXIES") // httptest's visitor
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name, host, proto string
+		plain             connect.PlainHTTP
+		secure            bool
+	}{
+		{"off", "192.168.1.20:8086", "", connect.ThisMachine, true},
+		{"on", "192.168.1.20:8086", "", connect.HomeNetwork, false},
+		{"on, through an HTTPS proxy at home", "192.168.1.20", "https", connect.HomeNetwork, true},
+		{"on, at a public name", "overlook.example.net", "", connect.HomeNetwork, true},
+		{"on, at a local name", "nas.local:8086", "", connect.HomeNetwork, true},
+		{"this machine", "127.0.0.1:8086", "", connect.ThisMachine, false},
+	} {
+		accounts := &Accounts{proxies: clientip.Resolver{Trusted: trusted}}
+		accounts.AllowPlainHTTP(test.plain)
+		r := httptest.NewRequest(http.MethodGet, "/login", nil)
+		r.Host = test.host
+		if test.proto != "" {
+			r.Header.Set("X-Forwarded-Proto", test.proto)
+		}
+		w := httptest.NewRecorder()
+		accounts.setAuthCookie(w, r, sessionCookie, "/", "value", 60)
+		if cookies := w.Result().Cookies(); len(cookies) != 1 || cookies[0].Secure != test.secure {
+			t.Errorf("%s: %+v", test.name, cookies)
+		}
+	}
+}
+
+func TestHomeNetworkBaseAddress(t *testing.T) {
+	for raw, want := range map[string][2]bool{"https://a.example": {true, true}, "http://localhost:8086": {true, true}, "http://192.168.1.20:8086": {false, true}, "http://nas.local": {false, false}, "http://8.8.8.8": {false, false}} {
+		if got := [2]bool{validSharedBaseURL(raw, connect.ThisMachine), validSharedBaseURL(raw, connect.HomeNetwork)}; got != want {
+			t.Errorf("%s: %v, want %v", raw, got, want)
+		}
 	}
 }

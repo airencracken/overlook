@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/airencracken/comfylib/connect"
 	"github.com/airencracken/comfylib/suite"
 	"github.com/airencracken/comfylib/token"
 )
@@ -192,7 +193,7 @@ func newImvaultHarness(t *testing.T) *imvaultHarness {
 	h.full = token.NewPrefixed("imv").Full
 	h.upstream.scopes[h.full], h.upstream.users[h.full] = []string{"read", "upload", "write"}, "alice"
 	settings := openTestSettings(t, t.TempDir())
-	imvault, err := NewImvault([]suite.App{{ID: "imvault", URL: "https://photos.example/vault"}}, settings.ImvaultConnections())
+	imvault, err := NewImvault([]suite.App{{ID: "imvault", URL: "https://photos.example/vault"}}, settings.ImvaultConnections(), connect.ThisMachine)
 	if err != nil || imvault == nil {
 		t.Fatalf("NewImvault: %v", err)
 	}
@@ -764,7 +765,7 @@ func TestImvaultThumbnailsComeOnlyFromTheConfiguredOrigin(t *testing.T) {
 func TestNewImvaultChecksTheConfiguredOrigin(t *testing.T) {
 	connections := openTestSettings(t, t.TempDir()).ImvaultConnections()
 	for _, ok := range []string{"https://photos.example", "https://photos.example/vault/", "http://127.0.0.1:8080", "http://[::1]:9000"} {
-		m, err := NewImvault([]suite.App{{ID: "imvault", URL: ok}}, connections)
+		m, err := NewImvault([]suite.App{{ID: "imvault", URL: ok}}, connections, connect.ThisMachine)
 		if err != nil || m == nil {
 			t.Errorf("%s: %v", ok, err)
 			continue
@@ -776,11 +777,11 @@ func TestNewImvaultChecksTheConfiguredOrigin(t *testing.T) {
 	}
 	for _, bad := range []string{"http://photos.example", "http://localhost:8080", "https://photos.example/?x=1", "https://photos.example/#top",
 		"https://user:pw@photos.example", "ftp://photos.example", "http://10.0.0.5"} {
-		if m, err := NewImvault([]suite.App{{ID: "imvault", URL: bad}}, connections); err == nil || m != nil {
+		if m, err := NewImvault([]suite.App{{ID: "imvault", URL: bad}}, connections, connect.ThisMachine); err == nil || m != nil {
 			t.Errorf("%s was accepted", bad)
 		}
 	}
-	if m, err := NewImvault([]suite.App{{ID: "tidings", URL: "https://read.example"}}, connections); m != nil || err != nil {
+	if m, err := NewImvault([]suite.App{{ID: "tidings", URL: "https://read.example"}}, connections, connect.ThisMachine); m != nil || err != nil {
 		t.Fatal("Imvault was set up without an Imvault app")
 	}
 	// Without the widget, the routes and settings link stay hidden.

@@ -66,7 +66,7 @@ func (a *Accounts) join(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, askPrefix, http.StatusSeeOther)
 			return
 		}
-		renderJoin(w, r, http.StatusOK, mode, code, "", "")
+		a.renderJoin(w, r, http.StatusOK, mode, code, "", "")
 		return
 	}
 	if !parseAccountForm(w, r) {
@@ -80,32 +80,32 @@ func (a *Accounts) join(w http.ResponseWriter, r *http.Request) {
 	code, user := strings.TrimSpace(r.PostForm.Get("code")), strings.TrimSpace(r.PostForm.Get("user"))
 	if ok, retry := reg.attempts.Allow(a.clientKey(r)); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int(retry/time.Second)+1))
-		renderJoin(w, r, http.StatusTooManyRequests, mode, code, user, "Too many registration attempts. Try again later.")
+		a.renderJoin(w, r, http.StatusTooManyRequests, mode, code, user, "Too many registration attempts. Try again later.")
 		return
 	}
 	if (mode == joinInvite || mode == joinRequests) && code == "" {
-		renderJoin(w, r, http.StatusUnprocessableEntity, mode, "", user, errInvite.Error())
+		a.renderJoin(w, r, http.StatusUnprocessableEntity, mode, "", user, errInvite.Error())
 		return
 	}
 	err = a.joinAccount(r.Context(), user, r.PostForm.Get("password"), code)
 	var rule password.RuleError
 	switch {
 	case err == nil:
-		setAuthCookie(w, r, joinCookie, "/join", "", -1)
+		a.setAuthCookie(w, r, joinCookie, "/join", "", -1)
 		http.Redirect(w, r, "/login?joined=1", http.StatusSeeOther)
 	case errors.Is(err, errJoinClosed):
 		http.NotFound(w, r)
 	case errors.Is(err, errInvite), errors.Is(err, errJoinName), errors.Is(err, errJoinLimit), errors.As(err, &rule):
-		renderJoin(w, r, http.StatusUnprocessableEntity, mode, code, user, err.Error())
+		a.renderJoin(w, r, http.StatusUnprocessableEntity, mode, code, user, err.Error())
 	default:
 		slog.Error("create Overlook account", "error", err)
 		http.Error(w, "Could not create your account.", http.StatusInternalServerError)
 	}
 }
 
-func renderJoin(w http.ResponseWriter, r *http.Request, status int, mode, code, name, message string) {
+func (a *Accounts) renderJoin(w http.ResponseWriter, r *http.Request, status int, mode, code, name, message string) {
 	csrf, _ := token.New()
-	setAuthCookie(w, r, joinCookie, "/join", csrf, int(loginTTL/time.Second))
+	a.setAuthCookie(w, r, joinCookie, "/join", csrf, int(loginTTL/time.Second))
 	if !tokenShape(code) {
 		code = ""
 	}

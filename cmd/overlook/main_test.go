@@ -3,6 +3,8 @@
 package main
 
 import (
+	"flag"
+	"os"
 	"strings"
 	"testing"
 )
@@ -37,5 +39,16 @@ func TestTrustedProxiesSetting(t *testing.T) {
 		if _, err := trustedProxies(); err == nil || !strings.Contains(err.Error(), "OVERLOOK_TRUSTED_PROXIES") {
 			t.Errorf("%q was accepted: %v", value, err)
 		}
+	}
+}
+
+func TestHomeHTTPRefusesTypingMistakes(t *testing.T) {
+	flags, args := flag.CommandLine, os.Args
+	t.Cleanup(func() { flag.CommandLine, os.Args = flags, args })
+	flag.CommandLine, os.Args = flag.NewFlagSet("overlook", flag.ContinueOnError), []string{"overlook"}
+	t.Setenv("OVERLOOK_DATA_DIR", t.TempDir())
+	t.Setenv("OVERLOOK_HOME_HTTP", "yes")
+	if err := run(); err == nil || !strings.Contains(err.Error(), "OVERLOOK_HOME_HTTP") {
+		t.Fatal(err)
 	}
 }

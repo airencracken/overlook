@@ -682,8 +682,8 @@
   {
     "name": "send Imvault keys over plain HTTP",
     "file": "internal/dashboard/imvault.go",
-    "before": "if base.Scheme != \"https\" && !ip.Unmap().IsLoopback() {\n\t\treturn nil, errors.New(\"the Imvault address",
-    "after": "if base.Scheme != \"https\" && ip.IsValid() {\n\t\treturn nil, errors.New(\"the Imvault address",
+    "before": "if !carriesKeys(base, plain) {\n\t\treturn nil, errors.New(\"the Imvault address",
+    "after": "if false {\n\t\treturn nil, errors.New(\"the Imvault address",
     "package": "./internal/dashboard",
     "run": "^TestNewImvaultChecksTheConfiguredOrigin$"
   },
@@ -1346,7 +1346,7 @@
   {
     "name": "a pending account signing in gets no waiting page",
     "file": "internal/dashboard/accounts.go",
-    "before": "a.registration != nil && a.registration.requests != nil && a.registration.pages(r).SignedIn(w, r, id) == nil",
+    "before": "a.registration != nil && a.registration.requests != nil && a.joinPages(r).SignedIn(w, r, id) == nil",
     "after": "id < 0",
     "package": "./internal/dashboard",
     "run": "^TestJoinPendingAccountReachesNothing$"
@@ -1450,8 +1450,8 @@
   {
     "name": "loopback HTTP gets Secure join cookies",
     "file": "internal/dashboard/join_requests.go",
-    "before": "if req.TLS != nil || !Loopback(req.Host) {",
-    "after": "if true {",
+    "before": "if a.plainRequest(req) {",
+    "after": "if false {",
     "package": "./internal/dashboard",
     "run": "^TestJoinCookiesFollowOverlooksSecureRule$"
   },
@@ -1790,5 +1790,77 @@
     "after": "if set = s.apps(); set.address(flow.App) == \"\" {",
     "package": "./internal/dashboard",
     "run": "^TestAnAddressChangedWhileConnectingKeepsNoKey$"
+  },
+  {
+    "name": "sessions travel over plain HTTP without the setting",
+    "file": "internal/dashboard/accounts.go",
+    "before": "a.plain.Allows(r.Host)",
+    "after": "connect.HomeNetwork.Allows(r.Host)",
+    "package": "./internal/dashboard",
+    "run": "^TestCookiesFollowTheHomeNetworkSetting$"
+  },
+  {
+    "name": "cookies ignore an HTTPS proxy at home",
+    "file": "internal/dashboard/accounts.go",
+    "before": "!a.proxies.ForwardedHTTPS(r) && ",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestCookiesFollowTheHomeNetworkSetting$"
+  },
+  {
+    "name": "keys travel over plain HTTP without the setting",
+    "file": "internal/dashboard/apps.go",
+    "before": "plain.Allows(base.Host)",
+    "after": "connect.HomeNetwork.Allows(base.Host)",
+    "package": "./internal/dashboard",
+    "run": "^TestKeysTravelOnlyWhereAllowed$"
+  },
+  {
+    "name": "connections start from a plain address without the setting",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "s.plain.Origin(",
+    "after": "connect.HomeNetwork.Origin(",
+    "package": "./internal/dashboard",
+    "run": "^TestHomeNetworkIsOffByDefault$"
+  },
+  {
+    "name": "apps on this machine open from another device",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "!Loopback(from.Host) && loopbackAddress(set.address(app))",
+    "after": "!Loopback(from.Host) && false",
+    "package": "./internal/dashboard",
+    "run": "^TestAppsOnThisMachineCannotConnectFromAnotherDevice$"
+  },
+  {
+    "name": "the apps page blocks the way to a home app",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "u.Scheme == \"http\" && s.plain.Allows(u.Host)",
+    "after": "u.Scheme == \"http\" && Loopback(u.Host)",
+    "package": "./internal/dashboard",
+    "run": "^TestAppsConnectOnAHomeNetwork$"
+  },
+  {
+    "name": "app clients ignore the setting",
+    "file": "internal/dashboard/web.go",
+    "before": "s.addresses.plain = config.PlainHTTP",
+    "after": "s.addresses.plain = connect.ThisMachine",
+    "package": "./internal/dashboard",
+    "run": "^TestAppsConnectOnAHomeNetwork$"
+  },
+  {
+    "name": "the base address ignores the setting",
+    "file": "internal/dashboard/shared_sign_in.go",
+    "before": "plain.Allows(u.Host)",
+    "after": "connect.HomeNetwork.Allows(u.Host)",
+    "package": "./internal/dashboard",
+    "run": "^TestHomeNetworkBaseAddress$"
+  },
+  {
+    "name": "an unlisted home name gets no advice",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "u.Scheme == \"http\" && !s.plain.Allows(u.Host)",
+    "after": "u.Scheme == \"never\" && !s.plain.Allows(u.Host)",
+    "package": "./internal/dashboard",
+    "run": "^TestAddingAnUnlistedHomeName$"
   }
 ]

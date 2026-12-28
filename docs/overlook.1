@@ -186,6 +186,12 @@ instance's data directory.
 Comma\-separated reverse proxy addresses or CIDRs whose X\-Forwarded\-For
 names the visitor for the sign\-in, registration and request limits.
 Unset, the connecting address counts. An invalid value stops startup.
+.TP
+.B OVERLOOK_HOME_HTTP
+Set to true to sign in and connect apps over plain HTTP at private IP
+addresses on a home network, or to a list of names and ranges to allow as
+well, such as nas.local,100.64.0.0/10. Nothing sent that way is encrypted. The default
+is false.
 .SH EXIT STATUS
 Zero on success. A nonzero exit status indicates an invalid argument,
 request failure or other error.

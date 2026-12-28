@@ -21,6 +21,7 @@ import (
 	"testing/quick"
 	"time"
 
+	"github.com/airencracken/comfylib/connect"
 	"github.com/airencracken/comfylib/suite"
 	"github.com/airencracken/comfylib/token"
 )
@@ -258,7 +259,7 @@ func newHubHarness(t *testing.T) *hubHarness {
 		}
 	}
 	h.settings = openTestSettings(t, t.TempDir())
-	hubs, err := NewHubs(apps, h.settings.HubConnections())
+	hubs, err := NewHubs(apps, h.settings.HubConnections(), connect.ThisMachine)
 	if err != nil || hubs == nil {
 		t.Fatalf("NewHubs: %v", err)
 	}
@@ -826,16 +827,16 @@ func TestHubClientIgnoresProxiesAndRedirects(t *testing.T) {
 
 func TestNewHubsChecksTheConfiguredOrigins(t *testing.T) {
 	settings := openTestSettings(t, t.TempDir())
-	if hubs, err := NewHubs(nil, settings.HubConnections()); hubs != nil || err != nil {
+	if hubs, err := NewHubs(nil, settings.HubConnections(), connect.ThisMachine); hubs != nil || err != nil {
 		t.Fatal("hubs without apps")
 	}
-	if hubs, err := NewHubs([]suite.App{{ID: "folkweave", URL: "https://people.example"}}, nil); hubs != nil || err != nil {
+	if hubs, err := NewHubs([]suite.App{{ID: "folkweave", URL: "https://people.example"}}, nil, connect.ThisMachine); hubs != nil || err != nil {
 		t.Fatal("hubs without a database")
 	}
 	hubs, err := NewHubs([]suite.App{
 		{ID: "folkweave", URL: "http://people.example"},
 		{ID: "songstead", URL: "https://music.example/songs"},
-	}, settings.HubConnections())
+	}, settings.HubConnections(), connect.ThisMachine)
 	if err == nil || !strings.Contains(err.Error(), "Folkweave address must use HTTPS") || hubs.client("folkweave") != nil || hubs.client("songstead") == nil {
 		t.Fatalf("cleartext Folkweave: %v", err)
 	}
@@ -846,11 +847,11 @@ func TestNewHubsChecksTheConfiguredOrigins(t *testing.T) {
 		t.Fatalf("path prefix lost: %s", got)
 	}
 	for _, address := range []string{"http://127.0.0.1:8080", "http://[::1]:9"} {
-		if hubs, err := NewHubs([]suite.App{{ID: "folkweave", URL: address}}, settings.HubConnections()); err != nil || hubs.client("folkweave") == nil {
+		if hubs, err := NewHubs([]suite.App{{ID: "folkweave", URL: address}}, settings.HubConnections(), connect.ThisMachine); err != nil || hubs.client("folkweave") == nil {
 			t.Fatalf("loopback %s: %v", address, err)
 		}
 	}
-	if hubs, err := NewHubs([]suite.App{{ID: "songstead", URL: "https://music.example/?x=1"}}, settings.HubConnections()); hubs != nil || err == nil {
+	if hubs, err := NewHubs([]suite.App{{ID: "songstead", URL: "https://music.example/?x=1"}}, settings.HubConnections(), connect.ThisMachine); hubs != nil || err == nil {
 		t.Fatal("an address with a query was accepted")
 	}
 }

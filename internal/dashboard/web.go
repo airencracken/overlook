@@ -49,6 +49,9 @@ type Config struct {
 	Hubs *Hubs
 	// Shared is the household page. It is offered only with named accounts.
 	Shared *SharedPage
+	// PlainHTTP is OVERLOOK_HOME_HTTP: how far app connections may go
+	// without HTTPS.
+	PlainHTTP connect.PlainHTTP
 }
 
 const documentPolicy = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self' https:; frame-src https://www.openstreetmap.org; frame-ancestors 'none'; base-uri 'none'"
@@ -70,6 +73,7 @@ type Service struct {
 	appsMu       sync.Mutex
 	flows        connect.Flows
 	connect      connect.Client
+	plain        connect.PlainHTTP
 	sharedSignIn bool
 	password     [sha256.Size]byte
 	protected    bool
@@ -103,6 +107,12 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 		sharedSignIn: config.Accounts != nil && config.Accounts.sharedSignInEnabled(),
 		taskSources:  config.TaskSources,
 		addresses:    config.Addresses,
+		flows:        connect.Flows{PlainHTTP: config.PlainHTTP},
+		connect:      connect.Client{PlainHTTP: config.PlainHTTP},
+		plain:        config.PlainHTTP,
+	}
+	if s.addresses != nil {
+		s.addresses.plain = config.PlainHTTP
 	}
 	s.live.Store(newAppSet(config.Apps, config.Tidings, config.Imvault, config.Hubs))
 	mux := http.NewServeMux()

@@ -8,9 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/airencracken/comfylib/connect"
 	"github.com/airencracken/comfylib/suite"
 )
 
@@ -28,6 +31,12 @@ type appSet struct {
 	tidings  *TidingsConnection
 	imvault  *Imvault
 	hubs     *Hubs
+}
+
+// carriesKeys reports whether keys may be sent to base: over HTTPS, or where
+// plain allows HTTP. On this machine that takes an IP address, not localhost.
+func carriesKeys(base *url.URL, plain connect.PlainHTTP) bool {
+	return base.Scheme == "https" || !strings.EqualFold(base.Hostname(), "localhost") && plain.Allows(base.Host)
 }
 
 func newAppSet(apps []suite.App, tidings *TidingsConnection, imvault *Imvault, hubs *Hubs) *appSet {
@@ -48,6 +57,8 @@ func (a *appSet) address(id string) string {
 type AppAddresses struct {
 	settings *Settings
 	fixed    []suite.App
+	// plain says where keys may go without HTTPS.
+	plain connect.PlainHTTP
 	// tidingsTokens are the accounts connected by OVERLOOK_TIDINGS_FILE.
 	tidingsTokens map[string]string
 }
@@ -133,15 +144,15 @@ func (a *AppAddresses) open(ctx context.Context) (*appSet, error) {
 	if err != nil {
 		return nil, err
 	}
-	imvault, err := NewImvault(apps, a.settings.ImvaultConnections())
+	imvault, err := NewImvault(apps, a.settings.ImvaultConnections(), a.plain)
 	if err != nil {
 		slog.Warn("the Imvault widget is unavailable", "reason", err)
 	}
-	hubs, err := NewHubs(apps, a.settings.HubConnections())
+	hubs, err := NewHubs(apps, a.settings.HubConnections(), a.plain)
 	if err != nil {
 		slog.Warn("an app widget is unavailable", "reason", err)
 	}
-	tidings, err := NewTidings(apps, a.tidingsTokens, &TidingsConnections{db: a.settings.db})
+	tidings, err := NewTidings(apps, a.tidingsTokens, &TidingsConnections{db: a.settings.db}, a.plain)
 	if err != nil {
 		if len(a.tidingsTokens) > 0 {
 			// Somebody set this up by hand, so say so rather than hide it.
@@ -239,5 +250,5 @@ func (a *appSet) verify(ctx context.Context, app, key string) (string, string) {
 	case a.hubs.client(app) != nil:
 		return a.hubs.client(app).verify(ctx, key)
 	}
-	return "", appName(app) + " needs an HTTPS address, or an HTTP address on this machine."
+	return "", appName(app) + " needs an HTTPS address, or an HTTP address this server allows."
 }

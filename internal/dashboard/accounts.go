@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/airencracken/comfylib/clientip"
+	"github.com/airencracken/comfylib/connect"
 	"github.com/airencracken/comfylib/join"
 	"github.com/airencracken/comfylib/password"
 	"github.com/airencracken/comfylib/ratelimit"
@@ -116,7 +117,9 @@ type Accounts struct {
 	attempts     *ratelimit.Window
 	// proxies names the reverse proxies whose X-Forwarded-For is believed
 	// when the sign-in, registration and request limits find the visitor.
-	proxies  clientip.Resolver
+	proxies clientip.Resolver
+	// plain says where a session may go without HTTPS.
+	plain    connect.PlainHTTP
 	dummy    []byte
 	mu       sync.RWMutex
 	sessions map[string]accountSession
@@ -186,9 +189,19 @@ func userHashes(raw string) (map[string]account, error) {
 	return users, nil
 }
 
-func setAuthCookie(w http.ResponseWriter, r *http.Request, name, path, value string, maxAge int) {
+// AllowPlainHTTP is OVERLOOK_HOME_HTTP: how far people may sign in without
+// HTTPS. Call it before OpenRegistration and serving.
+func (a *Accounts) AllowPlainHTTP(plain connect.PlainHTTP) { a.plain = plain }
+
+// plainRequest reports whether r came over plain HTTP that the server allows,
+// so its cookies cannot be Secure. Anything else is taken for an HTTPS proxy.
+func (a *Accounts) plainRequest(r *http.Request) bool {
+	return !a.proxies.ForwardedHTTPS(r) && a.plain.Allows(r.Host)
+}
+
+func (a *Accounts) setAuthCookie(w http.ResponseWriter, r *http.Request, name, path, value string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{Name: name, Path: path, Value: value, MaxAge: maxAge,
-		HttpOnly: true, Secure: r.TLS != nil || !Loopback(r.Host), SameSite: http.SameSiteLaxMode})
+		HttpOnly: true, Secure: !a.plainRequest(r), SameSite: http.SameSiteLaxMode})
 }
 
 func (a *Accounts) lookup(r *http.Request) (viewer, bool) {
@@ -228,7 +241,7 @@ func (a *Accounts) issue(w http.ResponseWriter, r *http.Request, username string
 		return false
 	}
 	a.sessions[digest] = accountSession{username, now.Add(sessionTTL)}
-	setAuthCookie(w, r, sessionCookie, "/", value, int(sessionTTL/time.Second))
+	a.setAuthCookie(w, r, sessionCookie, "/", value, int(sessionTTL/time.Second))
 	return true
 }
 
@@ -236,7 +249,7 @@ var signInTemplate = template.Must(template.ParseFS(assets, "login.html"))
 
 func (a *Accounts) signInPage(w http.ResponseWriter, r *http.Request, status int, message string) {
 	csrf, _ := token.New()
-	setAuthCookie(w, r, loginCookie, "/login", csrf, int(loginTTL/time.Second))
+	a.setAuthCookie(w, r, loginCookie, "/login", csrf, int(loginTTL/time.Second))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	joinLabel, joinPath := a.joinLink(r.Context())
@@ -283,8 +296,8 @@ func (a *Accounts) login(w http.ResponseWriter, r *http.Request) {
 		// A pending account proved its password: it gets the waiting page,
 		// never a session.
 		a.attempts.Refund(host)
-		setAuthCookie(w, r, loginCookie, "/login", "", -1)
-		if a.registration != nil && a.registration.requests != nil && a.registration.pages(r).SignedIn(w, r, id) == nil {
+		a.setAuthCookie(w, r, loginCookie, "/login", "", -1)
+		if a.registration != nil && a.registration.requests != nil && a.joinPages(r).SignedIn(w, r, id) == nil {
 			return
 		}
 		err = errSignIn
@@ -303,7 +316,7 @@ func (a *Accounts) login(w http.ResponseWriter, r *http.Request) {
 		a.signInPage(w, r, http.StatusServiceUnavailable, "The sign-in limit is reached. Try again later.")
 		return
 	}
-	setAuthCookie(w, r, loginCookie, "/login", "", -1)
+	a.setAuthCookie(w, r, loginCookie, "/login", "", -1)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -351,6 +364,6 @@ func (a *Accounts) logout(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	delete(a.sessions, token.Hash(cookie.Value))
 	a.mu.Unlock()
-	setAuthCookie(w, r, sessionCookie, "/", "", -1)
+	a.setAuthCookie(w, r, sessionCookie, "/", "", -1)
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }

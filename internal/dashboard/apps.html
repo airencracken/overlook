@@ -18,6 +18,7 @@
     <p>Set <code>OVERLOOK_PASSWORD_FILE</code> for one person or <code>OVERLOOK_USERS_FILE</code> for a household, then restart Overlook. The <a href="https://github.com/airencracken/overlook#configuration" rel="noreferrer">setup guide</a> has the steps.</p>
     {{else}}
     <p>Connect an app to see what is new in it on Today. You approve each one in the app itself. Overlook can only read, and only you see your connections.</p>
+    {{if .HomeHTTP}}<p class="help"><strong>Plain HTTP is allowed on this home network.</strong> Without HTTPS, other devices on it could read your passwords and what your apps show here.</p>{{end}}
     {{with .Problem}}<p class="app-problem" role="alert">{{.}}</p>{{end}}
     {{with .Notice}}<p class="app-notice" role="status">{{.}}</p>{{end}}
     <ul class="app-list">
@@ -29,7 +30,7 @@
           {{else}}<p>{{.Reads}}</p>{{end}}
           {{if .Address}}<p class="app-address">{{.Address}}</p>
           {{else}}<p class="help">{{if $.Admin}}Add its address below.{{else}}The Overlook admin has not added it yet.{{end}}</p>{{end}}
-          {{if eq .State "unsafe"}}<p class="help">Needs an HTTPS address, or HTTP on this machine, so your connection stays private.</p>{{end}}
+          {{if eq .State "unsafe"}}<p class="help">{{if $.HomeHTTP}}Needs an HTTPS address, or a home address the server’s OVERLOOK_HOME_HTTP allows.{{else}}Needs an HTTPS address, or HTTP at an IP address on this machine, so your connection stays private.{{end}}</p>{{end}}
           {{if .FileToken}}<p class="help">Set up in the server’s OVERLOOK_TIDINGS_FILE.</p>{{end}}
         </div>
         <div class="app-actions">
