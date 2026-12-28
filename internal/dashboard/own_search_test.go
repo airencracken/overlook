@@ -173,17 +173,17 @@ func TestOwnSearchIsPrivate(t *testing.T) {
 
 // A slow or broken calendar costs one line, not the page or the other plans.
 func TestOwnSearchWithCalendarsThatDoNotAnswer(t *testing.T) {
-	p := newPlanHarness(t)
-	p.service.searchTime, p.service.searchPause = 300*time.Millisecond, 20*time.Millisecond
-	id := p.link("owner", "Slow <b>calendar</b>")
-	p.show("owner", Widget{ID: "dates", Kind: "agenda", Title: "Upcoming", Calendars: []string{id}, Events: []AgendaEvent{{Label: "Lake day", Date: "2099-01-01"}}})
 	for name, feed := range map[string]func(*http.Request) (string, error){
 		"slow":   func(r *http.Request) (string, error) { <-r.Context().Done(); return "", r.Context().Err() },
 		"broken": func(*http.Request) (string, error) { return "", errors.New("no route to calendar.example/secret") },
 		"junk":   func(*http.Request) (string, error) { return "<html>", nil },
 	} {
+		// A read goes on after the page stops waiting, so each case has its own.
+		p := newPlanHarness(t)
+		p.service.searchTime, p.service.searchPause = 300*time.Millisecond, 20*time.Millisecond
 		p.feed = feed
-		p.service.calendars.cache = map[[32]byte]cachedCalendar{}
+		id := p.link("owner", "Slow <b>calendar</b>")
+		p.show("owner", Widget{ID: "dates", Kind: "agenda", Title: "Upcoming", Calendars: []string{id}, Events: []AgendaEvent{{Label: "Lake day", Date: "2099-01-01"}}})
 		started := time.Now()
 		page := p.find("owner", "lake")
 		if got := shownResults(page); len(got) != 1 || !strings.Contains(got[0], "Lake day") || !strings.Contains(page, "Could not read Slow &lt;b&gt;calendar&lt;/b&gt;, so it was not searched.") || strings.Contains(page, "secret") {
