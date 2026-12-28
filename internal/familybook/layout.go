@@ -265,10 +265,10 @@ func (b *builder) told(items []*item) string {
 	if len(who) > 6 {
 		return fmt.Sprintf("Told by %d people", len(who))
 	}
-	return "Told by " + list(who)
+	return "Told by " + inWords(who)
 }
 
-func list(names []string) string {
+func inWords(names []string) string {
 	if len(names) < 2 {
 		return strings.Join(names, "")
 	}

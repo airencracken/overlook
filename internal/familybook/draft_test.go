@@ -11,9 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func draft(t *testing.T) (*Draft, string) {
@@ -282,5 +284,85 @@ func TestTheDownloadStandsAlone(t *testing.T) {
 	}
 	if strings.Contains(page, "<form") || strings.Contains(page, `class="bar"`) || strings.Contains(page, "eli-key") || len(files) != 3 {
 		t.Errorf("the folder holds parts of Overlook, or %d files", len(files))
+	}
+}
+
+func TestAStalledUploadHoldsUpNobodyElse(t *testing.T) {
+	t.Parallel()
+	d, _ := draft(t)
+	in, out := io.Pipe()
+	done := make(chan error)
+	go func() { _, err := d.Add(t.Context(), "slow", in); done <- err }()
+	if _, err := out.Write([]byte("{")); err != nil {
+		t.Fatal(err)
+	}
+	add(t, d, "eli-key", vault(t, "eli", "Cake"))
+	if _, err := d.Add(t.Context(), "slow", bytes.NewReader(vault(t, "slow", "x"))); !errors.Is(err, ErrBusy) {
+		t.Errorf("a second upload at once: %v", err)
+	}
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err == nil {
+		t.Error("half an export was accepted")
+	}
+	add(t, d, "slow", vault(t, "slow", "x"))
+}
+
+func TestExportsThatGrowAreRefused(t *testing.T) {
+	t.Parallel()
+	many := make([]m, 2000)
+	for n := range many {
+		many[n] = m{"id": "x", "kind": "image", "path": "one.jpg", "visibility": "members", "taken_at": "2026-05-01T10:00:00"}
+	}
+	var crowded bytes.Buffer
+	z := zip.NewWriter(&crowded)
+	for n := range 250_000 {
+		if _, err := z.CreateHeader(&zip.FileHeader{Name: strings.Repeat("n", 100) + strconv.Itoa(n)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{
+		"one photo many times": zipped(t, "manifest.json", m{"account": m{"username": "eli"}, "files": many}, map[string][]byte{"one.jpg": camera(t, 1)}),
+		"a crowded archive":    crowded.Bytes(),
+		"a crowded list":       []byte(`{"format":"songstead-account","user":{"id":1,"username":"eli"},"recommendations":[` + strings.Repeat("null,", maxItems) + `null]}`),
+	} {
+		if _, err := Read(bytes.NewReader(data), int64(len(data)), time.UTC); err == nil || name == "a crowded archive" && !errors.Is(err, errTooMany) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// Two names for the same bytes, as a crafted archive can have.
+	d, _ := draft(t)
+	var out bytes.Buffer
+	z = zip.NewWriter(&out)
+	w, err := z.Create("manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := []byte(`{"account":{"username":"eli"},"files":[
+		{"id":"a","kind":"image","path":"a.jpg","visibility":"members","taken_at":"2026-05-01T10:00:00"},
+		{"id":"b","kind":"image","path":"b.jpg","visibility":"members","taken_at":"2026-05-01T10:00:00"}]}`)
+	if _, err := w.Write(manifest); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a.jpg", "b.jpg"} {
+		w, err := z.CreateRaw(&zip.FileHeader{Name: name, CompressedSize64: 4000, UncompressedSize64: 4000})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name == "a.jpg" {
+			if _, err := w.Write(bytes.Repeat([]byte("x"), 4000)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Add(t.Context(), "eli-key", bytes.NewReader(out.Bytes())); err == nil {
+		t.Error("an archive that grows when unpacked was kept")
 	}
 }

@@ -8,6 +8,7 @@ package familybook
 
 import (
 	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +24,7 @@ const (
 	maxPhotoBytes = 64 << 20
 	maxItems      = 200_000
 	maxText       = 20_000
+	maxDirectory  = 32 << 20 // the archive's own list of files
 )
 
 // ErrUnknown is an upload that is not an export this package reads.
@@ -75,7 +77,12 @@ type Export struct {
 // Read reads one export. Dates without a zone, which cameras record, are taken
 // as local time in zone. The reader must stay open until the book is written.
 func Read(r io.ReaderAt, size int64, zone *time.Location) (*Export, error) {
-	archive, err := zip.NewReader(r, size)
+	budget := &frugal{from: r, left: maxDirectory}
+	archive, err := zip.NewReader(budget, size)
+	if budget.spent {
+		return nil, errTooMany
+	}
+	budget.open = true
 	if err != nil {
 		if size > maxExportJSON {
 			return nil, ErrUnknown
@@ -109,8 +116,8 @@ func Read(r io.ReaderAt, size int64, zone *time.Location) (*Export, error) {
 		return nil, err
 	}
 	var head struct {
-		Format string `json:"format"`
-		Files  *[]any `json:"files"`
+		Format string          `json:"format"`
+		Files  json.RawMessage `json:"files"`
 	}
 	if err := json.Unmarshal(raw, &head); err != nil {
 		return nil, fmt.Errorf("read the export: %w", err)
@@ -124,6 +131,52 @@ func Read(r io.ReaderAt, size int64, zone *time.Location) (*Export, error) {
 		return readImvault(raw, files, zone)
 	}
 	return nil, ErrUnknown
+}
+
+var errTooMany = errors.New("the export holds too many things for a book")
+
+// frugal bounds how much of an archive is read while listing its files, since
+// that list is held in memory whole.
+type frugal struct {
+	from        io.ReaderAt
+	left        int64
+	open, spent bool
+}
+
+func (f *frugal) ReadAt(p []byte, at int64) (int, error) {
+	if f.open {
+		return f.from.ReadAt(p, at)
+	}
+	if f.left -= int64(len(p)); f.left < 0 {
+		f.spent = true
+		return 0, errTooMany
+	}
+	return f.from.ReadAt(p, at)
+}
+
+// list is a JSON array of at most maxItems things, refused before it is held.
+type list[T any] []T
+
+func (l *list[T]) UnmarshalJSON(raw []byte) error {
+	in := json.NewDecoder(bytes.NewReader(raw))
+	start, err := in.Token()
+	if err != nil || start == nil {
+		return err
+	}
+	if start != json.Delim('[') {
+		return errors.New("a list is not a list")
+	}
+	for in.More() {
+		if len(*l) == maxItems {
+			return errTooMany
+		}
+		var one T
+		if err := in.Decode(&one); err != nil {
+			return err
+		}
+		*l = append(*l, one)
+	}
+	return nil
 }
 
 func entry(f *zip.File, limit int64) ([]byte, error) {
@@ -165,7 +218,17 @@ func (e *Export) add(i *item) *item {
 
 func (e *Export) checked() (*Export, error) {
 	if len(e.items) > maxItems {
-		return nil, errors.New("the export holds too many things for a book")
+		return nil, errTooMany
+	}
+	used := map[*zip.File]bool{}
+	for _, i := range e.items {
+		if i.file == nil {
+			continue
+		}
+		if used[i.file] || max(i.file.UncompressedSize64, i.file.CompressedSize64) > maxPhotoBytes {
+			return nil, errors.New("the export lists one photo twice, or one far too large")
+		}
+		used[i.file] = true
 	}
 	return e, nil
 }
@@ -178,7 +241,7 @@ func readImvault(raw []byte, files map[string]*zip.File, zone *time.Location) (*
 				Name string `json:"name"`
 			} `json:"profile"`
 		} `json:"account"`
-		Files []struct {
+		Files list[struct {
 			ID          string    `json:"id"`
 			Description string    `json:"description"`
 			Path        string    `json:"path"`
@@ -188,12 +251,12 @@ func readImvault(raw []byte, files map[string]*zip.File, zone *time.Location) (*
 			Created     time.Time `json:"created_at"`
 			Taken       string    `json:"taken_at"`
 			Trashed     *string   `json:"trashed_at"`
-		} `json:"files"`
-		Albums []struct {
+		}] `json:"files"`
+		Albums list[struct {
 			Title      string   `json:"title"`
 			Visibility string   `json:"visibility"`
 			Files      []string `json:"file_ids"`
-		} `json:"albums"`
+		}] `json:"albums"`
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, fmt.Errorf("read the Imvault export: %w", err)
@@ -242,21 +305,21 @@ func readFolkweave(raw []byte, files map[string]*zip.File) (*Export, error) {
 			Username string `json:"username"`
 			Name     string `json:"name"`
 		} `json:"user"`
-		Posts []struct {
+		Posts list[struct {
 			Author struct {
 				ID int64 `json:"id"`
 			} `json:"author"`
 			Body    string    `json:"body"`
 			Created time.Time `json:"created_at"`
-			Photos  []struct {
+			Photos  list[struct {
 				ID  string `json:"id"`
 				Alt string `json:"alt"`
-			} `json:"photos"`
+			}] `json:"photos"`
 			Event *struct {
 				Title string    `json:"title"`
 				Start time.Time `json:"starts_at"`
 			} `json:"event"`
-		} `json:"posts"`
+		}] `json:"posts"`
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, fmt.Errorf("read the Folkweave export: %w", err)
@@ -293,11 +356,11 @@ func readWitmoot(raw []byte) (*Export, error) {
 				Name string `json:"name"`
 			} `json:"profile"`
 		} `json:"account"`
-		Topics []struct {
+		Topics list[struct {
 			ID       int64  `json:"id"`
 			Audience string `json:"audience"`
-		} `json:"topics"`
-		Posts []struct {
+		}] `json:"topics"`
+		Posts list[struct {
 			TopicID int64     `json:"topic_id"`
 			Topic   string    `json:"topic_title"`
 			Body    string    `json:"body"`
@@ -305,12 +368,12 @@ func readWitmoot(raw []byte) (*Export, error) {
 			Number  int64     `json:"number"`
 			Created time.Time `json:"created_at"`
 			Removed bool      `json:"removed"`
-		} `json:"posts"`
-		Events []struct {
+		}] `json:"posts"`
+		Events list[struct {
 			TopicID int64     `json:"topic_id"`
 			Title   string    `json:"topic_title"`
 			Start   time.Time `json:"starts_at"`
-		} `json:"events"`
+		}] `json:"events"`
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, fmt.Errorf("read the Witmoot export: %w", err)
@@ -359,10 +422,10 @@ func readSongstead(raw []byte) (*Export, error) {
 		Details struct {
 			Name string `json:"name"`
 		} `json:"profile_details"`
-		Recommendations []struct {
+		Recommendations list[struct {
 			SenderID, RecipientID, GroupID, CreatedAt int64
 			Title, Artist, Note                       string
-		} `json:"recommendations"`
+		}] `json:"recommendations"`
 	}
 	if err := json.Unmarshal(raw, &in); err != nil || in.Format != "songstead-account" {
 		return nil, ErrUnknown

@@ -69,6 +69,8 @@ folder that opens in any browser without Overlook or the internet.
   or remove what you added; whoever started the book can do that for anything.
 - Photos in the book carry no location. Web addresses are shortened to the
   site's name, because a share link's address is its key.
+- Overlook cannot check that an export is really from the person it names, so
+  the page shows who added each one.
 - A long occasion shows up to 17 photos, those with a caption first.
 - The book lives in `family-book` under the data directory. An export may be
   up to 20 GiB. A reverse proxy may allow less; in nginx, raise

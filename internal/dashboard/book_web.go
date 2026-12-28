@@ -159,7 +159,9 @@ func bookProblem(err error) (int, string) {
 	case errors.Is(err, familybook.ErrNotYours):
 		return http.StatusForbidden, "Only the person who added this, or who started the book, can do that."
 	case errors.Is(err, familybook.ErrTaken):
-		return http.StatusConflict, "Somebody else already added that export. Ask them to remove it first."
+		return http.StatusConflict, "Somebody else already added that export. They, or whoever started the book, can remove it."
+	case errors.Is(err, familybook.ErrBusy):
+		return http.StatusConflict, "Your other upload is still under way. Wait for it to finish."
 	case errors.Is(err, familybook.ErrTooLarge):
 		return http.StatusRequestEntityTooLarge, "That file is larger than 20 GiB."
 	case errors.Is(err, familybook.ErrNothing):

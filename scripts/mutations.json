@@ -2198,5 +2198,45 @@
     "after": "i == nil || hidden && false || i.kind != photo",
     "package": "./internal/familybook",
     "run": "^TestDraftPermissions$"
+  },
+  {
+    "name": "an export lists each photo once",
+    "file": "internal/familybook/read.go",
+    "before": "used[i.file] = true",
+    "after": "used[i.file] = false",
+    "package": "./internal/familybook",
+    "run": "^TestExportsThatGrowAreRefused$"
+  },
+  {
+    "name": "an archive listing is bounded",
+    "file": "internal/familybook/read.go",
+    "before": "left: maxDirectory",
+    "after": "left: maxExportJSON * 9",
+    "package": "./internal/familybook",
+    "run": "^TestExportsThatGrowAreRefused$"
+  },
+  {
+    "name": "a list in an export is bounded",
+    "file": "internal/familybook/read.go",
+    "before": "\t\tif len(*l) == maxItems {",
+    "after": "\t\tif false {",
+    "package": "./internal/familybook",
+    "run": "^TestExportsThatGrowAreRefused$"
+  },
+  {
+    "name": "an export may not grow when stored",
+    "file": "internal/familybook/draft.go",
+    "before": "\tif size < 0 {",
+    "after": "\tif false {",
+    "package": "./internal/familybook",
+    "run": "^TestExportsThatGrowAreRefused$"
+  },
+  {
+    "name": "a member uploads one export at a time",
+    "file": "internal/familybook/draft.go",
+    "before": "\tif busy {",
+    "after": "\tif busy && false {",
+    "package": "./internal/familybook",
+    "run": "^TestAStalledUploadHoldsUpNobodyElse$"
   }
 ]

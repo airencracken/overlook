@@ -29,6 +29,7 @@ var (
 	ErrNotYours = errors.New("only the person who added this, or who started the book, can do that")
 	ErrTaken    = errors.New("somebody else already added that export")
 	ErrTooLarge = errors.New("the file is too large")
+	ErrBusy     = errors.New("another upload of yours is still under way")
 	ErrNothing  = errors.New("nothing shared in this export is from the book's year")
 )
 
@@ -78,7 +79,10 @@ type Draft struct {
 	mu      sync.Mutex
 	state   *State
 	exports map[string]*Export
-	adding  sync.Mutex
+	// adding holds the accounts with an upload under way, one each, and
+	// reading lets one export at a time be read.
+	adding  map[string]bool
+	reading sync.Mutex
 	// drawing bounds how many photos are held in memory at once.
 	drawing chan struct{}
 }
@@ -88,7 +92,7 @@ func OpenDraft(dir string) (*Draft, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "photos"), 0o700); err != nil {
 		return nil, err
 	}
-	d := &Draft{dir: dir, exports: map[string]*Export{}, drawing: make(chan struct{}, 2)}
+	d := &Draft{dir: dir, exports: map[string]*Export{}, adding: map[string]bool{}, drawing: make(chan struct{}, 2)}
 	stale, err := filepath.Glob(filepath.Join(dir, "upload-*"))
 	if err != nil {
 		return nil, err
@@ -342,8 +346,18 @@ func (d *Draft) Describe(ref string) string {
 // Add reads an account export for account and keeps what the book can use. A
 // newer export of the same app account takes the place of the older one.
 func (d *Draft) Add(ctx context.Context, account string, in io.Reader) (Part, error) {
-	d.adding.Lock()
-	defer d.adding.Unlock()
+	d.mu.Lock()
+	busy := d.adding[account]
+	d.adding[account] = true
+	d.mu.Unlock()
+	if busy {
+		return Part{}, ErrBusy
+	}
+	defer func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		delete(d.adding, account)
+	}()
 	s, err := d.State()
 	if err != nil {
 		return Part{}, err
@@ -364,6 +378,8 @@ func (d *Draft) Add(ctx context.Context, account string, in io.Reader) (Part, er
 	if size > maxUpload {
 		return Part{}, ErrTooLarge
 	}
+	d.reading.Lock()
+	defer d.reading.Unlock()
 	e, err := Read(raw, size, zone)
 	if err != nil {
 		return Part{}, err
@@ -377,12 +393,16 @@ func (d *Draft) Add(ctx context.Context, account string, in io.Reader) (Part, er
 	for _, i := range e.items {
 		if i.kind == photo {
 			part.Photos++
+			size -= int64(min(i.file.CompressedSize64, maxUpload)) //nolint:gosec // bounded
 		} else {
 			part.Words++
 		}
 	}
 	if len(e.items) == 0 {
 		return Part{}, ErrNothing
+	}
+	if size < 0 { // files that share bytes would take more room than was sent
+		return Part{}, errTooMany
 	}
 	if err := d.store(part, e); err != nil {
 		return Part{}, errors.Join(err, removeIfThere(d.file(part.ID)))
