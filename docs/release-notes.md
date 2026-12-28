@@ -1,4 +1,4 @@
-# Overlook 0.11.0 (unreleased)
+# Overlook 0.11.0
 
 Connect your Comfyware apps with one approval. The admin adds each app's
 address in **Settings → Your apps**, with no server file and no restart.
@@ -25,7 +25,7 @@ beside it.
 **For you** comes first on Today: stories, songs, replies, comments and
 mentions people sent you, in their own words, each linking to its place.
 They leave once you deal with them in their app, and reading Today marks
-nothing as seen. It needs the next Tidings, Folkweave and Songstead releases.
+nothing as seen. It needs Tidings 0.30.0, Folkweave 0.21.0 and Songstead 0.27.0.
 Tidings and Songstead connections made earlier were approved for less, so
 Today asks you to connect those again. Witmoot mentions move there from
 **Replies waiting**. See [Today](../README.md#today) for when each one leaves.
@@ -36,7 +36,8 @@ the exact place. It also finds your own dates, linked calendar events,
 countdowns and to-dos, and says when each one is.
 Choose **Your apps** in the search box or open `/search`.
 Web search stays the default. A slow or failing app does not hold up the
-others. It needs the next release of each app. Tidings, Songstead, Witmoot
+others. It needs Tidings 0.30.0, Imvault 0.37.0, Witmoot 0.34.0,
+Folkweave 0.21.0 and Songstead 0.27.0. Tidings, Songstead, Witmoot
 and Imvault connections made earlier were approved for less, so connect those
 once more; Folkweave needs nothing. Searches are never logged or kept. See
 [Search your apps](../README.md#search-your-apps) for what your browser and a
@@ -50,7 +51,7 @@ photos, posts, songs, conversations, stories people sent, and the week ahead.
 It can end with a photo and a thing or two from the same week in an earlier
 year. Open it from Today or at `/paper`, on a phone or printed. Everyone gets their
 own, read with their own keys. It is put together when you open it, marks
-nothing as read, and is not kept. It needs the next release of each app, and
+nothing as read, and is not kept. It needs the same app releases as search, and
 the same new approval as search, so nobody approves twice. See
 [Sunday paper](../README.md#sunday-paper).
 
