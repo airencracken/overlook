@@ -624,7 +624,7 @@ func boolOrder(b bool) int {
 }
 
 // chooseLead picks the main story by what it is, never by how much anybody
-// liked or answered it: an album of the week, then the longest post with a
+// liked or answered it: the fullest album, then the longest post with a
 // photo, then a photo alone, then the longest post, then a story. The other
 // photos follow in the order the app gave, which takes turns between people.
 func (p *paperPage) chooseLead(photos []*paperPhoto) {
@@ -667,13 +667,13 @@ func (p *paperPage) chooseLead(photos []*paperPhoto) {
 				names = append(names, photo.Who)
 			}
 		}
-		p.Lead = &paperLead{Kicker: "The album of the week", Headline: top.album, Who: "Photos by " + listNames(names), URL: best, Photo: top, Caption: top.Caption, Beside: rest[:min(3, len(rest))]}
+		p.Lead = &paperLead{Kicker: "Photo album", Headline: top.album, Who: "Photos by " + listNames(names), URL: best, Photo: top, Caption: top.Caption, Beside: rest[:min(3, len(rest))]}
 		photos = slices.DeleteFunc(photos, func(photo *paperPhoto) bool { return photo == top || slices.Contains(p.Lead.Beside, photo) })
 	case i >= 0:
 		p.leadPost(i)
 	case still >= 0:
 		photo := photos[still]
-		p.Lead = &paperLead{Kicker: "Picture of the week", Headline: photo.Caption, Who: "Photo by " + photo.Who, URL: photo.URL, Photo: photo}
+		p.Lead = &paperLead{Kicker: "Photo", Headline: photo.Caption, Who: "Photo by " + photo.Who, URL: photo.URL, Photo: photo}
 		if photo.Caption == "" {
 			p.Lead.Headline = "From " + photo.Who
 		}
@@ -720,7 +720,7 @@ func (p *paperPage) leadPost(i int) {
 		p.Lead.Caption = post.Photo.Caption
 	}
 	if p.Lead.Headline == "" {
-		p.Lead.Headline = "A few words from " + post.Who
+		p.Lead.Headline = "From " + post.Who
 	}
 	p.Posts = slices.Delete(p.Posts, i, i+1)
 }

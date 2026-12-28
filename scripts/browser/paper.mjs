@@ -91,7 +91,7 @@ try {
   await page.getByRole('link', { name: 'Sunday paper' }).click();
   await page.getByRole('heading', { name: 'The Sunday Paper', level: 1 }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('zone'), 'Pacific/Auckland');
-  for (const name of ['Lake weekend', 'The week ahead', 'Talk of the house', 'Overheard', 'In pictures', 'Around the house', 'Passed along', 'On the turntable']) {
+  for (const name of ['Lake weekend', 'The week ahead', 'Conversations', 'Quick notes', 'Photos', 'News', 'Worth reading', 'Songs']) {
     await page.getByRole('heading', { name, exact: true }).waitFor();
   }
   assert.equal(await page.getByRole('link', { name: 'Who has the ladder?' }).getAttribute('href'), `${witmoot}/topics/12`);
@@ -155,7 +155,7 @@ try {
   await shot('gaps');
   for (const address of addresses) await answer(address, 'quiet');
   await page.reload();
-  await page.getByText('A quiet week. Nobody shared anything where you can see it.').waitFor();
+  await page.getByText('It was a quiet week. Nothing was shared with you.').waitFor();
   assert.equal(await page.getByRole('heading', { level: 2 }).count(), 0, 'an empty section is printed');
   await accessible();
   await shot('quiet');

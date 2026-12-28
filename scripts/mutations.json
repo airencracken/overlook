@@ -2958,5 +2958,29 @@
     "after": "\t\t\t_ = at\n",
     "package": "./internal/dashboard",
     "run": "^TestPaperYearCareful$"
+  },
+  {
+    "name": "an album is not ranked",
+    "file": "internal/dashboard/paper.go",
+    "before": "Kicker: \"Photo album\"",
+    "after": "Kicker: \"The album of the week\"",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperChoosesItsLead$"
+  },
+  {
+    "name": "a photo is not ranked",
+    "file": "internal/dashboard/paper.go",
+    "before": "Kicker: \"Photo\", ",
+    "after": "Kicker: \"Picture of the week\", ",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperChoosesItsLead$"
+  },
+  {
+    "name": "a post without a headline says who wrote it",
+    "file": "internal/dashboard/paper.go",
+    "before": "\"From \" + post.Who",
+    "after": "\"\" + post.Who",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperChoosesItsLead$"
   }
 ]

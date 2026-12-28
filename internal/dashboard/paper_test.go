@@ -113,7 +113,7 @@ func TestPaperContract(t *testing.T) {
 	if strings.Contains(page, "evil.example") || strings.Contains(page, "The week after") {
 		t.Error(page)
 	}
-	if got := paperHeadings(page); !slices.Equal(got, []string{"To the lake", "Talk of the house", "In pictures", "Passed along", "On the turntable"}) {
+	if got := paperHeadings(page); !slices.Equal(got, []string{"To the lake", "Conversations", "Photos", "Worth reading", "Songs"}) {
 		t.Error("sections", got)
 	}
 }
@@ -281,12 +281,12 @@ func TestPaperSaysHowEachAppAnswered(t *testing.T) {
 func TestPaperQuietWeek(t *testing.T) {
 	h, apps := paperHarness(t)
 	page := h.open("owner", "?zone=UTC", 200)
-	if !strings.Contains(page, "A quiet week. Nobody shared anything where you can see it.") || len(paperHeadings(page)) != 0 {
+	if !strings.Contains(page, "It was a quiet week. Nothing was shared with you.") || len(paperHeadings(page)) != 0 {
 		t.Error(page)
 	}
 	// It is not called quiet when an app could not say.
 	apps["tidings"].set(func() { apps["tidings"].down = true })
-	if page := h.open("owner", "?zone=UTC", 200); strings.Contains(page, "A quiet week") || !strings.Contains(page, "Nothing to print from the apps that answered.") {
+	if page := h.open("owner", "?zone=UTC", 200); strings.Contains(page, "quiet week") || !strings.Contains(page, "The apps that answered had nothing for this week.") {
 		t.Error(page)
 	}
 }
@@ -401,7 +401,7 @@ func TestPaperChoosesItsLead(t *testing.T) {
 
 	page := laid(t, map[string][]paperItem{"imvault": append(paperPhotos("", "z1"), paperPhotos("Lake", "a1", "a2", "a3", "a4", "a5")...), "folkweave": withPhoto})
 	// The widest photo of the album leads, three stand beside it, and none is printed twice.
-	if l := page.Lead; l.Headline != "Lake" || l.URL != "https://app.example/a/lake" || !strings.Contains(l.Photo.Src, "/a5/") || len(l.Beside) != 3 || l.Who != "Photos by Sam and Robin" ||
+	if l := page.Lead; l.Headline != "Lake" || l.Kicker != "Photo album" || l.URL != "https://app.example/a/lake" || !strings.Contains(l.Photo.Src, "/a5/") || len(l.Beside) != 3 || l.Who != "Photos by Sam and Robin" ||
 		len(page.Photos) != 2 || !strings.Contains(page.Photos[0].Src, "/z1/") || !strings.Contains(page.Photos[1].Src, "/a4/") {
 		t.Errorf("album: %+v %+v", page.Lead, page.Photos)
 	}
@@ -410,11 +410,11 @@ func TestPaperChoosesItsLead(t *testing.T) {
 		t.Errorf("post with a photo: %+v", l)
 	}
 	page = laid(t, map[string][]paperItem{"imvault": append(clip, paperPhotos("", "b1", "b2")...), "folkweave": posts})
-	if l := page.Lead; l.Headline != "From Sam" || !strings.Contains(l.Photo.Src, "/b1/") || len(page.Photos) != 2 || !page.Photos[0].Clip {
+	if l := page.Lead; l.Headline != "From Sam" || l.Kicker != "Photo" || !strings.Contains(l.Photo.Src, "/b1/") || len(page.Photos) != 2 || !page.Photos[0].Clip {
 		t.Errorf("photo: %+v", l)
 	}
 	page = laid(t, map[string][]paperItem{"imvault": clip, "folkweave": posts, "tidings": story})
-	if l := page.Lead; l.Headline != "A few words from Sam" || l.Text != long || len(page.Posts) != 2 || len(page.Photos) != 1 || len(page.Stories) != 1 {
+	if l := page.Lead; l.Headline != "From Sam" || l.Text != long || len(page.Posts) != 2 || len(page.Photos) != 1 || len(page.Stories) != 1 {
 		t.Errorf("post: %+v", l)
 	}
 	page = laid(t, map[string][]paperItem{"tidings": story})

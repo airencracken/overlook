@@ -35,9 +35,9 @@
     {{else if .Problem}}
     <p class="plain" role="alert">{{.Problem}} <a href="/paper{{with .ZoneQuery}}?{{.}}{{end}}">Open the latest</a></p>
     {{else if .Ask}}
-    <p class="plain">One moment. When your week ends depends on where you are, and Overlook is asking your browser. If nothing happens, <a href="/paper?zone=UTC">open the paper in UTC</a>.</p>
+    <p class="plain">One moment. Overlook is asking your browser for your time zone, so the week ends when yours does. If nothing happens, <a href="/paper?zone=UTC">open the paper in UTC</a>.</p>
     {{else}}
-    {{if .Empty}}<p class="plain quiet">{{if .By}}Nothing to print from the apps that answered.{{else}}A quiet week. Nobody shared anything where you can see it.{{end}}</p>{{end}}
+    {{if .Empty}}<p class="plain quiet">{{if .By}}The apps that answered had nothing for this week.{{else}}It was a quiet week. Nothing was shared with you.{{end}}</p>{{end}}
     {{if or .Lead .Week .Talks}}<div class="front{{if not .Lead}} no-lead{{end}}{{if not (or .Week .Talks .Heard)}} no-side{{end}}">
       {{with .Lead}}<article class="lead{{if .Beside}} has-beside{{end}}">
         {{with .Photo}}<a class="lead-photo" href="{{.URL}}" rel="noreferrer"><img src="{{.Large}}" width="{{.Width}}" height="{{.Height}}" alt="{{.Alt}}"></a>{{end}}
@@ -54,21 +54,21 @@
           <dl class="week">{{range .Week}}<div><dt>{{.Day}}</dt>{{range .Plans}}<dd>{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{.Title}}</a>{{else}}{{.Title}}{{end}}{{if or .Time .Place .Calendar}}<span>{{.Time}}{{if and .Time (or .Place .Calendar)}}, {{end}}{{.Place}}{{.Calendar}}</span>{{end}}</dd>{{end}}</div>{{end}}</dl>
         </section>{{end}}
         {{if .Talks}}<section aria-labelledby="talk">
-          <h2 class="section" id="talk">Talk of the house</h2>
+          <h2 class="section" id="talk">Conversations</h2>
           <ul class="talks">{{range .Talks}}<li><a href="{{.URL}}" rel="noreferrer">{{.Title}}</a><span>{{.Who}}{{with .Board}} in {{.}}{{end}}{{if .New}}. Started this week{{end}}</span></li>{{end}}</ul>
         </section>{{end}}
         {{if .Heard}}<section aria-labelledby="heard">
-          <h2 class="section" id="heard">Overheard</h2>
+          <h2 class="section" id="heard">Quick notes</h2>
           {{range .Heard}}<figure class="said"><blockquote>{{.Headline}}</blockquote><figcaption><a href="{{.URL}}" rel="noreferrer">{{.Who}}, {{.Day}}</a></figcaption></figure>{{end}}
         </section>{{end}}
       </div>{{end}}
     </div>{{end}}
     {{if .Photos}}<section class="band" aria-labelledby="pictures">
-      <h2 class="section" id="pictures">In pictures</h2>
+      <h2 class="section" id="pictures">Photos</h2>
       <div class="pictures n{{len .Photos}}">{{range .Photos}}{{template "picture" .}}{{end}}</div>
     </section>{{end}}
     {{if .Posts}}<section class="band" aria-labelledby="posts">
-      <h2 class="section" id="posts">Around the house</h2>
+      <h2 class="section" id="posts">News</h2>
       <div class="columns n{{len .Posts}}">{{range .Posts}}<article class="post{{if .Short}} short{{end}}">
         {{with .Photo}}<a href="{{.URL}}" rel="noreferrer"><img src="{{.Src}}" width="{{.Width}}" height="{{.Height}}" alt="{{if .Alt}}{{.Alt}}{{else}}A photo by {{.Who}}{{end}}" loading="lazy"></a>{{end}}
         {{with .Headline}}<h3>{{.}}</h3>{{end}}
@@ -78,7 +78,7 @@
     </section>{{end}}
     {{if or .Stories .Songs}}<div class="back{{if not (and .Stories .Songs)}} alone{{end}}">
       {{if .Stories}}<section aria-labelledby="passed">
-        <h2 class="section" id="passed">Passed along</h2>
+        <h2 class="section" id="passed">Worth reading</h2>
         <div class="clippings">{{range .Stories}}<article class="clipping">
           {{with .Source}}<p class="kicker">{{.}}</p>{{end}}
           <h3><a href="{{.URL}}" rel="noreferrer">{{.Title}}</a></h3>
@@ -88,8 +88,8 @@
         </article>{{end}}</div>
       </section>{{end}}
       {{if .Songs}}<section aria-labelledby="songs">
-        <h2 class="section" id="songs">On the turntable</h2>
-        <ul class="songs">{{range .Songs}}<li><i aria-hidden="true"></i><div><h3><a href="{{.URL}}" rel="noreferrer">{{.Title}}</a></h3>{{with .Artist}}<p class="artist">{{.}}</p>{{end}}{{with .Note}}<blockquote>{{.}}</blockquote>{{end}}<p class="byline">{{.Who}}{{with .Group}}, for {{.}}{{end}}</p></div></li>{{end}}</ul>
+        <h2 class="section" id="songs">Songs</h2>
+        <ul class="songs">{{range .Songs}}<li><h3><a href="{{.URL}}" rel="noreferrer">{{.Title}}</a></h3>{{with .Artist}}<p class="artist">{{.}}</p>{{end}}{{with .Note}}<blockquote>{{.}}</blockquote>{{end}}<p class="byline">{{.Who}}{{with .Group}}, for {{.}}{{end}}</p></li>{{end}}</ul>
       </section>{{end}}
     </div>{{end}}
     {{end}}

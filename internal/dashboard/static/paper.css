@@ -89,9 +89,6 @@ figcaption span { font-style: normal; color: var(--faded); }
 .clipping .story { margin-top: .5rem; }
 blockquote { font-style: italic; margin-top: .45rem; }
 .clipping blockquote { border-left: 3px solid var(--rule); padding-left: .8rem; font-size: 1.12rem; }
-.songs li { display: flex; gap: 1.1rem; align-items: flex-start; }
-.songs li > div { min-width: 0; }
-.songs i { flex: none; width: 4rem; height: 4rem; border-radius: 50%; background: radial-gradient(circle, var(--sheet) 0 6%, #a5482f 7% 34%, #2b2723 35%); border: 1px solid #6d6457; }
 .songs h3 { font-size: 1.35rem; }
 .artist { color: var(--faded); }
 
@@ -162,7 +159,6 @@ blockquote { font-style: italic; margin-top: .45rem; }
   .corner:not(.no-photo, .only-photo) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 7mm; }
   .corner img { max-height: 60mm; }
   .corner article { break-inside: avoid; }
-  .songs i { width: 11mm; height: 11mm; print-color-adjust: exact; }
   figure, .colophon, .clipping, .songs li, .talks li, .week > div, .section { break-inside: avoid; }
   .section { break-after: avoid; }
 }
