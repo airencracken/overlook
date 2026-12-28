@@ -101,6 +101,10 @@ func (s *Service) imvaultTile(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, status, map[string]string{"error": message})
 		return
 	}
+	writeImvaultTile(w, tile)
+}
+
+func writeImvaultTile(w http.ResponseWriter, tile imvaultTile) {
 	w.Header().Set("Content-Type", tile.contentType)
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")

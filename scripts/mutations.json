@@ -2042,8 +2042,8 @@
   {
     "name": "connecting again is offered only when connected",
     "file": "internal/dashboard/apps_web.go",
-    "before": "listed && app.State == \"connected\" &&",
-    "after": "listed &&",
+    "before": "app.Again = app.State == \"connected\" &&",
+    "after": "app.Again = app.State != \"\" &&",
     "package": "./internal/dashboard",
     "run": "^TestConnectAgainIsOffered$"
   },
@@ -2374,5 +2374,149 @@
     "after": "\tif busy && false {",
     "package": "./internal/familybook",
     "run": "^TestAStalledUploadHoldsUpNobodyElse$"
+  },
+  {
+    "name": "a search uses one account's connection",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "client, key, err := set.appClient(ctx, account, app)",
+    "after": "client, key, err := set.appClient(ctx, \"owner\", app)",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchIsPrivate$"
+  },
+  {
+    "name": "a search needs an account",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "if head.SignedIn && head.Query != \"\"",
+    "after": "if head.Query != \"\"",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchIsPrivate$"
+  },
+  {
+    "name": "another site cannot start a search",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "head.Held = head.Query != \"\" &&",
+    "after": "head.Held = head.Query == \"\" &&",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchIsPrivate$"
+  },
+  {
+    "name": "one app may take only so long",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "context.WithTimeout(ctx, s.searchTime)",
+    "after": "context.WithTimeout(ctx, 20*s.searchTime)",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchSaysHowEachAppAnswered$"
+  },
+  {
+    "name": "quick apps are shown first",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "_ = http.NewResponseController(w).Flush() // without it the page arrives whole",
+    "after": "_ = http.NewResponseController(w)",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchShowsQuickAppsFirst$"
+  },
+  {
+    "name": "an older app is not a failure",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "case c.older(response):\n\t\treturn searchOlder, nil",
+    "after": "case c.older(response):\n\t\treturn searchFailed, nil",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchSaysHowEachAppAnswered$"
+  },
+  {
+    "name": "a key approved for less asks again",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "hubRefusal(response) == forYouApproval:",
+    "after": "hubRefusal(response) == \"\":",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchSaysHowEachAppAnswered$"
+  },
+  {
+    "name": "search text is cleaned",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "*text.value, ok = shown, ok && fine",
+    "after": "_, ok = shown, ok && fine",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchHostileReplies$"
+  },
+  {
+    "name": "a search reply is bounded",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "len(raw) > hubMaxJSON || json.Unmarshal(raw, &reply) != nil ||\n\t\treply.Items == nil",
+    "after": "json.Unmarshal(raw, &reply) != nil ||\n\t\treply.Items == nil",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchHostileReplies$"
+  },
+  {
+    "name": "a search shows only a few matches",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "|| len(reply.Items) > searchLimit {",
+    "after": "{",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchHostileReplies$"
+  },
+  {
+    "name": "search IDs are numbers",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "return searchNumber.MatchString(string(i.ID)) && searchNumber.MatchString(string(i.Page))",
+    "after": "return searchNumber.MatchString(string(i.Page))",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchHostileReplies$"
+  },
+  {
+    "name": "a photo ID in a result is checked",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "if folkweavePhotoID.MatchString(item.Photo) {",
+    "after": "if item.Photo != \"\" {",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchHostileReplies$"
+  },
+  {
+    "name": "a thumbnail address is checked",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "if !imvaultFileID.MatchString(thumb.id) || !imvaultThumbVersion.MatchString(thumb.version) {",
+    "after": "if thumb.id == \"\" {",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchPhotosUseTheViewersKey$"
+  },
+  {
+    "name": "a search with an invisible title is left out",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "!strings.ContainsFunc(result.Title, visible)",
+    "after": "result.Title == \"\"",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchHostileReplies$"
+  },
+  {
+    "name": "a failed search is not logged with its address",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "\tresponse, err := c.client.Do(req)\n\tif err != nil {\n\t\treturn searchFailed, nil",
+    "after": "\tresponse, err := c.client.Do(req)\n\tif err != nil {\n\t\tslog.Error(\"search\", \"error\", err)\n\t\treturn searchFailed, nil",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchLeavesNoTrace$"
+  },
+  {
+    "name": "an interrupted page is not quoted in the log",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "slog.Debug(\"search page interrupted\", \"part\", part)",
+    "after": "slog.Debug(\"search page interrupted\", \"part\", part, \"data\", data)",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchLeavesNoTrace$"
+  },
+  {
+    "name": "a search is as short as every app takes",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "utf8.RuneCountInString(query) > searchMaxLength || ",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchIsPrivate$"
+  },
+  {
+    "name": "your apps are offered only when there are some",
+    "file": "internal/dashboard/search_apps.go",
+    "before": "&& len(s.apps().searchable()) > 0",
+    "after": "&& len(s.apps().searchable()) >= 0",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchChoiceInTheSearchBox$"
   }
 ]

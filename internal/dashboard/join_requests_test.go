@@ -274,7 +274,7 @@ func TestJoinRoutesContract(t *testing.T) {
 
 // memberRoutes are the pages a signed-in member opens. The first answers 200.
 var memberRoutes = []string{"/", "/settings/terminal", "/settings/calendars", "/settings/imvault",
-	"/settings/folkweave", "/settings/songstead", "/settings/witmoot", "/settings/invitations"}
+	"/settings/folkweave", "/settings/songstead", "/settings/witmoot", "/settings/invitations", "/search?q=lake"}
 
 // apiRoutes carry dashboard, widget, household page and app data.
 var apiRoutes = []jointest.Route{
@@ -284,6 +284,7 @@ var apiRoutes = []jointest.Route{
 	{Method: "GET", Path: "/api/imvault/x/tiles/0"}, {Method: "GET", Path: "/api/folkweave/x"}, {Method: "GET", Path: "/api/folkweave/x/photos/0"},
 	{Method: "GET", Path: "/api/songstead/x"}, {Method: "GET", Path: "/api/witmoot/x"}, {Method: "GET", Path: "/api/app-health/x"},
 	{Method: "GET", Path: "/api/weather/x"}, {Method: "GET", Path: "/api/places?q=oslo"}, {Method: "GET", Path: "/api/tasks/x"}, {Method: "GET", Path: "/api/for-you/tidings"},
+	{Method: "GET", Path: "/api/search/photos/abc/0123456789abcdef"},
 	{Method: "GET", Path: "/api/shared-page"}, {Method: "GET", Path: "/api/shared-page/export"}, {Method: "PUT", Path: "/api/shared-page/settings"},
 	{Method: "GET", Path: "/terminal"}, {Method: "GET", Path: "/terminal/pages/home"}, {Method: "GET", Path: "/terminal/widgets/x"},
 }

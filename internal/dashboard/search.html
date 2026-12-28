@@ -1,0 +1,69 @@
+{{define "head"}}<!doctype html>
+<html lang="en" data-theme="{{.Theme}}" {{.Palette}}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Search your apps · Overlook</title>
+  <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="stylesheet" href="/static/comfyware/components.css">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/comfyware/palettes.css">
+</head>
+<body>
+  <main class="shell credential-settings app-search">
+    <p><a href="/">Back to dashboard</a></p>
+    <h1>Search your apps</h1>
+    {{if not .SignedIn}}
+    <p>Overlook can search your apps only once it asks people to sign in. Otherwise anybody who opened it could search them. <a href="/settings/apps">How to set that up</a></p>
+    {{else if not .Apps}}
+    <p>There are no apps to search yet. <a href="/settings/apps">See your apps</a></p>
+    {{else}}
+    <form class="search" role="search" action="/search">
+      <label class="sr-only" for="query">Search your apps</label>
+      <span class="search-icon" aria-hidden="true"></span>
+      <input id="query" name="q" type="search" value="{{.Query}}" placeholder="Search your apps" autocomplete="off" maxlength="100" required{{if not .Query}} autofocus{{end}}>
+      <button type="submit" class="button primary">Search</button>
+    </form>
+    {{with .Problem}}<p class="app-problem" role="alert">{{.}}</p>
+    {{else}}{{if .Held}}<p class="app-notice">Another site opened this search. Press Search to run it.</p>
+    {{else if not .Query}}<p class="help">Looks in {{names .Apps "and"}}, in what you can see there. Overlook keeps no record of what you search for.</p>{{end}}{{end}}
+    {{end}}
+    <div class="search-results">
+{{end}}
+
+{{define "group"}}<section aria-labelledby="in-{{.ID}}">
+      <h2 id="in-{{.ID}}">{{.Name}}</h2>
+      <ul>
+        {{range .Results}}<li>
+          {{if .Thumb}}<img src="{{.Thumb}}" width="72" height="72" alt="" loading="lazy">{{end}}
+          <div>
+            <a href="{{.URL}}" rel="noreferrer">{{.Title}}</a>
+            {{with .Text}}<p>{{.}}</p>{{end}}
+            <p class="help">{{.Meta}}{{if not .At.IsZero}} · {{with .Did}}{{.}} {{end}}<time datetime="{{.ISO}}">{{.Day}}</time>{{end}}</p>
+          </div>
+        </li>
+        {{end}}
+      </ul>
+      <p class="search-all"><a href="{{.All}}" rel="noreferrer">All results in {{.Name}}</a>{{with .Albums}} <a href="{{.}}" rel="noreferrer">All albums</a>{{end}}</p>
+    </section>
+{{end}}
+
+{{define "waiting"}}<p class="search-waiting help">Still waiting for {{names . "and"}}.</p>
+{{end}}
+
+{{define "end"}}<div class="search-end help">
+      {{with .By.empty}}<p>{{if $.Found}}Nothing found in {{names . "or"}}.{{else}}Nothing matches in {{names . "or"}}.{{end}}</p>{{end}}
+      {{range .By.failed}}<p>{{.Name}} did not answer.{{with .All}} <a href="{{.}}" rel="noreferrer">Search there instead</a>{{end}}</p>{{end}}
+      {{range .By.older}}<p>This version of {{.Name}} can’t be searched from here yet. <a href="{{.All}}" rel="noreferrer">Search in {{.Name}}</a></p>{{end}}
+      {{with .By.approval}}<p>You connected {{names . "and"}} before Overlook could search there. <a href="{{$.Again}}">Connect again to allow it</a></p>{{end}}
+      {{with .By.rejected}}<p>{{names . "and"}} no longer {{if eq (len .) 1}}accepts{{else}}accept{{end}} this connection. <a href="/settings/apps">Disconnect and connect again</a></p>{{end}}
+      {{with .By.unconnected}}<p>Not connected: {{names . "and"}}. <a href="/settings/apps">Your apps</a></p>{{end}}
+    </div>
+{{end}}
+
+{{define "foot"}}    </div>
+  </main>
+</body>
+</html>
+{{end}}

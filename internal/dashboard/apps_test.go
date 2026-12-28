@@ -42,6 +42,9 @@ type connectApp struct {
 	// forYou answers what waits for the member. Without it the app is a
 	// release that has no such list.
 	forYou http.HandlerFunc
+	// search answers searches and thumbnails; without it the app is a
+	// release that cannot be searched.
+	search http.HandlerFunc
 }
 
 func newConnectApp(t *testing.T, id string) *connectApp {
@@ -86,7 +89,7 @@ func newConnectApp(t *testing.T, id string) *connectApp {
 		a.mu.Lock()
 		down := a.down
 		held := a.keys[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
-		scopes, reading, forYou := a.scopes, a.reading, a.forYou
+		scopes, reading, forYou, search := a.scopes, a.reading, a.forYou, a.search
 		a.mu.Unlock()
 		if reading != nil && r.URL.Path == "/api/v1/reading-shelf" {
 			reading()
@@ -100,7 +103,9 @@ func newConnectApp(t *testing.T, id string) *connectApp {
 			w.WriteHeader(http.StatusUnauthorized)
 		case r.URL.Path == "/api/v1/for-you" && forYou != nil:
 			forYou(w, r)
-		case r.URL.Path == "/api/v1/for-you" && id == "tidings":
+		case search != nil && (r.URL.Path == "/api/v1/search" || strings.HasPrefix(r.URL.Path, "/f/")):
+			search(w, r)
+		case (r.URL.Path == "/api/v1/for-you" || r.URL.Path == "/api/v1/search") && id == "tidings":
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 		case r.URL.Path == "/api/v1/me":
 			sendJSON(w, http.StatusOK, map[string]any{"username": "alex", "scopes": scopes})

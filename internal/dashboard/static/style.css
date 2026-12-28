@@ -561,6 +561,20 @@ dialog::backdrop { background: #0c172aaa; }
 .app-actions { display: grid; justify-items: end; align-content: start; gap: .4rem; }
 .app-actions details { text-align: end; }
 .app-actions summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
+.app-search .search { display: flex; margin-block: 1rem; }
+.search-results section { margin-top: 1.6rem; }
+.search-results h2 { font-size: 1.08rem; }
+.search-results ul { list-style: none; padding: 0; margin-block: .4rem; }
+.search-results li { display: flex; gap: .8rem; padding-block: .7rem; border-top: 1px solid var(--line); }
+.search-results li > div { min-width: 0; overflow-wrap: anywhere; }
+.search-results li p { margin: .15rem 0 0; }
+.search-results img { flex: none; object-fit: cover; border-radius: .4rem; background: var(--soft); }
+.search-all { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; margin: .3rem 0 0; }
+.search-end { margin-top: 1.6rem; }
+.search-end p { margin-block: .4rem; }
+/* The page adds each app as it answers, so this shows only until the next.
+   Browsers do not match :last-child in a page that is still arriving. */
+.search-waiting:has(+ *) { display: none; }
 .app-notice, .app-problem { padding: .65rem .85rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--soft); }
 .app-problem { border-color: var(--danger); }
 

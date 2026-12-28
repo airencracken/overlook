@@ -30,6 +30,16 @@ Tidings and Songstead connections made earlier were approved for less, so
 Today asks you to connect those again. Witmoot mentions move there from
 **Replies waiting**. See [Today](../README.md#today) for when each one leaves.
 
+**Search your apps** looks in every app you connected at once: photos and
+albums, conversations, posts, songs and stories, a few from each, linked to
+the exact place. Choose **Your apps** in the search box or open `/search`.
+Web search stays the default. A slow or failing app does not hold up the
+others. It needs the next release of each app. Tidings, Songstead, Witmoot
+and Imvault connections made earlier were approved for less, so connect those
+once more; Folkweave needs nothing. Searches are never logged or kept. See
+[Search your apps](../README.md#search-your-apps) for what your browser and a
+reverse proxy may still record.
+
 Tidings, Imvault, Folkweave, Songstead and Witmoot widgets also refresh when
 you come back. On a phone, content starts higher on the screen.
 

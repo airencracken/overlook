@@ -115,7 +115,7 @@ type forYouItem struct {
 	URL   string    `json:"url"`
 }
 
-// forYouClient is an app's client as far as this list needs it.
+// forYouClient is an app's client as far as this list and search need it.
 type forYouClient struct {
 	app    string
 	base   *url.URL
@@ -123,14 +123,17 @@ type forYouClient struct {
 	reads  *singleflight.Group
 }
 
-// forYouClient finds the client and the account's key for app.
-func (a *appSet) forYouClient(ctx context.Context, account, app string) (forYouClient, string, error) {
+// appClient finds the client and the account's key for app.
+func (a *appSet) appClient(ctx context.Context, account, app string) (forYouClient, string, error) {
 	conn, err := a.connection(ctx, account, app)
 	if err != nil {
 		return forYouClient{}, "", err
 	}
 	if app == "tidings" {
 		return forYouClient{app, a.tidings.base, a.tidings.client, &a.tidings.reads}, conn.key, nil
+	}
+	if app == "imvault" {
+		return forYouClient{app, a.imvault.base, a.imvault.client, &a.imvault.reads}, conn.key, nil
 	}
 	hub := a.hubs.client(app)
 	return forYouClient{app, hub.base, hub.client, &hub.reads}, conn.key, nil
@@ -240,7 +243,7 @@ func (s *Service) forYou(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, http.StatusNotFound, map[string]string{"error": "That app lists nothing here."})
 		return
 	}
-	client, key, err := s.apps().forYouClient(r.Context(), account, app)
+	client, key, err := s.apps().appClient(r.Context(), account, app)
 	if errors.Is(err, errHubNotConnected) {
 		sendJSON(w, http.StatusNotFound, map[string]string{"error": "Connect " + appName(app) + " in Settings first."})
 		return
