@@ -2542,5 +2542,133 @@
     "after": "&& len(s.apps().searchable()) >= 0",
     "package": "./internal/dashboard",
     "run": "^TestSearchChoiceInTheSearchBox$"
+  },
+  {
+    "name": "any one word is enough on the dashboard",
+    "file": "internal/dashboard/own_search.go",
+    "before": "return !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(all, word) })",
+    "after": "return slices.ContainsFunc(words, func(word string) bool { return strings.Contains(all, word) })",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchFindsYourOwnPlans$"
+  },
+  {
+    "name": "curly apostrophes are not matched",
+    "file": "internal/dashboard/own_search.go",
+    "before": "\"’\", \"'\", ",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchFindsYourOwnPlans$"
+  },
+  {
+    "name": "own dates show no time",
+    "file": "internal/dashboard/own_search.go",
+    "before": "\tif entry.StartsAt != nil {\n\t\tm.When",
+    "after": "\tif false {\n\t\tm.When",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchFindsYourOwnPlans$"
+  },
+  {
+    "name": "a past countdown is found",
+    "file": "internal/dashboard/own_search.go",
+    "before": " && widget.Date >= pageDay(page, now).Format(time.DateOnly)",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestOwnSearchSkipsAPastCountdown$"
+  },
+  {
+    "name": "done items come before things to do",
+    "file": "internal/dashboard/own_search.go",
+    "before": "m.rank = 2",
+    "after": "m.rank = 0",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchFindsYourOwnPlans$"
+  },
+  {
+    "name": "own matches are not limited",
+    "file": "internal/dashboard/own_search.go",
+    "before": "if len(results) == searchLimit {",
+    "after": "if false {",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchFindsYourOwnPlans$"
+  },
+  {
+    "name": "one date on two pages is shown twice",
+    "file": "internal/dashboard/own_search.go",
+    "before": "if m.at != \"\" && seen[key] || ",
+    "after": "if ",
+    "package": "./internal/dashboard",
+    "run": "^TestOwnResultsProperty$"
+  },
+  {
+    "name": "a slow calendar has no time limit",
+    "file": "internal/dashboard/own_search.go",
+    "before": "context.WithTimeout(ctx, s.searchTime)",
+    "after": "context.WithTimeout(ctx, time.Hour)",
+    "package": "./internal/dashboard",
+    "run": "^TestOwnSearchWithCalendarsThatDoNotAnswer$"
+  },
+  {
+    "name": "an unread calendar is not mentioned",
+    "file": "internal/dashboard/own_search.go",
+    "before": "missed[source.Label] = true",
+    "after": "missed[source.Label] = false || true; delete(missed, source.Label)",
+    "package": "./internal/dashboard",
+    "run": "^TestOwnSearchWithCalendarsThatDoNotAnswer$"
+  },
+  {
+    "name": "the shared page is searched as the home page",
+    "file": "internal/dashboard/own_search.go",
+    "before": "\tif page.shared {\n\t\treturn",
+    "after": "\tif false {\n\t\treturn",
+    "package": "./internal/dashboard",
+    "run": "^TestOwnSearchIsPrivate$"
+  },
+  {
+    "name": "a yearly date is searched only as far as the widget lists",
+    "file": "internal/dashboard/own_search.go",
+    "before": "searchHorizon = 2 * 366",
+    "after": "searchHorizon = calendarHorizonDays",
+    "package": "./internal/dashboard",
+    "run": "^TestSearchFindsYourOwnPlans$"
+  },
+  {
+    "name": "yesterday's event is found",
+    "file": "internal/dashboard/own_search.go",
+    "before": " && entry.Date >= today.Format(time.DateOnly)",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestCalendarFind$"
+  },
+  {
+    "name": "a renamed day is found by the old name",
+    "file": "internal/dashboard/own_search.go",
+    "before": " && hasWords(words, entry.Label) {\n\t\t\t\tfound",
+    "after": " {\n\t\t\t\tfound",
+    "package": "./internal/dashboard",
+    "run": "^TestCalendarFind$"
+  },
+  {
+    "name": "events without IDs run together",
+    "file": "internal/dashboard/own_search.go",
+    "before": "uid = \"\\x00\" + strings.Repeat(\"x\", i) // its own event",
+    "after": "uid = \"none\" + strings.Repeat(\"x\", 0*i)",
+    "package": "./internal/dashboard",
+    "run": "^TestCalendarFind$"
+  },
+  {
+    "name": "calendar expansion is not bounded",
+    "file": "internal/dashboard/own_search.go",
+    "before": "tried > maxSearchSeries || ctx.Err() != nil",
+    "after": "ctx.Err() != nil",
+    "package": "./internal/dashboard",
+    "run": "^TestCalendarFindIsBounded$"
+  },
+  {
+    "name": "a canceled event is shown",
+    "file": "internal/dashboard/calendar_ical.go",
+    "before": "if event.Status() == \"CANCELLED\" {",
+    "after": "if false {",
+    "package": "./internal/dashboard",
+    "run": "^TestCalendarFind$"
   }
 ]

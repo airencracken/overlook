@@ -138,24 +138,11 @@ func (d *calendarDocument) upcoming(today time.Time, zone *time.Location) ([]age
 			partial = true
 			continue
 		}
-		event := ical.Item{Component: occurrence.Component, Calendar: d.calendar}
-		if event.Status() == "CANCELLED" {
+		entry, ok := d.entry(occurrence, floating, zone)
+		if !ok || entry.Date < start || entry.Date >= end {
 			continue
 		}
-		date := occurrence.Start.Date.String()
-		var startsAt *time.Time
-		if !occurrence.Start.IsDate {
-			local := occurrence.Start.In(floating).In(zone)
-			date, startsAt = local.Format(time.DateOnly), &local
-		}
-		if date < start || date >= end {
-			continue
-		}
-		label := plaintext.Line(terminalText(event.Summary(), false), 160)
-		if label == "" {
-			label = "Untitled event"
-		}
-		entries = append(entries, agendaEntry{AgendaEvent: AgendaEvent{Label: label, Date: date}, StartsAt: startsAt})
+		entries = append(entries, entry)
 		// Only the first 40 aggregate dates are displayed. These come in
 		// chronological order apart from small differences between zones.
 		if len(entries) >= 128 {
@@ -163,4 +150,24 @@ func (d *calendarDocument) upcoming(today time.Time, zone *time.Location) ([]age
 		}
 	}
 	return entries, partial
+}
+
+// entry is an occurrence as a widget shows it, in the widget's zone, unless it
+// was canceled.
+func (d *calendarDocument) entry(occurrence ical.Occurrence, floating, zone *time.Location) (agendaEntry, bool) {
+	event := ical.Item{Component: occurrence.Component, Calendar: d.calendar}
+	if event.Status() == "CANCELLED" {
+		return agendaEntry{}, false
+	}
+	date := occurrence.Start.Date.String()
+	var startsAt *time.Time
+	if !occurrence.Start.IsDate {
+		local := occurrence.Start.In(floating).In(zone)
+		date, startsAt = local.Format(time.DateOnly), &local
+	}
+	label := plaintext.Line(terminalText(event.Summary(), false), 160)
+	if label == "" {
+		label = "Untitled event"
+	}
+	return agendaEntry{AgendaEvent: AgendaEvent{Label: label, Date: date}, StartsAt: startsAt}, true
 }

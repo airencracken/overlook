@@ -347,6 +347,26 @@ try {
   await guest.getByText('Not connected: Tidings, Imvault, Witmoot, Folkweave and Songstead.').waitFor();
   assert.equal(await guest.locator('.search-results li').count(), 0);
 
+  // The dashboard's own dates and to-dos are found too, and lead to their page.
+  const dashboard = await (await page.request.get(`${origin}/api/dashboard`)).json();
+  dashboard.pages[0].widgets.push(
+    { id: 'own-dates', kind: 'agenda', title: 'Upcoming dates', timeZone: 'UTC', events: [{ label: 'Mum’s birthday', date: '1961-06-14', yearly: true }] },
+    { id: 'own-list', kind: 'tasks', title: 'Checklist', tasks: [{ text: 'Wrap Mum’s present', done: false }, { text: 'Post Mum’s card', done: true }] });
+  assert.equal((await page.request.put(`${origin}/api/dashboard`, { data: dashboard, headers: { 'X-Dashboard-Request': '1', Origin: origin } })).status(), 200);
+  for (const [width, name] of [[390, 'search-own-phone'], [1280, 'search-own']]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`${origin}/search?q=${encodeURIComponent("mum's")}`);
+    const own = page.getByRole('region', { name: 'Your dashboard' });
+    assert.deepEqual(await own.getByRole('link').allInnerTexts(), ['Mum’s birthday', 'Wrap Mum’s present', 'Post Mum’s card']);
+    assert.match(await own.getByRole('listitem').first().innerText(), /Upcoming dates on Home · \w{3}, Jun 14, 20\d\d/);
+    await own.getByText('Done, in Checklist on Home', { exact: true }).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page scrolls sideways');
+    await accessible(page);
+    await shot(page, name);
+  }
+  await page.getByRole('link', { name: 'Mum’s birthday' }).click();
+  await page.getByRole('heading', { name: 'Upcoming dates' }).waitFor();
+
   // Without JavaScript the dashboard links to a search that works.
   const plain = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() });
   const still = await plain.newPage();
@@ -358,7 +378,7 @@ try {
   assert.equal(await still.locator('.search-results li').count(), 7);
   await still.getByRole('searchbox', { name: 'Search your apps' }).fill('zebra');
   await still.getByRole('searchbox', { name: 'Search your apps' }).press('Enter');
-  await still.getByText('Nothing matches in Tidings, Imvault, Witmoot, Folkweave or Songstead.').waitFor();
+  await still.getByText('Nothing matches in your dashboard, Tidings, Imvault, Witmoot, Folkweave or Songstead.').waitFor();
   await plain.close();
 
   // Disconnecting ends the key in the app too.
