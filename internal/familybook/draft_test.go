@@ -376,7 +376,8 @@ func TestCrowdedCountsEveryListTogether(t *testing.T) {
 	}{
 		"many small lists": {nested, true}, "deep": {strings.Repeat("[", 60), true},
 		"commas in text": {`["` + strings.Repeat(`,\"[`, maxListed+1) + `"]`, false}, "ends in a slash": {`["\`, false},
-		"closed too often": {"]]}}", false}, "one list": {"[" + strings.Repeat("1,", maxListed) + "1]", false}, "one more": {"[" + strings.Repeat("1,", maxListed+1) + "1]", true},
+		"one field repeated": {"{" + strings.Repeat(`"photos":[{}],`, maxListed+1) + `"a":1}`, true},
+		"closed too often":   {"]]}}", false}, "one list": {"[" + strings.Repeat("1,", maxListed-1) + "1]", false}, "one more": {"[" + strings.Repeat("1,", maxListed) + "1]", true},
 	} {
 		if got := crowded([]byte(c.raw)); got != c.want {
 			t.Errorf("%s: %v", name, got)
@@ -394,6 +395,12 @@ func TestCrowdedCountsEveryListTogether(t *testing.T) {
 		}
 		if _, err := Read(bytes.NewReader(out.Bytes()), int64(out.Len()), time.UTC); !errors.Is(err, errTooMany) {
 			t.Errorf("%s: %v", file, err)
+		}
+	}
+	var twice list[int]
+	for range 2 {
+		if err := twice.UnmarshalJSON([]byte("[1,2]")); err != nil || len(twice) != 2 {
+			t.Errorf("a repeated list added up: %v %v", twice, err)
 		}
 	}
 	if _, err := Read(strings.NewReader(nested), int64(len(nested)), time.UTC); !errors.Is(err, errTooMany) {
