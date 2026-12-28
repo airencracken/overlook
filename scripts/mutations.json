@@ -2374,5 +2374,13 @@
     "after": "\tif busy && false {",
     "package": "./internal/familybook",
     "run": "^TestAStalledUploadHoldsUpNobodyElse$"
+  },
+  {
+    "name": "all lists in an export share one limit",
+    "file": "internal/familybook/read.go",
+    "before": "if listed++; listed > maxListed {",
+    "after": "if listed++; listed < 0 {",
+    "package": "./internal/familybook",
+    "run": "^TestCrowdedCountsEveryListTogether$"
   }
 ]
