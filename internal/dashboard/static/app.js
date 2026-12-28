@@ -726,7 +726,7 @@ async function refreshShared() {
 
 function updateSearchLabel() {
   const option = searchTarget.selectedOptions[0];
-  const label = option.dataset.url ? `Search ${option.textContent}` : 'Search the web';
+  const label = option.dataset.label ?? `Search ${option.textContent}`;
   $('query-label').textContent = label;
   $('query').placeholder = label;
 }
@@ -739,7 +739,7 @@ $('search').addEventListener('submit', (event) => {
   if (!query) return;
   const appURL = searchTarget?.selectedOptions[0]?.dataset.url;
   if (appURL) {
-    const destination = new URL(appURL);
+    const destination = new URL(appURL, location.origin);
     destination.searchParams.set('q', query);
     location.assign(destination.href);
     return;

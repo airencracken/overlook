@@ -35,11 +35,21 @@ Once sign-in is on, Overlook opens on **Today**: what people sent or said to you
 - a comment on a song once you comment after it, or after a week, since Songstead does not record which comments you have read;
 - a mention once you have read it in Witmoot.
 
-Apart from mentions, anything older than two weeks leaves too, and waits only in its app. A story listed here is not repeated under unread stories, nor a conversation where the mention is all that is unread. This needs app releases that offer the list; older ones are left out. A Tidings or Songstead connection made before then was approved for less, so Today asks you to connect again.
+Apart from mentions, anything older than two weeks leaves too, and waits only in its app. A story listed here is not repeated under unread stories, nor a conversation where the mention is all that is unread. This needs app releases that offer the list; older ones are left out. A Tidings or Songstead connection made before then was approved for less, so Today asks you to connect again; that covers [searching](#search-your-apps) too.
 
 Today brings itself up to date when you come back to it after a minute, and every five minutes while it is open. Stories and posts that arrived since your last visit say **New**. A visit ends after half an hour away. Overlook keeps only two times for this, when each account last opened Today and when the visit before that ended.
 
 Without sign-in, Overlook opens on your first page as before, because no app can connect.
+
+## Search your apps
+
+Search once and see what matches in every app you connected: photos and albums in Imvault, conversations in Witmoot, posts in Folkweave, songs and comments in Songstead, and stories in Tidings. Choose **Your apps** in the search box, or open `/search`, which works without JavaScript and can be bookmarked. Web search stays the default.
+
+Overlook asks each app with your own key, and each app answers with what its own search page would show you. You get up to five matches from each, linked to the exact place, and a link to all results in that app. Witmoot also looks through what posts say, but shows only the conversation. An app gets three seconds. The others show without waiting for it, and one that fails gets a single line.
+
+This needs app releases that can be searched. For an older one, Overlook links to that app’s own search page. Connections to Tidings, Songstead, Witmoot and Imvault made before then were approved for less, so Overlook asks you to connect those again.
+
+Nothing is sent while you type. Overlook never logs or keeps what you search for, and neither do the apps. The words are in the page’s address, so they stay in your browser’s history, and a reverse proxy in front of Overlook or an app may write them to its access log. To avoid that, leave the query string out of the proxy’s log format; in nginx, log `$uri` instead of `$request`.
 
 ## Day view
 
@@ -197,7 +207,7 @@ Each user can change or turn off these providers in **Settings → Connector pro
 
 Add one Weather widget per place to see several forecasts on the same page. Each card has its own location and temperature units.
 
-When your apps include Imvault or Tidings, use **Search in** to search your Imvault gallery or look up stories in Tidings. The shortcuts below the search box open Imvault albums and saved Tidings stories. These links open the configured app in your browser using your session there. Sign in to that app before searching.
+When your apps include Imvault or Tidings, use **Search in** to open a search in your Imvault gallery or look up stories in Tidings. The shortcuts below the search box open Imvault albums and saved Tidings stories. These links open the configured app in your browser using your session there. Sign in to that app before searching.
 
 ### Connect your apps
 

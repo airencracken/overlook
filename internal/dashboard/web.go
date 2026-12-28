@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/airencracken/comfylib/connect"
 	"github.com/airencracken/comfylib/suite"
@@ -28,7 +29,7 @@ import (
 	"github.com/airencracken/overlook/internal/familybook"
 )
 
-//go:embed index.html login.html join.html ask.html invitations.html credentials.html calendars.html imvault.html hub.html apps.html book.html static/*
+//go:embed index.html login.html join.html ask.html invitations.html credentials.html calendars.html imvault.html hub.html apps.html book.html search.html static/*
 var assets embed.FS
 
 type Config struct {
@@ -81,6 +82,9 @@ type Service struct {
 	sharedSignIn bool
 	password     [sha256.Size]byte
 	protected    bool
+	// How long a search gives each app, and all of them before the page
+	// shows what it has.
+	searchTime, searchPause time.Duration
 }
 
 func (s *Service) apps() *appSet { return s.live.Load() }
@@ -115,6 +119,7 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 		flows:        connect.Flows{PlainHTTP: config.PlainHTTP},
 		connect:      connect.Client{PlainHTTP: config.PlainHTTP},
 		plain:        config.PlainHTTP,
+		searchTime:   searchTime, searchPause: searchPause,
 	}
 	if s.addresses != nil {
 		s.addresses.plain = config.PlainHTTP
@@ -139,6 +144,8 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 	mux.HandleFunc("GET /api/apps", s.appStates)
 	mux.HandleFunc("POST /api/today/visit", s.todayVisit)
 	mux.HandleFunc("GET /api/for-you/{app}", s.forYou)
+	mux.HandleFunc("GET /search", s.search)
+	mux.HandleFunc("GET /api/search/photos/{id}/{version}", s.searchPhoto)
 	mux.HandleFunc("GET /terminal/pages/{page}", s.terminalHTTP)
 	mux.HandleFunc("GET /terminal/widgets/{id}", s.terminalHTTP)
 	mux.HandleFunc("GET /api/dashboard", s.dashboard)
@@ -328,6 +335,7 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 		AccountKey     string
 		JoinBadge      template.HTML
 		Book           bool
+		SearchApps     bool
 	}{
 		Theme: dashboard.Theme, Apps: s.apps().apps, AppSearches: s.apps().searches,
 		PaletteAttrs: ui.PaletteAttrs(ui.SiteDefault(dashboard.Palette, ui.Sage)),
@@ -338,6 +346,7 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 		Hubs:       s.hubIDs(user),
 		SharedPage: s.sharedMember(user),
 		Book:       s.book != nil && s.authenticatedAccountKey(user) != "",
+		SearchApps: s.canSearchApps(user),
 	}
 	if manageInvites {
 		data.JoinBadge = s.accounts.joinBadge(r.Context())

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Command apps runs stand-ins for Tidings, Witmoot, Folkweave and Songstead on
+// Command apps runs stand-ins for all five apps on
 // loopback for the browser checks. Their approval pages are comfylib's real
 // ones. It prints each address as "id url". POST /test/arrive makes something
 // new appear, and POST /test/for-you?as=MODE changes what the app answers when
-// asked what people sent its member: see forYou.
+// asked what people sent its member: see forYou. POST /test/search?as=MODE
+// does the same for searches: see search.
 package main
 
 import (
@@ -12,6 +13,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
 	"net"
 	"net/http"
 	"os"
@@ -31,11 +36,13 @@ type app struct {
 	new bool
 	// mode is how the app answers when asked what waits; see forYou.
 	mode string
+	// finds is how the app answers searches; see search.
+	finds string
 }
 
 func main() {
 	failed := make(chan error)
-	for _, id := range []string{"tidings", "witmoot", "folkweave", "songstead"} {
+	for _, id := range []string{"tidings", "witmoot", "folkweave", "songstead", "imvault"} {
 		handler, err := (&app{id: id}).handler()
 		if err != nil {
 			fail(err)
@@ -57,7 +64,7 @@ func fail(err error) {
 }
 
 func (a *app) mint(context.Context, int64, string) (string, string, error) {
-	key := token.NewPrefixed(map[string]string{"tidings": "tds", "witmoot": "wit", "folkweave": "fwk", "songstead": "sgs"}[a.id]).Full
+	key := token.NewPrefixed(map[string]string{"tidings": "tds", "witmoot": "wit", "folkweave": "fwk", "songstead": "sgs", "imvault": "imv"}[a.id]).Full
 	if a.id == "tidings" {
 		raw, _ := token.New()
 		key = "tds_" + raw
@@ -67,6 +74,9 @@ func (a *app) mint(context.Context, int64, string) (string, string, error) {
 	a.key = key
 	if a.mode == "approval" {
 		a.mode = "" // the member has now approved the list
+	}
+	if a.finds == "approval" {
+		a.finds = ""
 	}
 	return "alex", key, nil
 }
@@ -114,10 +124,24 @@ func (a *app) handler() (http.Handler, error) {
 		defer a.mu.Unlock()
 		a.mode = r.URL.Query().Get("as")
 	})
-	if a.id != "witmoot" {
+	mux.HandleFunc("POST /test/search", func(_ http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.finds = r.URL.Query().Get("as")
+	})
+	mux.HandleFunc("GET /api/v1/search", a.search)
+	if a.id == "imvault" {
+		mux.HandleFunc("GET /f/{id}/thumb", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "image/png")
+			picture := image.NewRGBA(image.Rect(0, 0, 160, 120))
+			draw.Draw(picture, picture.Bounds(), image.NewUniform(color.RGBA{R: 90, G: 140, B: 170, A: 255}), image.Point{}, draw.Src)
+			_ = png.Encode(w, picture)
+		})
+	}
+	if a.id != "witmoot" && a.id != "imvault" {
 		mux.HandleFunc("GET /api/v1/for-you", a.forYou)
 	}
-	if a.id == "folkweave" {
+	if a.id == "folkweave" || a.id == "imvault" {
 		mux.HandleFunc("GET /api/v1/me", a.read(func(*http.Request, bool) any { return map[string]any{"username": "alex", "scopes": []string{"read"}} }))
 	}
 	mux.HandleFunc("GET /api/v1/timeline", a.read(func(*http.Request, bool) any {
@@ -214,4 +238,58 @@ func (a *app) forYou(w http.ResponseWriter, r *http.Request) {
 		}
 		a.read(func(*http.Request, bool) any { return map[string]any{"items": items, "more": false} })(w, r)
 	}
+}
+
+// search answers GET /api/v1/search as the app's mode says: "older" is a
+// release that cannot be searched, "approval" a key approved for less,
+// "broken" an error, "slow" no answer in time, and "" one or two matches for
+// "lake" and nothing for other words.
+func (a *app) search(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	finds := a.finds
+	a.mu.Unlock()
+	switch finds {
+	case "older":
+		if a.id == "tidings" {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		http.NotFound(w, r)
+	case "approval":
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":"approval_needed","message":"Connect again."}`))
+	case "broken":
+		w.WriteHeader(http.StatusInternalServerError)
+	case "slow":
+		<-r.Context().Done()
+	default:
+		items := []map[string]any{}
+		if r.URL.Query().Get("q") == "lake" {
+			items = a.found()
+		}
+		a.read(func(*http.Request, bool) any { return map[string]any{"items": items, "more": true} })(w, r)
+	}
+}
+
+func (a *app) found() []map[string]any {
+	item := func(kind string, id any, text, about string) map[string]any {
+		return map[string]any{"kind": kind, "id": id, "page_id": 7, "from": "sam", "text": text, "about": about, "at": "2026-08-03T09:00:00Z"}
+	}
+	switch a.id {
+	case "tidings":
+		return []map[string]any{item("story", 7, "The path round the lake reopens after two winters of repairs.", "A new trail opens")}
+	case "witmoot":
+		conversation := item("conversation", 7, "", "Who is driving to the lake?")
+		conversation["group"] = "The kitchen table"
+		return []map[string]any{conversation}
+	case "folkweave":
+		return []map[string]any{item("post", 7, "Two days at the lake and nobody fell in. https://photos.example/s/shr_secret", ""), item("reply", 31, "The lake was <b>freezing</b>", "")}
+	case "songstead":
+		return []map[string]any{item("song", 7, "We played this all the way to the lake", "Porchlight – Demo artist")}
+	}
+	album, photo := item("album", "lake-weekend", "", "Lake weekend"), item("photo", "ab12", "Lake at dusk", "IMG_2041.jpg")
+	album["files"], photo["taken"] = 42, "2026-08-01"
+	album["thumb_url"], photo["thumb_url"] = "https://photos.example/f/ab11/thumb?v=0123456789abcdef", "https://photos.example/f/ab12/thumb?v=0123456789abcdef"
+	return []map[string]any{album, photo}
 }

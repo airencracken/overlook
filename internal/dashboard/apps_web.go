@@ -46,9 +46,11 @@ type appState struct {
 	// from its token file, so neither can be changed here.
 	Fixed     bool `json:"-"`
 	FileToken bool `json:"-"`
-	// Again offers to approve a connection made before the app could show
-	// what people send its member. Today links here with the apps that need it.
+	// Again offers to approve a connection made before the app could be
+	// searched or, in some, show what people send its member; Sent marks
+	// those. Today and Search link here with the apps that need it.
 	Again bool `json:"-"`
+	Sent  bool `json:"-"`
 	// OwnKey is where a key can be pasted instead.
 	OwnKey string `json:"-"`
 }
@@ -435,8 +437,8 @@ func (s *Service) writeApps(w http.ResponseWriter, r *http.Request, status int, 
 		again := strings.Fields(r.URL.Query().Get("again"))
 		for i := range page.Apps {
 			app := &page.Apps[i]
-			_, listed := forYouApps[app.ID]
-			app.Again = listed && app.State == "connected" && slices.Contains(again, app.ID)
+			_, app.Sent = forYouApps[app.ID]
+			app.Again = app.State == "connected" && slices.Contains(again, app.ID)
 		}
 	}
 	// Browsers apply form-action to the redirect that follows a form, and

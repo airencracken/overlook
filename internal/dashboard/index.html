@@ -58,10 +58,11 @@
         <form id="search" class="search" role="search" action="https://duckduckgo.com/">
           <label class="sr-only" id="query-label" for="query">Search the web</label>
           <span class="search-icon" aria-hidden="true"></span>
-          {{if .AppSearches}}<div class="search-scope" id="search-scope" hidden>
+          {{if or .AppSearches .SearchApps}}<div class="search-scope" id="search-scope" hidden>
             <label class="sr-only" for="search-target">Search in</label>
             <select id="search-target">
-              <option value="web">Web</option>
+              <option value="web" data-label="Search the web">Web</option>
+              {{if .SearchApps}}<option value="apps" data-label="Search your apps" data-url="/search">Your apps</option>{{end}}
               {{range .AppSearches}}<option value="{{.ID}}" data-url="{{.SearchURL}}">{{.Name}}</option>{{end}}
             </select>
           </div>{{end}}
@@ -86,7 +87,7 @@
     <p id="status" class="status" role="status" hidden></p>
     <p id="arrange-status" class="sr-only" aria-live="polite"></p>
     <section id="widgets" class="widgets" data-columns="3" aria-label="Widgets"></section>
-    <noscript><p>Enable JavaScript to display and customize your widgets.</p></noscript>
+    <noscript><p>Enable JavaScript to display and customize your widgets.{{if .SearchApps}} <a href="/search">Search your apps</a> works without it.{{end}}</p></noscript>
   </main>
 
   <dialog id="day-view" aria-labelledby="day-heading"></dialog>

@@ -46,8 +46,8 @@ try {
   const users = join(data, 'users');
   await writeFile(users, ['owner', 'guest'].map((name) => execFileSync(bin('overlook'), ['user-hash', '--password-stdin', name],
     { input: `fixture-${name}-password\n`, encoding: 'utf8' })).join(''), { mode: 0o600 });
-  const [, tidings, witmoot, folkweave, songstead] = await start(bin('browser-apps'), [], {},
-    /tidings (\S+)\nwitmoot (\S+)\nfolkweave (\S+)\nsongstead (\S+)\n/);
+  const [, tidings, witmoot, folkweave, songstead, imvault] = await start(bin('browser-apps'), [], {},
+    /tidings (\S+)\nwitmoot (\S+)\nfolkweave (\S+)\nsongstead (\S+)\nimvault (\S+)\n/);
   const [, port] = await start(bin('overlook'), ['-addr', '127.0.0.1:0', '-data-dir', data],
     { OVERLOOK_PASSWORD_FILE: '', OVERLOOK_USERS_FILE: users }, /url=http:\/\/127\.0\.0\.1:(\d+)/);
   const origin = `http://localhost:${port}`;
@@ -266,13 +266,108 @@ try {
   await guest.goto(`${origin}/settings/apps`);
   assert.equal(await guest.getByLabel('Address').count(), 0, 'a guest can add apps');
 
+  // One search looks in every connected app, chosen in the search box.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${origin}/settings/apps`);
+  await page.getByLabel('Address').fill(imvault);
+  await page.getByRole('button', { name: 'Add app' }).click();
+  await page.getByRole('button', { name: 'Connect Imvault' }).click();
+  await page.locator('input[type=password]').fill('app-password');
+  await page.getByRole('button', { name: 'Allow' }).click();
+  await page.getByRole('heading', { name: 'Today', exact: true, level: 1 }).waitFor();
+  const sent = [];
+  page.on('request', (request) => sent.push(request.url()));
+  const scope = page.getByLabel('Search in', { exact: true });
+  assert.equal(await scope.inputValue(), 'web', 'web search is not the default');
+  await scope.selectOption({ label: 'Your apps' });
+  await page.getByRole('searchbox', { name: 'Search your apps' }).fill('lake');
+  assert.equal(sent.some((address) => address.includes('lake')), false, 'typing sent the words');
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await page.waitForURL(`${origin}/search?q=lake`);
+  await page.getByRole('heading', { name: 'Search your apps', level: 1 }).waitFor();
+  assert.deepEqual(await page.getByRole('heading', { level: 2 }).allInnerTexts(), ['Tidings', 'Imvault', 'Witmoot', 'Folkweave', 'Songstead']);
+  const results = page.locator('.search-results li');
+  assert.deepEqual(await results.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href'))), [`${tidings}/story/7`,
+    `${imvault}/a/lake-weekend`, `${imvault}/f/ab12`, `${witmoot}/topics/7`, `${folkweave}/posts/7`, `${folkweave}/posts/7#reply-31`, `${songstead}/recommendations/7`]);
+  await results.getByRole('link', { name: 'The lake was <b>freezing</b>', exact: true }).waitFor();
+  await results.getByText('Started by sam in The kitchen table · last post Aug 3, 2026', { exact: true }).waitFor();
+  assert.equal((await page.content()).includes('shr_secret'), false, 'a share key reached the page');
+  assert.equal((await page.title()).includes('lake'), false, 'the title has the words');
+  assert.deepEqual(await results.locator('img').evaluateAll((images) => images.map((image) => image.complete && image.naturalWidth > 0)), [true, true]);
+  assert.equal(await page.getByRole('link', { name: 'All results in Tidings' }).getAttribute('href'), `${tidings}/?q=lake&view=search`);
+  await accessible(page);
+  await shot(page, 'search');
+  assert.ok(sent.every((address) => address.startsWith(origin)), 'the search page asked another site');
+
+  // Following a result tells the app nothing about the search.
+  const referrers = [];
+  await page.route(`${witmoot}/**`, (route) => {
+    referrers.push(route.request().headers().referer);
+    return route.fulfill({ contentType: 'text/html', body: '<title>Topic</title>' });
+  });
+  await results.getByRole('link', { name: 'Who is driving to the lake?' }).click();
+  await page.waitForURL(`${witmoot}/topics/7`);
+  assert.deepEqual(referrers, [undefined]);
+  await page.unroute(`${witmoot}/**`);
+  await page.goBack();
+
+  // Each app that cannot answer gets a line, and a slow one only waits.
+  const finds = (address, as) => fetch(`${address}/test/search?as=${as}`, { method: 'POST' }).then(({ status }) => assert.equal(status, 200));
+  await finds(tidings, 'older');
+  await finds(witmoot, 'broken');
+  await finds(songstead, 'approval');
+  await finds(imvault, 'slow');
+  const done = page.goto(`${origin}/search?q=lake`);
+  await page.getByText('Still waiting for Imvault.').waitFor();
+  assert.equal(await results.count(), 2, 'a slow app hides the others');
+  await done;
+  await page.getByText('Imvault did not answer.').waitFor();
+  assert.equal(await page.getByText('Still waiting').isVisible(), false);
+  await page.getByText('Witmoot did not answer.').waitFor();
+  await page.getByText('This version of Tidings can’t be searched from here yet.').waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Search in Tidings' }).getAttribute('href'), `${tidings}/?q=lake&view=search`);
+  await accessible(page);
+  await shot(page, 'search-problems');
+  await page.getByRole('link', { name: 'Connect again to allow it' }).click();
+  await page.getByRole('button', { name: 'Connect Songstead again' }).click();
+  await page.locator('input[type=password]').fill('app-password');
+  await page.getByRole('button', { name: 'Allow' }).click();
+  await page.getByRole('heading', { name: 'Today', exact: true, level: 1 }).waitFor();
+  for (const address of [tidings, witmoot, imvault]) await finds(address, '');
+
+  // A phone fits it, and a member sees only what their own connections find.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${origin}/search?q=lake`);
+  assert.equal(await results.count(), 7);
+  assert.ok((await page.getByRole('search').boundingBox()).height < 70, 'the search box is stacked');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page scrolls sideways');
+  await accessible(page);
+  await shot(page, 'search-phone');
+  await guest.goto(`${origin}/search?q=lake`);
+  await guest.getByText('Not connected: Tidings, Imvault, Witmoot, Folkweave and Songstead.').waitFor();
+  assert.equal(await guest.locator('.search-results li').count(), 0);
+
+  // Without JavaScript the dashboard links to a search that works.
+  const plain = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() });
+  const still = await plain.newPage();
+  await still.goto(origin);
+  await still.getByRole('link', { name: 'Search your apps' }).click();
+  await still.getByRole('searchbox', { name: 'Search your apps' }).fill('lake');
+  await still.getByRole('button', { name: 'Search', exact: true }).click();
+  await still.waitForURL(`${origin}/search?q=lake`);
+  assert.equal(await still.locator('.search-results li').count(), 7);
+  await still.getByRole('searchbox', { name: 'Search your apps' }).fill('zebra');
+  await still.getByRole('searchbox', { name: 'Search your apps' }).press('Enter');
+  await still.getByText('Nothing matches in Tidings, Imvault, Witmoot, Folkweave or Songstead.').waitFor();
+  await plain.close();
+
   // Disconnecting ends the key in the app too.
   await page.goto(`${origin}/settings/apps`);
   await page.getByRole('button', { name: 'Disconnect Tidings' }).click();
   await page.getByText('Tidings is disconnected.').waitFor();
   await page.getByRole('button', { name: 'Connect Tidings' }).waitFor();
   assert.deepEqual(errors, []);
-  console.log('Overlook connection and Today checks passed.');
+  console.log('Overlook connection, Today and search checks passed.');
 } catch (error) {
   console.error(await shown?.locator('body').innerText().catch(() => ''));
   throw error;
