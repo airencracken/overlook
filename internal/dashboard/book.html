@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en" data-theme="{{.Theme}}" {{.Palette}}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Family book · Overlook</title>
+  <link rel="stylesheet" href="/static/comfyware/components.css">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/comfyware/palettes.css">
+  <script type="module" src="/static/book.js"></script>
+</head>
+<body>
+  <main class="shell credential-settings family-book">
+    <p><a href="/">Back to dashboard</a></p>
+    <h1>{{if .Started}}{{.Book.Title}}, {{.Book.Year}}{{else}}Family book{{end}}</h1>
+    {{with .Problem}}<p class="app-problem" role="alert">{{.}}</p>{{end}}
+    {{if not .Started}}
+    <p>Make a book of one year at home. Everyone adds what they made in Imvault, Folkweave, Witmoot and Songstead, and Overlook puts it together by occasion: the trip, the birthday, the first snow. Read it here, print it, or keep it as a folder that opens without Overlook.</p>
+    <form class="fields" method="post" action="/book/start">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label>Title <input name="title" required maxlength="80" value="Our year"></label>
+      <label>Year <input name="year" type="number" required min="1900" max="9999" value="{{.Year}}"></label>
+      <label>Time zone at home <input name="timezone" required maxlength="64" value="UTC" spellcheck="false" autocomplete="off" data-own-zone></label>
+      <button class="button primary" type="submit">Start the book</button>
+    </form>
+    {{else}}
+    <p>{{.StartedBy}} started this book. Everyone who signs in to this Overlook can read it and add to it.</p>
+    {{if .Parts}}
+    <p class="book-actions"><a class="button primary" href="/book/pages/">Read the book</a> <a class="button" href="/book/pages/?edit=1">Leave things out</a> <a class="button" href="/book/download">Download</a></p>
+    {{end}}
+    <section aria-labelledby="add">
+      <h2 id="add">Add what you made</h2>
+      <p>Download your own export from an app, then choose the file here. Overlook keeps what you shared with everyone in {{.Book.Year}} and deletes the rest: private photos, deleted things, songs for one person, and anything other people made.</p>
+      <ul class="book-sources">
+        {{range .Exports}}<li><strong>{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{.Name}}</a>{{else}}{{.Name}}{{end}}</strong> <span>{{.Adds}}</span></li>{{end}}
+      </ul>
+      <form class="fields" method="post" action="/book/add" enctype="multipart/form-data" data-book-add>
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label>Your export <input name="export" type="file" required accept=".zip,.json,application/zip,application/json"></label>
+        <button class="button primary" type="submit">Add to the book</button>
+        <p role="status" data-book-status></p>
+      </form>
+    </section>
+    {{if .Parts}}
+    <section aria-labelledby="inside">
+      <h2 id="inside">In the book</h2>
+      <ul class="app-list">
+        {{range .Parts}}
+        <li>
+          <div>
+            <h3>{{.Name}}, {{.App}}</h3>
+            <p>{{if .Photos}}{{.Photos}} {{if eq .Photos 1}}photo{{else}}photos{{end}}{{end}}{{if and .Photos .Words}}, {{end}}{{if .Words}}{{.Words}} {{if eq .Words 1}}note or song{{else}}notes and songs{{end}}{{end}}</p>
+            <p class="help">Added by {{.Added}}.{{if .Private}} {{.Private}} private, deleted or other people’s {{if eq .Private 1}}thing was{{else}}things were{{end}} not kept.{{end}}</p>
+          </div>
+          {{if .Mine}}<form method="post" action="/book/remove">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="ref" value="{{.ID}}">
+            <button class="button quiet" type="submit" aria-label="Remove {{.Name}}, {{.App}}">Remove</button>
+          </form>{{end}}
+        </li>
+        {{end}}
+      </ul>
+    </section>
+    {{end}}
+    {{if .Left}}
+    <section aria-labelledby="left">
+      <h2 id="left">Left out</h2>
+      <ul class="app-list">
+        {{range .Left}}
+        <li><p>{{.What}}</p>
+          <form method="post" action="/book/put-back">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="ref" value="{{.Ref}}">
+            <button class="button quiet" type="submit" aria-label="Put back: {{.What}}">Put back</button>
+          </form>
+        </li>
+        {{end}}
+      </ul>
+    </section>
+    {{end}}
+    {{if .Starter}}
+    <details>
+      <summary>Delete this book</summary>
+      <p class="help">This deletes the book and everything people added to it here. Nothing in the other apps changes. Download it first if you want to keep it.</p>
+      <form method="post" action="/book/discard">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button class="button danger" type="submit">Delete the book</button>
+      </form>
+    </details>
+    {{end}}
+    {{end}}
+  </main>
+</body>
+</html>

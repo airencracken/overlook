@@ -47,6 +47,7 @@ type item struct {
 	title, artist string
 	file          *zip.File
 	rotation      int
+	ref           string // names the item in a draft
 }
 
 type album struct {
@@ -301,6 +302,7 @@ func readWitmoot(raw []byte) (*Export, error) {
 			Topic   string    `json:"topic_title"`
 			Body    string    `json:"body"`
 			Author  string    `json:"author"`
+			Number  int64     `json:"number"`
 			Created time.Time `json:"created_at"`
 			Removed bool      `json:"removed"`
 		} `json:"posts"`
@@ -322,17 +324,25 @@ func readWitmoot(raw []byte) (*Export, error) {
 	for _, t := range in.Topics {
 		open[t.ID] = t.Audience == "members" || t.Audience == "public"
 	}
+	hosted := map[int64]bool{}
 	for _, p := range in.Posts {
 		if p.Removed || !open[p.TopicID] || clean(p.Topic) == "" || !strings.EqualFold(p.Author, in.Account.Username) {
 			e.Private++
 			continue
 		}
+		hosted[p.TopicID] = hosted[p.TopicID] || p.Number == 1
 		if strings.TrimSpace(p.Body) != "" {
 			e.add(&item{kind: talk, at: p.Created, text: p.Body, topic: p.Topic})
 		}
 	}
+	// The export also holds events this member only answered. The event
+	// belongs to whoever wrote the first post.
 	for _, v := range in.Events {
-		if open[v.TopicID] && clean(v.Title) != "" && !v.Start.IsZero() {
+		if !hosted[v.TopicID] {
+			e.Private++
+			continue
+		}
+		if clean(v.Title) != "" && !v.Start.IsZero() {
 			e.events = append(e.events, event{title: clean(v.Title), start: v.Start})
 		}
 	}
@@ -399,17 +409,27 @@ func cut(text string, n int) string {
 	return text
 }
 
-var webLink = regexp.MustCompile(`(?i)https?://\S+`)
+// webLink also matches an address typed without https://, and secretCode the
+// keys and share codes of every Comfyware app.
+var (
+	webLink    = regexp.MustCompile(`(?i)https?://\S+|(?:(?:[\p{L}\p{N}-]+\.)+[\p{L}\p{N}-]+|localhost)(?::\d+)?/\S+`)
+	secretCode = regexp.MustCompile(`\b[a-z]{2,8}_[A-Za-z0-9-]{4,}_[A-Za-z0-9_-]{8,}`)
+)
 
 // shortLinks leaves only the site of each web address. A share link's address
 // is its key, and nobody can press a link on paper.
 func shortLinks(text string) string {
-	return webLink.ReplaceAllStringFunc(text, func(raw string) string {
+	text = webLink.ReplaceAllStringFunc(text, func(raw string) string {
 		address := strings.TrimRight(raw, ".,;:!?)]}>'\"…")
-		u, err := url.Parse(address)
+		full := address
+		if !strings.Contains(strings.ToLower(address), "://") {
+			full = "https://" + address
+		}
+		u, err := url.Parse(full)
 		if err != nil || u.Hostname() == "" {
 			return "link"
 		}
 		return u.Hostname() + raw[len(address):]
 	})
+	return secretCode.ReplaceAllString(text, "[code]")
 }

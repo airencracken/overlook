@@ -90,3 +90,11 @@ figcaption { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -we
 .songs cite { max-width: 60mm; overflow: hidden; text-overflow: ellipsis; }
 .opening .note { margin-top: 4mm; font-size: 8.5pt; font-style: italic; }
 .opening .note span::before { content: "\2014\00a0"; }
+.drop { position: absolute; z-index: 1; top: 2mm; right: 2mm; margin: 0; }
+figure, blockquote, .song, .opening .title { position: relative; }
+.drop button { font: 600 12px/1.2 system-ui, sans-serif; padding: 7px 11px; border: 1px solid #2b2620; border-radius: 6px; background: #fdf9f1; color: #2b2620; cursor: pointer; }
+.drop button:focus-visible { outline: 3px solid #b5502f; outline-offset: 2px; }
+.bar { position: fixed; z-index: 2; inset: auto 0 0; display: flex; flex-wrap: wrap; gap: 6px 24px; padding: 12px 20px; background: #2b2620; color: #fdf9f1; font: 15px/1.4 system-ui, sans-serif; }
+.bar a { color: inherit; }
+@media print { .bar, .drop { display: none; } }
+main { display: contents; }

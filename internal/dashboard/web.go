@@ -25,9 +25,10 @@ import (
 	"github.com/airencracken/comfylib/suite"
 	"github.com/airencracken/comfylib/ui"
 	"github.com/airencracken/comfylib/websearch"
+	"github.com/airencracken/overlook/internal/familybook"
 )
 
-//go:embed index.html login.html join.html ask.html invitations.html credentials.html calendars.html imvault.html hub.html apps.html static/*
+//go:embed index.html login.html join.html ask.html invitations.html credentials.html calendars.html imvault.html hub.html apps.html book.html static/*
 var assets embed.FS
 
 type Config struct {
@@ -49,6 +50,8 @@ type Config struct {
 	Hubs *Hubs
 	// Shared is the household page. It is offered only with named accounts.
 	Shared *SharedPage
+	// Book is the household's family book. It is offered only with sign-in.
+	Book *familybook.Draft
 	// PlainHTTP is OVERLOOK_HOME_HTTP: how far app connections may go
 	// without HTTPS.
 	PlainHTTP connect.PlainHTTP
@@ -66,6 +69,7 @@ type Service struct {
 	calendarConnections *CalendarConnections
 	shared              *SharedPage
 	connectors          *connectorService
+	book                *familybook.Draft
 	taskSources         []TaskSource
 	addresses           *AppAddresses
 	live                atomic.Pointer[appSet]
@@ -103,6 +107,7 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 		feeds: newFeeds(), calendars: newCalendarFeeds(), connectors: connectors,
 		calendarConnections: config.Calendars,
 		shared:              config.Shared,
+		book:                config.Book,
 		password:            sha256.Sum256([]byte(config.Password)), protected: config.Password != "",
 		sharedSignIn: config.Accounts != nil && config.Accounts.sharedSignInEnabled(),
 		taskSources:  config.TaskSources,
@@ -117,6 +122,9 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 	s.live.Store(newAppSet(config.Apps, config.Tidings, config.Imvault, config.Hubs))
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.home)
+	if s.book != nil {
+		s.registerBook(mux)
+	}
 	mux.HandleFunc("GET /terminal", s.terminalHTTP)
 	mux.HandleFunc("GET /terminal/index", s.terminalHTTP)
 	mux.HandleFunc("GET /settings/terminal", s.credentialSettings)
@@ -318,6 +326,7 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 		SharedPage     bool
 		AccountKey     string
 		JoinBadge      template.HTML
+		Book           bool
 	}{
 		Theme: dashboard.Theme, Apps: s.apps().apps, AppSearches: s.apps().searches,
 		PaletteAttrs: ui.PaletteAttrs(ui.SiteDefault(dashboard.Palette, ui.Sage)),
@@ -327,6 +336,7 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 		Imvault:    s.apps().imvault != nil && s.authenticatedAccountKey(user) != "",
 		Hubs:       s.hubIDs(user),
 		SharedPage: s.sharedMember(user),
+		Book:       s.book != nil && s.authenticatedAccountKey(user) != "",
 	}
 	if manageInvites {
 		data.JoinBadge = s.accounts.joinBadge(r.Context())

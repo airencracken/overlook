@@ -5,7 +5,9 @@ package familybook
 import (
 	"errors"
 	"fmt"
+	"html/template"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,6 +18,8 @@ type Options struct {
 	Title string
 	Year  int
 	Zone  *time.Location
+	// without holds the refs of items somebody left out.
+	without map[string]bool
 }
 
 const (
@@ -42,8 +46,9 @@ type page struct {
 }
 
 type figure struct {
-	Src, Caption, Who string
-	item              *item
+	Src, Caption, Who, Ref string
+	Drop                   template.HTML
+	item                   *item
 }
 
 type saying struct {
@@ -51,7 +56,25 @@ type saying struct {
 	Topic, Text          string
 	Title, Artist        string
 	Who, When, Continued string
+	Ref                  string
+	Drop                 template.HTML
 	lines                int
+}
+
+// Editing shows the book inside Overlook, with a way to leave things out.
+type Editing struct {
+	On   bool
+	CSRF string
+	may  func(ref string) bool
+}
+
+func (e *Editing) drop(ref string, page int) template.HTML {
+	if e == nil || !e.On || ref == "" || !e.may(ref) {
+		return ""
+	}
+	// #nosec G203 -- both values are escaped.
+	return template.HTML(`<form class="drop" method="post" action="/book/leave-out"><input type="hidden" name="csrf" value="` +
+		template.HTMLEscapeString(e.CSRF) + `"><button name="ref" value="` + template.HTMLEscapeString(ref) + `">Leave out</button><input type="hidden" name="page" value="` + strconv.Itoa(page) + `"></form>`)
 }
 
 type entryLine struct {
@@ -72,6 +95,7 @@ type book struct {
 	Year   int
 	Pages  []*page
 	photos []*figure
+	Edit   *Editing
 	// Omitted counts photos of an occasion left out so it stays readable.
 	Omitted int
 }
@@ -83,10 +107,17 @@ type builder struct {
 	contents []entryLine
 }
 
+func (o Options) valid() error {
+	if clean(o.Title) == "" || utf8.RuneCountInString(o.Title) > 80 || o.Year < 1900 || o.Year > 9999 || o.Zone == nil {
+		return errors.New("give the book a title of up to 80 characters and a year")
+	}
+	return nil
+}
+
 // compose lays out the whole book.
 func compose(exports []*Export, o Options) (*book, error) {
-	if strings.TrimSpace(o.Title) == "" || utf8.RuneCountInString(o.Title) > 80 || o.Year < 1900 || o.Year > 9999 || o.Zone == nil {
-		return nil, errors.New("give the book a title of up to 80 characters and a year")
+	if err := o.valid(); err != nil {
+		return nil, err
 	}
 	b := &builder{book: book{Title: clean(o.Title), Year: o.Year}, zone: o.Zone, names: map[string]string{}}
 	var items []*item
@@ -101,7 +132,7 @@ func compose(exports []*Export, o Options) (*book, error) {
 			b.names[e.Username] = e.Name
 		}
 		for _, i := range e.items {
-			if i.at.In(o.Zone).Year() == o.Year {
+			if i.at.In(o.Zone).Year() == o.Year && !o.without[i.ref] {
 				items = append(items, i)
 			}
 		}
@@ -146,7 +177,7 @@ func (b *builder) add(p *page) *page {
 }
 
 func (b *builder) figure(i *item) *figure {
-	f := &figure{Caption: cut(strings.ReplaceAll(i.text, "\n", " "), captionRunes), Who: b.names[i.who], item: i}
+	f := &figure{Caption: cut(strings.ReplaceAll(i.text, "\n", " "), captionRunes), Who: b.names[i.who], Ref: i.ref, item: i}
 	b.photos = append(b.photos, f)
 	return f
 }
@@ -283,7 +314,7 @@ func (b *builder) sayings(items []*item) []saying {
 			continue
 		}
 		base := saying{Song: i.kind == song, Topic: cut(i.topic, 120), Title: cut(i.title, 90), Artist: cut(i.artist, 90),
-			Who: b.names[i.who], When: i.at.In(b.zone).Format("January 2")}
+			Who: b.names[i.who], When: i.at.In(b.zone).Format("January 2"), Ref: i.ref}
 		if base.Song {
 			base.Text = cut(strings.ReplaceAll(i.text, "\n", " "), 280)
 			base.lines = 5 + len(wrap(base.Text, 62))

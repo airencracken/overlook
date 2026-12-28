@@ -194,6 +194,12 @@ func run() error {
 	}
 	if config.Accounts != nil || secret != "" {
 		config.Calendars = settings.CalendarConnections()
+		config.Book, err = dashboard.OpenFamilyBook(*data)
+		if err != nil {
+			// The dashboard still works without it.
+			slog.Error("the family book is unavailable", "error", err)
+			config.Book = nil
+		}
 		// Connections are personal, so apps connect only with sign-in.
 		config.Addresses = settings.AppAddresses(apps, tidingsTokens)
 	}

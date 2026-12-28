@@ -3,6 +3,7 @@
 package familybook
 
 import (
+	"bytes"
 	"context"
 	"embed"
 	"errors"
@@ -59,6 +60,21 @@ func (b *book) write(ctx context.Context, dir string) (Result, error) {
 	if err := out.Mkdir("photos", 0o700); err != nil {
 		return Result{}, err
 	}
+	return b.save(ctx, printed, func(name string, data []byte) error { return out.WriteFile(name, data, 0o600) })
+}
+
+// printed reads an item's photo and makes it ready for the book.
+func printed(i *item) ([]byte, error) {
+	data, err := entry(i.file, maxPhotoBytes)
+	if err != nil {
+		return nil, err
+	}
+	data, _, err = prepare(data, i.rotation)
+	return data, err
+}
+
+// save hands every file of the book to put, the page last.
+func (b *book) save(ctx context.Context, picture func(*item) ([]byte, error), put func(name string, data []byte) error) (Result, error) {
 	result := Result{Pages: len(b.Pages), Omitted: b.Omitted}
 	done := map[*item]string{}
 	for _, f := range b.photos {
@@ -67,13 +83,9 @@ func (b *book) write(ctx context.Context, dir string) (Result, error) {
 		}
 		src, tried := done[f.item]
 		if !tried {
-			data, err := entry(f.item.file, maxPhotoBytes)
-			if err == nil {
-				data, _, err = prepare(data, f.item.rotation)
-			}
-			if err == nil {
+			if data, err := picture(f.item); err == nil {
 				src = fmt.Sprintf("photos/%04d.jpg", result.Photos+1)
-				if err := out.WriteFile(src, data, 0o600); err != nil {
+				if err := put(src, data); err != nil {
 					return Result{}, err
 				}
 				result.Photos++
@@ -84,16 +96,21 @@ func (b *book) write(ctx context.Context, dir string) (Result, error) {
 		}
 		f.Src = src
 	}
+	if err := put("book.css", Style()); err != nil {
+		return Result{}, err
+	}
+	var page bytes.Buffer
+	if err := bookPage.Execute(&page, b); err != nil {
+		return Result{}, err
+	}
+	return result, put("index.html", page.Bytes())
+}
+
+// Style is the book's stylesheet.
+func Style() []byte {
 	style, err := assets.ReadFile("book.css")
 	if err != nil {
-		return Result{}, err
+		panic(err) // it is compiled in
 	}
-	if err := out.WriteFile("book.css", style, 0o600); err != nil {
-		return Result{}, err
-	}
-	file, err := out.Create("index.html")
-	if err != nil {
-		return Result{}, err
-	}
-	return result, errors.Join(bookPage.Execute(file, b), file.Close())
+	return style
 }

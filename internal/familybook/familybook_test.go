@@ -178,9 +178,12 @@ func TestOnlyWhatTheOwnerMadeAndSharedIsRead(t *testing.T) {
 		shot("t", "2026-05-01T10:04:00", m{"description": "SECRET trashed", "trashed_at": "2026-06-01T00:00:00Z"}),
 	}, []m{{"title": "SECRET album", "visibility": "private", "file_ids": []string{"ok"}}})
 	wm := read(t, zipped(t, "manifest.json", m{"format": "witmoot-account-export", "account": m{"username": "eli"},
-		"topics": []m{{"id": 1, "audience": "members"}, {"id": 2, "audience": "owners"}},
+		"topics": []m{{"id": 1, "audience": "members"}, {"id": 2, "audience": "owners"}, {"id": 3, "audience": "members"}, {"id": 4, "audience": "members"}},
+		"events": []m{{"topic_id": 4, "topic_title": "SECRET event of somebody else", "starts_at": "2026-05-01T08:00:00Z"}, {"topic_id": 3, "topic_title": "yes hosted", "starts_at": "2026-05-01T12:00:00Z"}},
 		"drafts": []m{{"body": "SECRET draft"}},
 		"posts": []m{
+			{"topic_id": 3, "topic_title": "yes hosted", "body": "come along", "number": 1, "author": "eli", "created_at": "2026-05-01T09:30:00Z"},
+			{"topic_id": 4, "topic_title": "Answered", "body": "count me in", "number": 2, "author": "eli", "created_at": "2026-05-01T12:10:00Z"},
 			{"topic_id": 1, "topic_title": "Open", "body": "yes forum", "author": "Eli", "created_at": "2026-05-01T12:00:00Z"},
 			{"topic_id": 1, "topic_title": "Open", "body": "SECRET of somebody else", "author": "sam", "created_at": "2026-05-01T12:00:00Z"},
 			{"topic_id": 1, "topic_title": "Open", "body": "SECRET removed", "removed": true, "author": "eli", "created_at": "2026-05-01T12:00:00Z"},
@@ -194,14 +197,14 @@ func TestOnlyWhatTheOwnerMadeAndSharedIsRead(t *testing.T) {
 		song("yes song", `,"PersonalNote":"SECRET note"`), song("SECRET to one", `,"RecipientID":4`), song("SECRET to a group", `,"GroupID":2`),
 		`{"SenderID":4,"RecipientID":3,"Title":"SECRET sent to me","CreatedAt":1777636800}`,
 		`{"SenderID":4,"Title":"SECRET somebody else shared","CreatedAt":1777636800}`}, ",")+`]}`))
-	if im.Private != 4 || wm.Private != 4 || ss.Private != 4 {
+	if im.Private != 4 || wm.Private != 5 || ss.Private != 4 {
 		t.Errorf("left out %d, %d and %d", im.Private, wm.Private, ss.Private)
 	}
 	_, page, _ := write(t, []*Export{im, wm, ss}, Options{})
 	if strings.Contains(page, "SECRET") {
 		t.Errorf("something private is in the book: %s", page[strings.Index(page, "SECRET"):][:60])
 	}
-	for _, want := range []string{"yes public", "yes forum", "yes song"} {
+	for _, want := range []string{"yes public", "yes forum", "yes song", "<h2>yes hosted</h2>"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("%q is missing", want)
 		}
@@ -379,4 +382,21 @@ func FuzzWrapAndClean(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestAddressesAndCodesAreShortened(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"See https://nas.local:8080/s/abc?x=1.":             "See nas.local.",
+		"see photos.example/s/shr_abcd1234_secretsecret":    "see photos.example",
+		"HTTPS://Photos.example/share/KEY, thanks":          "Photos.example, thanks",
+		"192.168.1.20:8082/a/KEY and localhost:80/KEY":      "192.168.1.20 and localhost",
+		"use shr_abcd1234_secretsecretsecret today":         "use [code] today",
+		"and/or 1/2 at 3.30 with mr.smith, etc. snake_case": "and/or 1/2 at 3.30 with mr.smith, etc. snake_case",
+		"http://[bad": "link",
+	} {
+		if got := clean(in); got != want {
+			t.Errorf("%q became %q, want %q", in, got, want)
+		}
+	}
 }

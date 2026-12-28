@@ -27,6 +27,7 @@
           </nav>
         </details>
         {{end}}
+        {{if .Book}}<a class="button quiet" href="/book">Family book</a>{{end}}
         {{if .User.Name}}
         <details class="comfy-menu">
           <summary>{{.User.Name}}{{if .JoinBadge}} {{.JoinBadge}}{{end}}</summary>

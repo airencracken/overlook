@@ -51,6 +51,33 @@ including stories and photos once loaded. Close and reopen to refresh.
 If the apps are configured, **Link radar** and **Photo moments** under
 the main search bar open those features in Tidings and Imvault.
 
+## Family book
+
+With sign-in on, **Family book** makes a book of one year at home. Somebody
+starts it with a title and a year. Then everyone downloads their own export
+from Imvault, Folkweave, Witmoot or Songstead and adds the file. Overlook
+groups it by occasion, using events, albums and when photos were taken, and
+puts what people wrote and the songs they shared beside the photos.
+
+Read it in Overlook, print it from the browser to get a PDF, or download a
+folder that opens in any browser without Overlook or the internet.
+
+- Overlook keeps only what that member made and shared with everyone in that
+  year. Private photos, deleted things, owners' conversations, songs for one
+  person, and other people's things are not stored.
+- Everyone who signs in to this Overlook can read the book. You can leave out
+  or remove what you added; whoever started the book can do that for anything.
+- Photos in the book carry no location. Web addresses are shortened to the
+  site's name, because a share link's address is its key.
+- A long occasion shows up to 17 photos, those with a caption first.
+- The book lives in `family-book` under the data directory. An export may be
+  up to 20 GiB. A reverse proxy may allow less; in nginx, raise
+  `client_max_body_size` for `/book/add`.
+- Photos must be JPEG, PNG or GIF.
+
+`overlook book --out FOLDER EXPORT...` makes the same folder from a terminal,
+without a server. See `overlook book --help`.
+
 ## Pages for different places
 
 In **Page settings**, set a location and time zone for a trip or another city.
@@ -415,6 +442,7 @@ go build -o bin/overlook ./cmd/overlook
 npm ci --prefix scripts/browser
 npm exec --prefix scripts/browser -- playwright install chromium
 node scripts/browser/test.mjs
+node scripts/browser/book.mjs
 ```
 
 Run the targeted mutation checks with the Comfylib mutation runner. `--check` first confirms, in a second or so, that every entry's code still occurs exactly once and that each entry runs exactly one anchored test.
