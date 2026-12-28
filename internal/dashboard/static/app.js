@@ -819,7 +819,7 @@ try {
   if (onToday()) {
     void today.load({ visit: true }).then(() => {
       // An empty app has no section, which would look like a failure.
-      if (Object.hasOwn(appNames, connected ?? '') && onToday() && !grid.querySelector(`[data-id=".today-${connected}"]`)) {
+      if (Object.hasOwn(appNames, connected ?? '') && onToday() && !today.shows(connected)) {
         message($('status'), `${appNames[connected]} is connected. Nothing is waiting there right now.`);
       }
     });

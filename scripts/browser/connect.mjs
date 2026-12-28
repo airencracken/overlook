@@ -46,7 +46,8 @@ try {
   const users = join(data, 'users');
   await writeFile(users, ['owner', 'guest'].map((name) => execFileSync(bin('overlook'), ['user-hash', '--password-stdin', name],
     { input: `fixture-${name}-password\n`, encoding: 'utf8' })).join(''), { mode: 0o600 });
-  const [, tidings, witmoot] = await start(bin('browser-apps'), [], {}, /tidings (\S+)\nwitmoot (\S+)\n/);
+  const [, tidings, witmoot, folkweave, songstead] = await start(bin('browser-apps'), [], {},
+    /tidings (\S+)\nwitmoot (\S+)\nfolkweave (\S+)\nsongstead (\S+)\n/);
   const [, port] = await start(bin('overlook'), ['-addr', '127.0.0.1:0', '-data-dir', data],
     { OVERLOOK_PASSWORD_FILE: '', OVERLOOK_USERS_FILE: users }, /url=http:\/\/127\.0\.0\.1:(\d+)/);
   const origin = `http://localhost:${port}`;
@@ -109,7 +110,17 @@ try {
   await page.waitForURL(`${origin}/#today`);
   await page.getByText('Tidings is connected.', { exact: true }).waitFor();
   const stories = card('Unread stories');
+  const personal = card('For you');
+  // A story somebody sent is listed once, with their words as plain text.
+  await personal.getByText('This made me think of your shed. <b>Really</b>').waitFor();
+  assert.equal(await personal.getByRole('link', { name: 'The quiet work of repairing a radio' }).getAttribute('href'), `${tidings}/story/1?return_to=%2Fshared`);
+  await stories.waitFor({ state: 'detached' });
+  const answer = (address, as) => fetch(`${address}/test/for-you?as=${as}`, { method: 'POST' }).then(({ status }) => assert.equal(status, 200));
+  // Dealt with in Tidings, it leaves, and so does the empty card.
+  await answer(tidings, 'dealt');
+  await page.reload();
   await stories.getByRole('link', { name: 'The quiet work of repairing a radio' }).waitFor();
+  assert.equal(await personal.count(), 0, 'an empty card is shown');
   assert.equal(await stories.getByText('New', { exact: true }).count(), 0, 'nothing is new on a first visit');
 
   await card('More to connect').getByRole('link', { name: 'Connect your apps' }).click();
@@ -118,7 +129,86 @@ try {
   await page.getByRole('button', { name: 'Allow' }).click();
   await card('Replies waiting').getByRole('link', { name: 'Sunday <b>lunch</b>' }).waitFor();
   assert.equal(await card('More to connect').count(), 0);
+  // A mention is for you; its conversation has nothing else unread, so the
+  // replies leave it out.
+  await personal.getByText('sam mentioned you').waitFor();
+  assert.equal(await personal.getByRole('link', { name: 'Who has the ladder?' }).getAttribute('href'), `${witmoot}/topics/12#post-44`);
+  assert.equal(await card('Replies waiting').getByText('Who has the ladder?').count(), 0);
+  await card('Replies waiting').getByText('4 unread replies in 1 conversation', { exact: true }).waitFor();
   await accessible(page);
+
+  // Every app's words in one list, newest first, each linking to its place.
+  await page.goto(`${origin}/settings/apps`);
+  for (const [name, address] of [['Folkweave', folkweave], ['Songstead', songstead]]) {
+    await page.getByLabel('Address').fill(address);
+    await page.getByRole('button', { name: 'Add app' }).click();
+    await page.getByText(address, { exact: true }).waitFor();
+    await page.getByRole('button', { name: `Connect ${name}` }).click();
+    await page.locator('input[type=password]').fill('app-password');
+    await page.getByRole('button', { name: 'Allow' }).click();
+    await page.getByText(`${name} is connected.`, { exact: true }).waitFor();
+    await page.goto(`${origin}/settings/apps`);
+  }
+  await answer(tidings, '');
+  await page.goto(`${origin}/#today`);
+  await personal.getByText('Play it loud').waitFor();
+  await personal.getByText('This made me think').waitFor();
+  const rows = personal.getByRole('listitem');
+  assert.deepEqual(await rows.locator('.for-you-who').allInnerTexts(), ['sam mentioned you', 'sam replied to your post', 'sam sent you a story', 'sam sent you a song', 'sam commented on your song']);
+  assert.deepEqual(await rows.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href'))), [`${witmoot}/topics/12#post-44`,
+    `${folkweave}/posts/7#reply-31`, `${tidings}/story/1?return_to=%2Fshared`, `${songstead}/recommendations/3`, `${songstead}/recommendations/4#comment-5`]);
+  await personal.getByRole('link', { name: 'Shall we take her on Sunday? photos.example', exact: true }).waitFor();
+  assert.deepEqual(await personal.locator('.connector-actions a').allInnerTexts(), ['New replies in Folkweave']);
+  assert.equal((await page.content()).includes('shr_secret'), false, 'a share key reached the page');
+  assert.equal(await page.locator('.card').first().getAttribute('data-id'), '.today-for-you', 'the card is not first');
+  assert.equal(await page.getByRole('article').getByText('The quiet work of repairing a radio').count(), 1, 'a sent story is listed twice');
+  assert.equal(await personal.getByRole('button').count(), 0, 'the card offers an action');
+  await accessible(page);
+  await shot(page, 'for-you');
+
+  // One app fails and says so in a line; an older one says nothing.
+  await answer(folkweave, 'broken');
+  await answer(songstead, 'older');
+  await answer(tidings, 'older');
+  await page.reload();
+  await personal.getByText('Could not check Folkweave.', { exact: true }).waitFor();
+  await personal.getByText('sam mentioned you').waitFor();
+  await stories.getByRole('link', { name: 'The quiet work of repairing a radio' }).waitFor();
+  assert.equal(await personal.getByText(/Songstead|Tidings/).count(), 0, 'an older app is reported');
+  assert.equal(await card('More to connect').count(), 0);
+
+  // A connection approved for less asks to be made again, and then works.
+  await answer(folkweave, '');
+  await answer(songstead, 'approval');
+  await page.reload();
+  await card('More to connect').getByText('Connect again to see here what people send you').waitFor();
+  await card('More to connect').getByRole('link', { name: 'Connect your apps' }).click();
+  await page.getByText(/You connected Songstead before/).waitFor();
+  assert.equal(await page.getByRole('button', { name: /again$/ }).count(), 1);
+  await accessible(page);
+  await shot(page, 'connect-again');
+  await page.getByRole('button', { name: 'Connect Songstead again' }).click();
+  await page.locator('input[type=password]').fill('app-password');
+  await page.getByRole('button', { name: 'Allow' }).click();
+  await personal.getByText('Play it loud').waitFor();
+  assert.equal(await card('More to connect').count(), 0);
+
+  // A long list starts short, and opening it moves to the first new row.
+  await answer(folkweave, 'many');
+  await answer(songstead, 'many');
+  await page.reload();
+  await personal.getByText('sam sent a song to Kitchen band').waitFor();
+  const more = personal.getByRole('button', { name: /^Show \d+ more$/ });
+  await more.waitFor();
+  assert.equal(await personal.getByRole('listitem').count(), 6);
+  await more.click();
+  assert.equal(await more.count(), 0);
+  assert.equal(await personal.getByRole('listitem').count(), 13);
+  assert.equal(await personal.getByRole('listitem').nth(6).getByRole('link').evaluate((link) => link === document.activeElement), true);
+  await accessible(page);
+
+  // With nothing waiting anywhere there is no card.
+  for (const address of [tidings, folkweave, songstead]) await answer(address, 'dealt');
 
   // A checklist item can be finished on Today, and the next one gets focus.
   await page.locator('#pages').getByRole('link', { name: 'Home', exact: true }).click();
@@ -150,11 +240,6 @@ try {
   await fresh.waitFor();
   await page.route('**/api/today/visit', (route) => route.fulfill({ json: { since: Math.floor(Date.now() / 1000) - 3600 } }));
   // A group's posts: the reader's own is never new, and the label stays small.
-  await page.route('**/api/apps', async (route) => {
-    const reply = await (await route.fetch()).json();
-    reply.apps = reply.apps.filter(({ id }) => id !== 'folkweave').concat({ id: 'folkweave', name: 'Folkweave', state: 'connected', reads: '' });
-    await route.fulfill({ json: reply });
-  });
   const post = (text, more) => ({ url: `${tidings}/`, kind: 'post', author: 'Sam', username: 'sam', createdAt: new Date().toISOString(), text, photos: 0, clips: 0, replies: 0, ...more });
   await page.route('**/api/folkweave/.today', (route) => route.fulfill({ json: { group: 'The folks', url: `${tidings}/`, posts: [post('From Sam'), post('From me', { mine: true })] } }));
   await page.reload();

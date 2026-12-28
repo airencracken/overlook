@@ -3,8 +3,9 @@
 import { element, input } from './dom.js';
 import { upcoming } from './day.js';
 import { caption, collage } from './imvault.js';
-import { folkweavePost, queueSong, unreadMention, unreadSummary, unreadThread } from './hubs.js';
+import { folkweavePost, queueSong, unreadSummary, unreadThread } from './hubs.js';
 import { headline } from './tidings.js';
+import { forYouApps, forYouCard, forYouItems, repliesBeyond, unsentStories } from './for-you.js';
 import { weatherSummary } from './place-widgets.js';
 
 // Today gathers what is waiting in the connected apps and on every page. A
@@ -37,9 +38,9 @@ function list(label, items) {
 // nothing to show.
 const builders = {
   witmoot(data) {
-    if (!data.threads.length && !data.mentioned.length) return null;
+    if (!data.threads.length && !data.conversations) return null;
     return ['Replies waiting', element('p', { class: 'hub-summary' }, unreadSummary(data)),
-      list('Unread replies', [...data.mentioned.map(unreadMention), ...data.threads.map(unreadThread)]),
+      data.threads.length ? list('Unread replies', data.threads.map(unreadThread)) : '',
       footer(external(data.unreadUrl, 'Open Unread replies'))];
   },
   tidings(data, since) {
@@ -112,6 +113,8 @@ export function todayView({ pages, save, openDay, changed }) {
   let apps = null;
   let since = 0;
   const appData = {};
+  const forYou = {};
+  const forYouShown = {};
   const widgetData = new Map();
   let weather = null;
   let loadedAt = 0;
@@ -129,6 +132,15 @@ export function todayView({ pages, save, openDay, changed }) {
     } catch (error) {
       // Keep what was shown when a later refresh fails.
       if (!appData[id]?.data) appData[id] = { error: error.message };
+    }
+  }
+
+  async function loadForYou(id) {
+    try {
+      forYou[id] = { data: await read(`/api/for-you/${id}`) };
+    } catch {
+      // Keep what was shown when a later refresh fails.
+      if (!forYou[id]?.data) forYou[id] = { failed: true };
     }
   }
 
@@ -157,8 +169,9 @@ export function todayView({ pages, save, openDay, changed }) {
     if (!states) return;
     apps = states;
     const connected = apps.apps.filter(({ state }) => state === 'connected').map(({ id }) => id);
-    for (const id of Object.keys(appData)) if (!connected.includes(id)) delete appData[id];
-    await Promise.all(connected.map((id) => loadApp(id).then(show)));
+    for (const kept of [appData, forYou]) for (const id of Object.keys(kept)) if (!connected.includes(id)) delete kept[id];
+    await Promise.all([...connected.map((id) => loadApp(id).then(show)),
+      ...connected.filter((id) => forYouApps.includes(id)).map((id) => loadForYou(id).then(show))]);
   }
 
   function show() {
@@ -217,15 +230,22 @@ export function todayView({ pages, save, openDay, changed }) {
     }
     const ready = apps.apps.filter(({ state }) => state === 'ready');
     const connected = apps.apps.some(({ state }) => state === 'connected');
-    if (!ready.length && (connected || !apps.admin)) return null;
-    return card('connect', [ready, connected], () => {
+    const again = apps.apps.filter(({ id }) => forYou[id]?.data?.reconnect);
+    if (!ready.length && !again.length && (connected || !apps.admin)) return null;
+    return card('connect', [ready, connected, again], () => {
+      const app = ({ name }, reads) => element('li', {}, element('strong', {}, name), element('div', { class: 'tidings-story-meta' }, reads));
+      if (again.length) {
+        const href = `/settings/apps?${new URLSearchParams({ again: again.map(({ id }) => id).join(' ') })}`;
+        return ['More to connect', element('ul', { class: 'headlines' },
+          ...again.map((one) => app(one, 'Connect again to see here what people send you')), ...ready.map((one) => app(one, one.reads))),
+        footer(element('a', { class: 'button primary', href }, 'Connect your apps'))];
+      }
       const link = element('a', { class: 'button primary', href: '/settings/apps' }, ready.length ? 'Connect your apps' : 'Add your apps');
       if (!ready.length) {
         return ['Bring in your apps', element('p', {}, 'Add your Tidings, Imvault, Witmoot, Folkweave or Songstead to see what is new in it here.'), footer(link)];
       }
       return [connected ? 'More to connect' : 'Connect your apps',
-        element('ul', { class: 'headlines' }, ...ready.map(({ name, reads }) => element('li', {}, element('strong', {}, name),
-          element('div', { class: 'tidings-story-meta' }, reads)))), footer(link)];
+        element('ul', { class: 'headlines' }, ...ready.map((one) => app(one, one.reads))), footer(link)];
     });
   }
 
@@ -280,7 +300,23 @@ export function todayView({ pages, save, openDay, changed }) {
       return card(id, loaded, () => [appNames[id], element('p', { class: 'empty' }, loaded.error),
         footer(element('a', { href: '/settings/apps' }, 'Your apps'))]);
     }
-    return card(id, [loaded, since, id === 'folkweave' ? dateIn(now) : ''], () => builders[id](loaded.data, since, now));
+    // What is listed for you is not listed a second time.
+    let { data } = loaded;
+    if (id === 'witmoot') data = repliesBeyond(data);
+    if (id === 'tidings') data = unsentStories(data, forYou.tidings?.data);
+    return card(id, [data, since, id === 'folkweave' ? dateIn(now) : ''], () => builders[id](data, since, now));
+  }
+
+  function personalCard() {
+    const lists = {};
+    const places = {};
+    for (const [id, { data }] of Object.entries(forYou)) if (data) [lists[id], places[id]] = [data, { url: data.url, more: data.more }];
+    const witmoot = appData.witmoot?.data;
+    if (witmoot) places.witmoot = { url: witmoot.mentionsUrl, more: witmoot.mentions > witmoot.mentioned.length };
+    // An app that cannot be reached at all says so in its own card.
+    const unread = Object.keys(forYou).filter((id) => forYou[id].failed && !appData[id]?.error);
+    const items = forYouItems(lists, witmoot);
+    return card('for-you', [items, unread, places], () => forYouCard(items, { unread, places, shown: forYouShown }));
   }
 
   function cards(now = new Date()) {
@@ -289,12 +325,18 @@ export function todayView({ pages, save, openDay, changed }) {
     const connect = connectCard();
     const first = apps && !apps.apps.some(({ state }) => state === 'connected');
     const forecast = weather && card('weather', weather, () => weatherSummary(weather.widget, weather.data));
-    const sections = [first ? connect : null, appCard('witmoot', now), dateCard(all, now), taskCard(all, dateIn(now)), appCard('tidings', now),
+    const sections = [first ? connect : null, personalCard(), appCard('witmoot', now), dateCard(all, now), taskCard(all, dateIn(now)), appCard('tidings', now),
       forecast, appCard('imvault', now), appCard('folkweave', now), appCard('songstead', now)].filter(Boolean);
     if (!sections.length) sections.push(card('clear', '', () => ['All caught up', element('p', {}, 'Nothing is waiting for you.')]));
     if (!first && connect) sections.push(connect);
     return sections;
   }
 
-  return { cards, load, age: () => (loadedAt ? Date.now() - loadedAt : Infinity) };
+  // shows reports whether anything from an app is on the page.
+  function shows(id) {
+    const found = forYou[id]?.data;
+    return Boolean(drawn.get(id)?.node || found?.items.length || found?.reconnect || appData[id]?.data?.mentioned?.length);
+  }
+
+  return { cards, load, shows, age: () => (loadedAt ? Date.now() - loadedAt : Infinity) };
 }

@@ -499,6 +499,9 @@ dialog::backdrop { background: #0c172aaa; }
 .hub-post > .new-label { justify-self: start; }
 .hub-post-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem .65rem; font-size: .88rem; }
 .hub-post-head time { color: var(--muted); font-size: .82rem; }
+.for-you-who, .for-you-words, .for-you-about { margin: 0; overflow-wrap: anywhere; }
+.for-you-who, .for-you-about { color: var(--muted); font-size: .88rem; }
+.for-you-who strong { color: var(--ink); }
 .hub-post-text { color: var(--ink); overflow-wrap: anywhere; }
 .hub-event { margin: 0; font-size: .88rem; }
 .hub-photo { display: block; width: 100%; max-width: 20rem; height: auto; max-height: 14rem; object-fit: cover; border-radius: .45rem; background: var(--soft); }

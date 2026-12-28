@@ -27,8 +27,9 @@ const (
 
 // appReads says what Today and the widgets show from each app.
 var appReads = map[string]string{
-	"tidings": "Unread stories", "imvault": "Photos from this day in earlier years",
-	"witmoot": "Replies and mentions waiting for you", "folkweave": "New posts from your group", "songstead": "Songs in your queue",
+	"tidings": "Unread stories, and stories people send you", "imvault": "Photos from this day in earlier years",
+	"witmoot": "Replies and mentions waiting for you", "folkweave": "New posts from your group, and replies to you",
+	"songstead": "Songs in your queue, songs sent to you, and comments to you",
 }
 
 // appState is one app as the connections page and Today show it.
@@ -45,6 +46,9 @@ type appState struct {
 	// from its token file, so neither can be changed here.
 	Fixed     bool `json:"-"`
 	FileToken bool `json:"-"`
+	// Again offers to approve a connection made before the app could show
+	// what people send its member. Today links here with the apps that need it.
+	Again bool `json:"-"`
 	// OwnKey is where a key can be pasted instead.
 	OwnKey string `json:"-"`
 }
@@ -427,6 +431,12 @@ func (s *Service) writeApps(w http.ResponseWriter, r *http.Request, status int, 
 			slog.Error("apps: load connections", "error", err)
 			http.Error(w, "Could not load your app connections.", http.StatusInternalServerError)
 			return
+		}
+		again := strings.Fields(r.URL.Query().Get("again"))
+		for i := range page.Apps {
+			app := &page.Apps[i]
+			_, listed := forYouApps[app.ID]
+			app.Again = listed && app.State == "connected" && slices.Contains(again, app.ID)
 		}
 	}
 	// Browsers apply form-action to the redirect that follows a form, and

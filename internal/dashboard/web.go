@@ -130,6 +130,7 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 	mux.HandleFunc("GET "+connect.ReturnPath, s.connectReturn)
 	mux.HandleFunc("GET /api/apps", s.appStates)
 	mux.HandleFunc("POST /api/today/visit", s.todayVisit)
+	mux.HandleFunc("GET /api/for-you/{app}", s.forYou)
 	mux.HandleFunc("GET /terminal/pages/{page}", s.terminalHTTP)
 	mux.HandleFunc("GET /terminal/widgets/{id}", s.terminalHTTP)
 	mux.HandleFunc("GET /api/dashboard", s.dashboard)

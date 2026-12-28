@@ -283,7 +283,7 @@ var apiRoutes = []jointest.Route{
 	{Method: "GET", Path: "/api/agenda/x"}, {Method: "GET", Path: "/api/tidings/x"}, {Method: "GET", Path: "/api/imvault/x"},
 	{Method: "GET", Path: "/api/imvault/x/tiles/0"}, {Method: "GET", Path: "/api/folkweave/x"}, {Method: "GET", Path: "/api/folkweave/x/photos/0"},
 	{Method: "GET", Path: "/api/songstead/x"}, {Method: "GET", Path: "/api/witmoot/x"}, {Method: "GET", Path: "/api/app-health/x"},
-	{Method: "GET", Path: "/api/weather/x"}, {Method: "GET", Path: "/api/places?q=oslo"}, {Method: "GET", Path: "/api/tasks/x"},
+	{Method: "GET", Path: "/api/weather/x"}, {Method: "GET", Path: "/api/places?q=oslo"}, {Method: "GET", Path: "/api/tasks/x"}, {Method: "GET", Path: "/api/for-you/tidings"},
 	{Method: "GET", Path: "/api/shared-page"}, {Method: "GET", Path: "/api/shared-page/export"}, {Method: "PUT", Path: "/api/shared-page/settings"},
 	{Method: "GET", Path: "/terminal"}, {Method: "GET", Path: "/terminal/pages/home"}, {Method: "GET", Path: "/terminal/widgets/x"},
 }

@@ -22,6 +22,14 @@ your last visit, except on your own posts, and is up to date as soon as you
 come back from an app. Your pages are tabs
 beside it.
 
+**For you** comes first on Today: stories, songs, replies, comments and
+mentions people sent you, in their own words, each linking to its place.
+They leave once you deal with them in their app, and reading Today marks
+nothing as seen. It needs the next Tidings, Folkweave and Songstead releases.
+Tidings and Songstead connections made earlier were approved for less, so
+Today asks you to connect those again. Witmoot mentions move there from
+**Replies waiting**. See [Today](../README.md#today) for when each one leaves.
+
 Tidings, Imvault, Folkweave, Songstead and Witmoot widgets also refresh when
 you come back. On a phone, content starts higher on the screen.
 

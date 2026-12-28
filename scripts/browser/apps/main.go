@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Command apps runs stand-ins for Tidings and Witmoot on loopback for the
-// browser checks. Their approval pages are comfylib's real ones. It prints
-// each address as "id url", and POST /test/arrive makes something new appear.
+// Command apps runs stand-ins for Tidings, Witmoot, Folkweave and Songstead on
+// loopback for the browser checks. Their approval pages are comfylib's real
+// ones. It prints each address as "id url". POST /test/arrive makes something
+// new appear, and POST /test/for-you?as=MODE changes what the app answers when
+// asked what people sent its member: see forYou.
 package main
 
 import (
@@ -27,11 +29,13 @@ type app struct {
 	mu  sync.Mutex
 	key string
 	new bool
+	// mode is how the app answers when asked what waits; see forYou.
+	mode string
 }
 
 func main() {
 	failed := make(chan error)
-	for _, id := range []string{"tidings", "witmoot"} {
+	for _, id := range []string{"tidings", "witmoot", "folkweave", "songstead"} {
 		handler, err := (&app{id: id}).handler()
 		if err != nil {
 			fail(err)
@@ -53,7 +57,7 @@ func fail(err error) {
 }
 
 func (a *app) mint(context.Context, int64, string) (string, string, error) {
-	key := token.NewPrefixed("wit").Full
+	key := token.NewPrefixed(map[string]string{"tidings": "tds", "witmoot": "wit", "folkweave": "fwk", "songstead": "sgs"}[a.id]).Full
 	if a.id == "tidings" {
 		raw, _ := token.New()
 		key = "tds_" + raw
@@ -61,6 +65,9 @@ func (a *app) mint(context.Context, int64, string) (string, string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.key = key
+	if a.mode == "approval" {
+		a.mode = "" // the member has now approved the list
+	}
 	return "alex", key, nil
 }
 
@@ -102,6 +109,23 @@ func (a *app) handler() (http.Handler, error) {
 		defer a.mu.Unlock()
 		a.new = true
 	})
+	mux.HandleFunc("POST /test/for-you", func(_ http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.mode = r.URL.Query().Get("as")
+	})
+	if a.id != "witmoot" {
+		mux.HandleFunc("GET /api/v1/for-you", a.forYou)
+	}
+	if a.id == "folkweave" {
+		mux.HandleFunc("GET /api/v1/me", a.read(func(*http.Request, bool) any { return map[string]any{"username": "alex", "scopes": []string{"read"}} }))
+	}
+	mux.HandleFunc("GET /api/v1/timeline", a.read(func(*http.Request, bool) any {
+		return map[string]any{"group": map[string]any{"title": "The folks"}, "posts": []any{}, "generated_at": time.Now().UTC()}
+	}))
+	mux.HandleFunc("GET /api/v1/queue", a.read(func(*http.Request, bool) any {
+		return map[string]any{"items": []any{}, "total": 0, "offset": 0, "limit": 4, "next": nil}
+	}))
 	mux.HandleFunc("GET /api/v1/reading-shelf", a.read(func(r *http.Request, arrived bool) any {
 		stories := []map[string]any{{"id": 1, "title": "The quiet work of repairing a radio", "source": "Workbench", "published": time.Now().Add(-48 * time.Hour).Unix(), "read": false}}
 		if arrived {
@@ -110,9 +134,12 @@ func (a *app) handler() (http.Handler, error) {
 		return map[string]any{"shelf": r.URL.Query().Get("shelf"), "more": false, "stories": stories}
 	}))
 	mux.HandleFunc("GET /api/v1/unread", a.read(func(*http.Request, bool) any {
-		return map[string]any{"page": 1, "next_page": nil, "counts": map[string]int{"conversations": 1, "replies": 4, "mentions": 0},
+		return map[string]any{"page": 1, "next_page": nil, "counts": map[string]int{"conversations": 2, "replies": 5, "mentions": 1},
 			"replies": []map[string]any{{"conversation_id": 9, "title": "Sunday <b>lunch</b>", "board_id": 1, "board": "The kitchen table", "unread": 4,
-				"url": "https://forum.example/topics/9#post-31"}}, "mentions": []any{}}
+				"url": "https://forum.example/topics/9#post-31"}, {"conversation_id": 12, "title": "Who has the ladder?", "board_id": 1, "board": "The kitchen table", "unread": 1,
+				"url": "https://forum.example/topics/12#post-44"}},
+			"mentions": []map[string]any{{"post_id": 44, "conversation_id": 12, "title": "Who has the ladder?", "board_id": 1, "board": "The kitchen table", "author": "sam",
+				"created_at": time.Now().Add(-30 * time.Minute).UTC().Format(time.RFC3339), "url": "https://forum.example/topics/12#post-44"}}}
 	}))
 	return mux, nil
 }
@@ -134,5 +161,57 @@ func (a *app) read(answer func(*http.Request, bool) any) http.HandlerFunc {
 		if err := json.NewEncoder(w).Encode(answer(r, arrived)); err != nil && !errors.Is(err, net.ErrClosed) {
 			fmt.Fprintln(os.Stderr, "apps:", err)
 		}
+	}
+}
+
+// waiting is what people sent or said to the member in each app, newest first.
+func (a *app) waiting() []map[string]any {
+	item := func(kind string, id, page int64, text, about string, age time.Duration) map[string]any {
+		return map[string]any{"kind": kind, "id": id, "page_id": page, "from": "sam", "text": text, "about": about, "at": time.Now().Add(-age).UTC().Truncate(time.Second)}
+	}
+	switch a.id {
+	case "tidings":
+		return []map[string]any{item("story", 1, 1, "This made me think of your shed. <b>Really</b>", "The quiet work of repairing a radio", 2*time.Hour)}
+	case "folkweave":
+		items := []map[string]any{item("reply", 31, 7, "Shall we take her on Sunday? https://photos.example/s/shr_secret", "The puppy arrives this week", time.Hour)}
+		if a.mode == "many" {
+			for id := int64(40); id < 49; id++ {
+				items = append(items, item("followed", id, 8, fmt.Sprintf("Reply number %d", id), "Garden plans", 10*time.Hour+time.Duration(id)*time.Minute))
+			}
+		}
+		return items
+	}
+	song := item("song", 3, 3, "Play it loud", "Porchlight – Demo artist", 3*time.Hour)
+	if a.mode == "many" {
+		song["group"] = "Kitchen band"
+	}
+	return []map[string]any{song, item("comment", 5, 4, "This one stayed with me", "Hoppípolla – Sigur Rós", 4*time.Hour)}
+}
+
+// forYou answers GET /api/v1/for-you as the app's mode says: "older" is a
+// release without it, "approval" a key approved for less, "broken" an error,
+// "dealt" nothing left, "many" a long list, and "" a short one.
+func (a *app) forYou(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	mode, items := a.mode, a.waiting()
+	a.mu.Unlock()
+	switch mode {
+	case "older":
+		if a.id == "tidings" {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		http.NotFound(w, r)
+	case "approval":
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":"approval_needed","message":"Connect again."}`))
+	case "broken":
+		w.WriteHeader(http.StatusInternalServerError)
+	default:
+		if mode == "dealt" {
+			items = []map[string]any{}
+		}
+		a.read(func(*http.Request, bool) any { return map[string]any{"items": items, "more": false} })(w, r)
 	}
 }

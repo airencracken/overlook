@@ -25,7 +25,17 @@ Use the [hosting guide](docs/deployment.md) for Linux archives, Gentoo packages,
 
 ## Today
 
-Once sign-in is on, Overlook opens on **Today**: replies waiting in Witmoot, events today and tomorrow, open tasks, unread Tidings stories, the first Weather widget's forecast, photos from this day in earlier years, new posts from your Folkweave group, and songs in your queue. A section with nothing in it is left out. Finish a checklist item from Today and it is done on its own page too. Your pages stay beside it as tabs.
+Once sign-in is on, Overlook opens on **Today**: what people sent or said to you, replies waiting in Witmoot, events today and tomorrow, open tasks, unread Tidings stories, the first Weather widget's forecast, photos from this day in earlier years, new posts from your Folkweave group, and songs in your queue. A section with nothing in it is left out. Finish a checklist item from Today and it is done on its own page too. Your pages stay beside it as tabs.
+
+**For you** lists what people in your household sent or said to you, newest first: stories sent in Tidings with their notes, replies in Folkweave, songs and comments in Songstead, and mentions in Witmoot. Each links to the exact place. Reading Today marks nothing as seen anywhere. An item leaves once you have dealt with it in its app:
+
+- a story once you open or dismiss it;
+- a Folkweave reply once you mark Replies as seen or reply after it;
+- a song once you give it a listening status or comment on it;
+- a comment on a song once you comment after it, or after a week, since Songstead does not record which comments you have read;
+- a mention once you have read it in Witmoot.
+
+Apart from mentions, anything older than two weeks leaves too, and waits only in its app. A story listed here is not repeated under unread stories, nor a conversation where the mention is all that is unread. This needs app releases that offer the list; older ones are left out. A Tidings or Songstead connection made before then was approved for less, so Today asks you to connect again.
 
 Today brings itself up to date when you come back to it after a minute, and every five minutes while it is open. Stories and posts that arrived since your last visit say **New**. A visit ends after half an hour away. Overlook keeps only two times for this, when each account last opened Today and when the visit before that ended.
 

@@ -1910,5 +1910,141 @@
     "after": "JoinPath(\"/\").String()",
     "package": "./internal/dashboard",
     "run": "^TestImvaultWidgetContractAndTiles$"
+  },
+  {
+    "name": "For you is each account's own",
+    "file": "internal/dashboard/for_you.go",
+    "before": "s.authenticatedAccountKey(currentViewer(r))\n\tif _, listed",
+    "after": "\"owner\"\n\tif _, listed",
+    "package": "./internal/dashboard",
+    "run": "^TestForYouIsPrivateAndReadOnly$"
+  },
+  {
+    "name": "For you asks only the apps that have it",
+    "file": "internal/dashboard/for_you.go",
+    "before": "_, listed := forYouApps[app]; !listed ||",
+    "after": "false ||",
+    "package": "./internal/dashboard",
+    "run": "^TestForYouLeavesOtherAppsAlone$"
+  },
+  {
+    "name": "an older Tidings is not a broken one",
+    "file": "internal/dashboard/for_you.go",
+    "before": "c.app == \"tidings\" && response.StatusCode == http.StatusSeeOther",
+    "after": "false",
+    "package": "./internal/dashboard",
+    "run": "^TestForYouOlderAppsAndKeys$"
+  },
+  {
+    "name": "an older app is not a broken one",
+    "file": "internal/dashboard/for_you.go",
+    "before": "response.StatusCode == http.StatusNotFound",
+    "after": "false",
+    "package": "./internal/dashboard",
+    "run": "^TestForYouOlderAppsAndKeys$"
+  },
+  {
+    "name": "only a redirect to sign in means an older Tidings",
+    "file": "internal/dashboard/for_you.go",
+    "before": "strings.HasSuffix(location.Path, \"/login\")",
+    "after": "strings.HasSuffix(location.Path, \"\")",
+    "package": "./internal/dashboard",
+    "run": "^TestForYouOlderAppsAndKeys$"
+  },
+  {
+    "name": "a key approved for less asks to connect again",
+    "file": "internal/dashboard/for_you.go",
+    "before": "list.Reconnect = true",
+    "after": "list.Reconnect = false",
+    "package": "./internal/dashboard",
+    "run": "^TestForYouOlderAppsAndKeys$"
+  },
+  {
+    "name": "For you never repeats an item",
+    "file": "internal/dashboard/for_you.go",
+    "before": "seen[place{raw.Kind, raw.ID}] || ",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestForYouHostileReplies$"
+  },
+  {
+    "name": "For you leaves out kinds it does not know",
+    "file": "internal/dashboard/for_you.go",
+    "before": "if link == nil || raw.ID",
+    "after": "if link == nil {\n\t\t\tlink = folkweaveReplyLink\n\t\t}\n\t\tif raw.ID",
+    "package": "./internal/dashboard",
+    "run": "^TestForYouHostileReplies$"
+  },
+  {
+    "name": "For you needs real IDs",
+    "file": "internal/dashboard/for_you.go",
+    "before": "raw.ID < 1 || raw.Page < 1 || ",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestForYouHostileReplies$"
+  },
+  {
+    "name": "For you leaves out impossible times",
+    "file": "internal/dashboard/for_you.go",
+    "before": " || raw.At.After(now.Add(24*time.Hour))",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestForYouHostileReplies$"
+  },
+  {
+    "name": "For you takes no more than it asked for",
+    "file": "internal/dashboard/for_you.go",
+    "before": " || len(reply.Items) > forYouLimit",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestForYouHostileReplies$"
+  },
+  {
+    "name": "For you shortens links before cleaning",
+    "file": "internal/dashboard/for_you.go",
+    "before": "itemText(shortLinks(raw), sourceMax",
+    "after": "itemText(raw, sourceMax",
+    "package": "./internal/dashboard",
+    "run": "^TestSentTextKeepsShareKeysOut$"
+  },
+  {
+    "name": "For you shortens links after cleaning",
+    "file": "internal/dashboard/for_you.go",
+    "before": "return shortLinks(clean), ok",
+    "after": "return clean, ok",
+    "package": "./internal/dashboard",
+    "run": "^TestSentTextKeepsShareKeysOut$"
+  },
+  {
+    "name": "For you reads JSON only",
+    "file": "internal/dashboard/for_you.go",
+    "before": "err != nil || media != \"application/json\"",
+    "after": "err != nil || media == \"\"",
+    "package": "./internal/dashboard",
+    "run": "^TestForYouHostileReplies$"
+  },
+  {
+    "name": "For you answers one reader's request once",
+    "file": "internal/dashboard/for_you.go",
+    "before": "\"for-you\\n\"+keyID(key)",
+    "after": "key[:4]+strconv.FormatInt(time.Now().UnixNano(), 10)",
+    "package": "./internal/dashboard",
+    "run": "^TestForYouIsAlwaysFreshAndShared$"
+  },
+  {
+    "name": "only connections made for less offer to connect again",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "slices.Contains(again, app.ID)",
+    "after": "len(again) >= 0",
+    "package": "./internal/dashboard",
+    "run": "^TestConnectAgainIsOffered$"
+  },
+  {
+    "name": "connecting again is offered only when connected",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "listed && app.State == \"connected\" &&",
+    "after": "listed &&",
+    "package": "./internal/dashboard",
+    "run": "^TestConnectAgainIsOffered$"
   }
 ]

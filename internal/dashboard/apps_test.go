@@ -39,6 +39,9 @@ type connectApp struct {
 	down   bool
 	// reading, when set, runs before a shelf is answered.
 	reading func()
+	// forYou answers what waits for the member. Without it the app is a
+	// release that has no such list.
+	forYou http.HandlerFunc
 }
 
 func newConnectApp(t *testing.T, id string) *connectApp {
@@ -83,7 +86,7 @@ func newConnectApp(t *testing.T, id string) *connectApp {
 		a.mu.Lock()
 		down := a.down
 		held := a.keys[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
-		scopes, reading := a.scopes, a.reading
+		scopes, reading, forYou := a.scopes, a.reading, a.forYou
 		a.mu.Unlock()
 		if reading != nil && r.URL.Path == "/api/v1/reading-shelf" {
 			reading()
@@ -95,6 +98,10 @@ func newConnectApp(t *testing.T, id string) *connectApp {
 			provider.ServeHTTP(w, r)
 		case !held:
 			w.WriteHeader(http.StatusUnauthorized)
+		case r.URL.Path == "/api/v1/for-you" && forYou != nil:
+			forYou(w, r)
+		case r.URL.Path == "/api/v1/for-you" && id == "tidings":
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
 		case r.URL.Path == "/api/v1/me":
 			sendJSON(w, http.StatusOK, map[string]any{"username": "alex", "scopes": scopes})
 		case r.URL.Path == "/api/v1/reading-shelf":
