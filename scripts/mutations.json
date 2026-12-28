@@ -98,8 +98,8 @@
   {
     "name": "Tidings connector uses the viewer's token",
     "file": "internal/dashboard/tidings.go",
-    "before": "s.tidings.read(ctx, tidingsShelfKey{account, widget.Shelf})",
-    "after": "s.tidings.read(ctx, tidingsShelfKey{\"owner\", widget.Shelf})",
+    "before": "conn, err := client.connection(ctx, account)",
+    "after": "conn, err := client.connection(ctx, \"owner\")",
     "package": "./internal/dashboard",
     "run": "^TestTidingsShelfSharesCacheButKeepsAccountsSeparate$"
   },
@@ -642,8 +642,8 @@
   {
     "name": "read Imvault with another account's key",
     "file": "internal/dashboard/imvault_web.go",
-    "before": "conn, err := s.imvault.connections.get(ctx, account)",
-    "after": "conn, err := s.imvault.connections.get(ctx, \"alice\")",
+    "before": "conn, err := s.apps().imvault.connections.get(ctx, account)",
+    "after": "conn, err := s.apps().imvault.connections.get(ctx, \"alice\")",
     "package": "./internal/dashboard",
     "run": "^TestImvaultAccountsNeverSeeEachOthersPhotos$"
   },
@@ -1050,8 +1050,8 @@
   {
     "name": "hub widgets read the viewer's own key",
     "file": "internal/dashboard/hub_web.go",
-    "before": "conn, err := s.hubs.connections.get(ctx, account, app.id)",
-    "after": "conn, err := s.hubs.connections.get(ctx, \"alice\", app.id)",
+    "before": "conn, err := s.apps().hubs.connections.get(ctx, account, app.id)",
+    "after": "conn, err := s.apps().hubs.connections.get(ctx, \"alice\", app.id)",
     "package": "./internal/dashboard",
     "run": "^TestHubAccountsNeverSeeEachOthersData$"
   },
@@ -1662,5 +1662,117 @@
     "after": "\t\t\t\twidgets[i].Wide = widgets[i].Wide || wide[widgets[i].ID]",
     "package": "./internal/dashboard",
     "run": "^TestSharedPageLayoutSetsWidths$"
+  },
+  {
+    "name": "a member without admin rights adds an app",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "\tif !s.appAdmin(v) {\n\t\ts.writeApps(w, r, http.StatusForbidden, \"\", \"Only the Overlook admin can add apps.\")\n\t\treturn\n\t}\n",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestOnlyTheAdminChangesAddresses$"
+  },
+  {
+    "name": "a member without admin rights removes an app",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "if !s.appAdmin(v) || s.addresses.isFixed(app) {",
+    "after": "if s.addresses.isFixed(app) {",
+    "package": "./internal/dashboard",
+    "run": "^TestOnlyTheAdminChangesAddresses$"
+  },
+  {
+    "name": "the admin check is skipped with accounts",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "return s.accounts == nil || s.accounts.adminKey() != \"\" && account == s.accounts.adminKey()",
+    "after": "return true",
+    "package": "./internal/dashboard",
+    "run": "^TestOnlyTheAdminChangesAddresses$"
+  },
+  {
+    "name": "an app form skips its token",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "if len(r.PostForm[\"csrf\"]) != 1 || !token.Equal(token.SessionCSRF(session, appsCSRFPurpose), r.PostForm.Get(\"csrf\")) {",
+    "after": "if len(r.PostForm[\"csrf\"]) != 1 {",
+    "package": "./internal/dashboard",
+    "run": "^TestAppFormsAreGuarded$"
+  },
+  {
+    "name": "a connection is finished by another account",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "return token.SessionCSRF(session, flowPurpose+\"-\"+account)",
+    "after": "return \"anyone\"",
+    "package": "./internal/dashboard",
+    "run": "^TestOnlyTheAccountThatStartedAConnectionFinishesIt$"
+  },
+  {
+    "name": "a key that can write is kept",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "\tif problem != \"\" {\n\t\treturn problem\n",
+    "after": "\tif problem == \"never\" {\n\t\treturn problem\n",
+    "package": "./internal/dashboard",
+    "run": "^TestConnectionsThatFailLeaveNothingBehind$"
+  },
+  {
+    "name": "a refused key is not given back",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "\t\ts.endKey(r.Context(), flow.App, flow.Base, access.Key)\n",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestConnectionsThatFailLeaveNothingBehind$"
+  },
+  {
+    "name": "a replaced key keeps working",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "if old.key != \"\" && old.key != access.Key {",
+    "after": "if old.key != \"\" && old.key == access.Key {",
+    "package": "./internal/dashboard",
+    "run": "^TestAppsConnectFromAddressToWidget$"
+  },
+  {
+    "name": "disconnecting leaves the key in the app",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "if !s.endKey(r.Context(), app, set.address(app), conn.key) {",
+    "after": "if conn.key == \"\" {",
+    "package": "./internal/dashboard",
+    "run": "^TestAppsConnectFromAddressToWidget$"
+  },
+  {
+    "name": "keys follow an app to a new address",
+    "file": "internal/dashboard/apps.go",
+    "before": "\tif _, err := tx.ExecContext(ctx, forgetKeys[id]); err != nil {\n\t\treturn err\n\t}\n",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestAChangedAddressForgetsEveryKey$"
+  },
+  {
+    "name": "a server address is replaced from the web",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "case s.addresses.isFixed(app):",
+    "after": "case app == \"\":",
+    "package": "./internal/dashboard",
+    "run": "^TestOnlyTheAdminChangesAddresses$"
+  },
+  {
+    "name": "a short break starts a new visit",
+    "file": "internal/dashboard/today.go",
+    "before": "if at-latest >= int64(visitGap/time.Second) {",
+    "after": "if at > latest {",
+    "package": "./internal/dashboard",
+    "run": "^TestVisitsMarkTheEndOfTheLastOne$"
+  },
+  {
+    "name": "Today reads kinds it does not show",
+    "file": "internal/dashboard/today.go",
+    "before": "\tdefault:\n\t\treturn Widget{}, false\n",
+    "after": "\tdefault:\n\t\treturn w, true\n",
+    "package": "./internal/dashboard",
+    "run": "^TestTodayWidgets$"
+  },
+  {
+    "name": "a visit is noted for another site",
+    "file": "internal/dashboard/today.go",
+    "before": "if r.Header.Get(\"X-Dashboard-Request\") != \"1\" || !sameOrigin(r) {",
+    "after": "if !sameOrigin(r) {",
+    "package": "./internal/dashboard",
+    "run": "^TestVisitsMarkTheEndOfTheLastOne$"
   }
 ]

@@ -13,6 +13,14 @@ export function button(label, action, attributes = {}) {
   return node;
 }
 
+// refreshable lets the page reload a widget when the viewer comes back. The
+// load function receives true then, and keeps showing the old contents until
+// the new ones arrive.
+export function refreshable(container, load) {
+  container.dataset.refreshes = '';
+  container.addEventListener('refresh-contents', () => load(true));
+}
+
 let fieldID = 0;
 
 export function field(label, control, help = '') {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { button, element, field, input, select } from './dom.js';
+import { button, element, field, input, refreshable, select } from './dom.js';
 
 const modes = [['on-this-day', 'On this day'], ['album', 'Album']];
 
@@ -36,7 +36,7 @@ export function imvaultEditor(container, widget) {
 
 // collage builds the same markup as Comfylib's ui.Collage, which components.css
 // styles. It is decorative; the caption beside it names the photos.
-function collage({ tiles, more, empty }) {
+export function collage({ tiles, more, empty }) {
   if (!tiles.length) {
     return element('div', { class: 'comfy-collage comfy-collage-blank', 'aria-hidden': 'true' }, ...(empty ? [element('span', {}, empty)] : []));
   }
@@ -70,10 +70,13 @@ export function imvaultWidget(container, widget) {
   const refresh = button('Refresh photos', load);
   container.append(status, cover, element('div', { class: 'connector-actions' }, settings, refresh));
 
-  async function load() {
+  async function load(quiet) {
+    if (refresh.disabled) return;
     refresh.disabled = true;
-    status.textContent = 'Loading photos…';
-    status.hidden = false;
+    if (quiet !== true) {
+      status.textContent = 'Loading photos…';
+      status.hidden = false;
+    }
     let failure = 'Could not load your photos.';
     try {
       const response = await fetch(`/api/imvault/${encodeURIComponent(widget.id)}`, { cache: 'no-store' });
@@ -89,6 +92,7 @@ export function imvaultWidget(container, widget) {
       status.textContent = '';
       status.hidden = true;
     } catch {
+      if (quiet === true) return;
       cover.replaceChildren();
       cover.hidden = true;
       settings.hidden = false;
@@ -98,5 +102,6 @@ export function imvaultWidget(container, widget) {
     }
   }
 
+  refreshable(container, load);
   void load();
 }

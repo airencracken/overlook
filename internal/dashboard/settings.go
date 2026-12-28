@@ -18,7 +18,7 @@ import (
 )
 
 const settingsFile = "settings.db"
-const settingsVersion = 5
+const settingsVersion = 6
 
 //go:embed settings.sql
 var settingsSchema string
@@ -44,6 +44,12 @@ var hubSchema string
 //
 //go:embed settings_join.sql
 var joinSchema string
+
+// Version 6 adds app addresses the admin enters, each account's Tidings
+// token, and when each account last opened Today.
+//
+//go:embed settings_apps.sql
+var appsSchema string
 
 type Settings struct {
 	db *sql.DB
@@ -129,6 +135,9 @@ func migrateSettings(ctx context.Context, db *sql.DB, directory string) (failure
 	if _, err := tx.ExecContext(ctx, joinSchema); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, appsSchema); err != nil {
+		return err
+	}
 	if legacy != "" {
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO registration_policy (id,mode) SELECT id,mode FROM legacy_registration.registration_policy;
@@ -151,7 +160,7 @@ INSERT INTO invitations (id,token_hash,label,expires_at,used,revoked)
 	return tx.Commit()
 }
 
-// upgradeSettings brings a version 1 to 4 settings database up to date in
+// upgradeSettings brings a version 1 to 5 settings database up to date in
 // one transaction, so a failed step leaves the old version untouched.
 func upgradeSettings(ctx context.Context, conn *sql.Conn, version int) error {
 	tx, err := conn.BeginTx(ctx, nil)
@@ -174,8 +183,13 @@ func upgradeSettings(ctx context.Context, conn *sql.Conn, version int) error {
 			return fmt.Errorf("add app connections: %w", err)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, joinSchema); err != nil {
-		return fmt.Errorf("add requests to join: %w", err)
+	if version < 5 {
+		if _, err := tx.ExecContext(ctx, joinSchema); err != nil {
+			return fmt.Errorf("add requests to join: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, appsSchema); err != nil {
+		return fmt.Errorf("add app addresses: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", settingsVersion)); err != nil {
 		return err

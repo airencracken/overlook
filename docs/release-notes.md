@@ -1,3 +1,26 @@
+# Overlook 0.11.0 (unreleased)
+
+Connect your Comfyware apps with one approval. The admin adds each app's
+address in **Settings → Your apps**, with no server file and no restart.
+Press **Connect**, allow it in the app, and you are back in Overlook with
+that app's section on the page. You never see or copy a key. Every
+connection can only read, belongs to one person, and can be ended from
+either side. Connecting needs an app release that offers it; keys and the
+Tidings token file keep working.
+
+Overlook now opens on **Today** when sign-in is on. It gathers replies
+waiting, today's and tomorrow's dates, open tasks, unread stories, the
+forecast, photos from this day, new group posts, and songs in your queue.
+It leaves out whatever is empty, says **New** beside what arrived since
+your last visit, and refreshes when you come back. Your pages are tabs
+beside it.
+
+Tidings, Imvault, Folkweave, Songstead and Witmoot widgets also refresh when
+you come back. On a phone, content starts higher on the screen.
+
+This release changes the settings database. Back up the data directory
+before upgrading; earlier releases cannot open it afterward.
+
 # Overlook 0.10.0
 
 Widgets now stack in columns, so a short widget no longer leaves blank

@@ -539,3 +539,38 @@ dialog::backdrop { background: #0c172aaa; }
 }
 #day-view :is(input:not([type="checkbox"]), textarea, select) { padding: .6rem .8rem; background: var(--canvas); color: var(--ink); border: 1px solid var(--comfy-control-border); border-radius: .5rem; }
 #day-view > input { width: 100%; }
+
+/* Today */
+.on-today :is(#edit-page, #arrange, #add-widget) { display: none; }
+.today-card { min-height: 0; }
+.today-card h2 { margin-top: 0; }
+.today-task { display: flex; align-items: baseline; gap: .55rem; cursor: pointer; }
+.today-task input { flex-shrink: 0; accent-color: var(--accent); }
+.new-label { display: inline-block; margin-inline-end: .45rem; padding: 0 .4rem; border: 1px solid var(--accent); border-radius: .3rem; color: var(--accent); font-size: .76rem; font-weight: 700; }
+
+/* Your apps */
+.app-list { list-style: none; padding: 0; margin-block: 1.2rem; }
+.app-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .6rem 1.2rem; padding-block: .9rem; border-top: 1px solid var(--line); }
+.app-list li > div:first-child { flex: 1 1 15rem; min-width: 0; }
+.app-list h2 { font-size: 1.08rem; }
+.app-address { color: var(--muted); font-size: .88rem; overflow-wrap: anywhere; }
+.app-actions { display: grid; justify-items: end; align-content: start; gap: .4rem; }
+.app-actions details { text-align: end; }
+.app-actions summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
+.app-notice, .app-problem { padding: .65rem .85rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--soft); }
+.app-problem { border-color: var(--danger); }
+
+@media (max-width: 31rem) {
+  .header-content { padding-block: .5rem; }
+  .mark { width: 2rem; height: 2rem; }
+  .header-actions { gap: .3rem; margin-inline-start: 0; }
+  .header-actions :is(summary, button) { font-size: .88rem; padding-inline: .55rem; }
+  .hero { gap: .7rem; padding-block: .9rem .8rem; }
+  h1 { font-size: 2rem; margin-top: 0; }
+  .app-shortcuts { display: none; }
+  .toolbar { flex-wrap: wrap; }
+  .pages { flex-wrap: nowrap; overflow-x: auto; }
+  .pages > * { flex: none; }
+  .app-actions { justify-items: start; }
+  .app-actions details { text-align: start; }
+}

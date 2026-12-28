@@ -23,6 +23,14 @@ iGoogle inspired the personal widget page. [Glance](https://github.com/glanceapp
 
 Use the [hosting guide](docs/deployment.md) for Linux archives, Gentoo packages, OpenRC, and systemd.
 
+## Today
+
+Once sign-in is on, Overlook opens on **Today**: replies waiting in Witmoot, events today and tomorrow, open tasks, unread Tidings stories, the first Weather widget's forecast, photos from this day in earlier years, new posts from your Folkweave group, and songs in your queue. A section with nothing in it is left out. Finish a checklist item from Today and it is done on its own page too. Your pages stay beside it as tabs.
+
+Today brings itself up to date when you come back to it after a minute, and every five minutes while it is open. Stories and posts that arrived since your last visit say **New**. A visit ends after half an hour away. Overlook keeps only two times for this, when each account last opened Today and when the visit before that ended.
+
+Without sign-in, Overlook opens on your first page as before, because no app can connect.
+
 ## Day view
 
 Open **Day view** or press **Alt+Shift+D** from any dashboard page.
@@ -131,10 +139,10 @@ Calendar URLs live in `settings.db` in Overlook’s private data directory. Dash
 | Card | What it does | When it contacts a service |
 | --- | --- | --- |
 | Comfyware apps | Launches your configured Tidings, Folkweave, Imvault, Witmoot, or Songstead instance. | The browser opens an instance when you choose its link. |
-| App health | Shows whether each app in `OVERLOOK_APPS` is up, its response time, and its version when the app publishes one. A down app shows a plain reason. | The server requests `/healthz` at each configured app’s origin with a 3-second timeout. One result is shared by every account for 60 seconds. |
+| App health | Shows whether each of your apps is up, its response time, and its version when the app publishes one. A down app shows a plain reason. | The server requests `/healthz` at each configured app’s origin with a 3-second timeout. One result is shared by every account for 60 seconds. |
 | RSS or Atom feed | Shows headlines from a public feed. Pick a subscription from a Tidings or other OPML export, or paste an address. | The server fetches the selected feed and caches it for five minutes. OPML is read in your browser. |
 | Headlines | Shows up to 12 stories from up to six public feeds. It takes a headline from each source in turn and shows each story URL once. Paste feed URLs or pick them from a Tidings OPML export. | The server uses the same cache as the single-feed card. If a feed is unavailable, other sources still display. |
-| Tidings reading shelf | Shows the Unread or Saved shelf from your Tidings account. Open a story directly and return to that shelf from Tidings. | Overlook requests the shelf using a read-only token and caches it for 30 seconds per account and shelf. |
+| Tidings reading shelf | Shows the Unread or Saved shelf from your Tidings account. Open a story directly and return to that shelf from Tidings. | Overlook requests the shelf using a read-only token and caches it for 30 seconds per connection and shelf. |
 | Imvault photos | Shows **On this day** from your Imvault gallery or the cover of one of your albums, drawn as the same collage Imvault uses. Choose the card to open the album or gallery in Imvault. | The server reads your Imvault with your read-only key, caches the cover for a minute and each thumbnail for ten minutes per key, and serves thumbnails to your browser from Overlook. |
 | Folkweave timeline | Shows the newest posts in your Folkweave group: who posted, a line of text, an event, the first photo, and counts of photos, clips, replies, and polls. Choose a post to open it in Folkweave. | The server reads `/api/v1/timeline` with your read-only key, caches the posts for a minute and each photo for ten minutes per key, and serves photos to your browser from Overlook. |
 | Songstead queue | Shows the start of your Songstead listening queue, with each song’s artist, service, and whether you saved it to listen later or again. | The server reads `/api/v1/queue` with your read-only key and caches it for a minute per key. Song links open the music service in your browser. |
@@ -144,15 +152,27 @@ Calendar URLs live in `settings.db` in Overlook’s private data directory. Dash
 | Map | Keeps a place handy with an interactive OpenStreetMap preview or a link to Google Maps or a custom map. | The browser loads the chosen provider when you select **Show map** or follow the link. |
 | Directions | Saves the start, destination, and travel mode for a regular trip. Choose OpenStreetMap, Google Maps, or a custom directions URL. | The browser sends the endpoints to the selected provider when you open directions. The provider calculates the route. |
 
-App health contacts only the origins in `OVERLOOK_APPS`, never an address from a dashboard. It follows a redirect only within the same origin, up to three times, and reads at most a short reply. An app is up when `/healthz` answers HTTP 200 with `ok`. Overlook shows a version when the health response carries a `Comfyware-Version` header. Current Comfyware releases do not send one yet. Overlook keeps only the latest result in memory and stores nothing. It logs a warning when an app stops answering and a note when it recovers, with the app name and reason.
+App health contacts only the origins in **Your apps**, never an address from a dashboard. It follows a redirect only within the same origin, up to three times, and reads at most a short reply. An app is up when `/healthz` answers HTTP 200 with `ok`. Overlook shows a version when the health response carries a `Comfyware-Version` header. Current Comfyware releases do not send one yet. Overlook keeps only the latest result in memory and stores nothing. It logs a warning when an app stops answering and a note when it recovers, with the app name and reason.
 
 Each user can change or turn off these providers in **Settings → Connector providers**. Existing locations and routes stay saved. A directions widget can follow your default provider or pick OpenStreetMap or Google Maps for that trip. You can enter coordinates directly even when place search is off. The default [Open-Meteo public API](https://open-meteo.com/en/terms) is available for noncommercial use.
 
 Add one Weather widget per place to see several forecasts on the same page. Each card has its own location and temperature units.
 
-When `OVERLOOK_APPS` includes Imvault or Tidings, use **Search in** to search your Imvault gallery or look up stories in Tidings. The shortcuts below the search box open Imvault albums and saved Tidings stories. These links open the configured app in your browser using your session there. Sign in to that app before searching.
+When your apps include Imvault or Tidings, use **Search in** to search your Imvault gallery or look up stories in Tidings. The shortcuts below the search box open Imvault albums and saved Tidings stories. These links open the configured app in your browser using your session there. Sign in to that app before searching.
 
-### Connect your Tidings reading shelf
+### Connect your apps
+
+Open **Settings → Your apps**. Overlook sign-in must be on: set `OVERLOOK_PASSWORD_FILE` for one person or `OVERLOOK_USERS_FILE` for a household.
+
+1. The Overlook admin adds each app once by its address, such as `https://news.example.org`. Overlook asks the address which app it is. Nothing needs a restart. Apps in `OVERLOOK_APPS` are already listed, and only the server's settings can change those.
+2. Press **Connect**. The app opens, asks you to sign in if you are not, and says what Overlook will be able to see. Enter your password for that app and choose **Allow**.
+3. You are back on Today with that app's section on it.
+
+Each person connects their own account, and nobody else sees it. Overlook receives a key that can only read, checks that it can do nothing more, keeps it in `settings.db`, and never shows it. Press **Disconnect** to end it in both places, or revoke it in the app. Changing or removing an app's address disconnects everyone from that app, so a key is never sent to another server.
+
+Connecting needs HTTPS, for the app and for the address you open Overlook at. HTTP works only for a loopback address, such as `http://127.0.0.1:8085`, opened on that same machine. The app must be new enough to offer connections. For older releases, use a key as described below.
+
+### Connect Tidings with a token file
 
 1. In Tidings, open **Account → Reading preferences → Connect your reading shelf to Overlook** and create a reading token.
 2. Include your Tidings instance in `OVERLOOK_APPS`, for example `[{"id":"tidings","url":"https://tidings.example.org"}]`. An HTTP loopback IP is also supported for a same-machine connection.
@@ -166,25 +186,25 @@ When `OVERLOOK_APPS` includes Imvault or Tidings, use **Search in** to search yo
 
 Keep the connection file private. Dashboard backups contain only widget settings. To disconnect, revoke the token in Tidings. Overlook’s cached shelf expires within 30 seconds.
 
-### Show your Imvault photos
+### Show your Imvault photos with a key
 
 1. Include your Imvault instance in `OVERLOOK_APPS`, for example `[{"id":"imvault","url":"https://photos.example.org"}]`. Use HTTPS, or an HTTP loopback IP for a same-machine connection; with any other address Overlook logs a warning and leaves the widget off, because the address would carry keys in the clear. Overlook sign-in must be configured.
 2. In Imvault, open **API keys** and create a key with only the **Read** permission.
-3. In Overlook, open **Settings → Imvault connection** and paste the key. Overlook asks Imvault what the key may do and refuses a key that can also upload or change your photos, or one from an Imvault too old to say. A key kept on a server should not be able to add, change, or delete anything if that server is ever broken into.
+3. In Overlook, open **Settings → Your apps**, choose **Use a key instead** beside Imvault, and paste the key. Overlook asks Imvault what the key may do and refuses a key that can also upload or change your photos, or one from an Imvault too old to say. A key kept on a server should not be able to add, change, or delete anything if that server is ever broken into.
 4. In **Add widget**, choose **Imvault photos**, then **On this day** or **Album**. For an album, paste its address from Imvault or the part after `/a/`. Only your own albums appear.
 
-Each account connects its own key, and nobody else can see your photos through Overlook, even with the same widget. Overlook contacts only the Imvault address in `OVERLOOK_APPS`, sends the key in a header and never in a link, does not follow redirects, and fetches thumbnails only from Imvault’s thumbnail route, whatever a reply names. It re-encodes each thumbnail, at most 2 MiB and 2048 pixels on a side, so your browser receives only plain JPEG or PNG pixels without camera details. Terminal views show the album title, photo count, and dates. The key is kept in `settings.db` in the data directory, outside dashboard exports, and is never shown again or logged. To disconnect, choose **Disconnect Imvault** or revoke the key in Imvault.
+Each account connects its own key, and nobody else can see your photos through Overlook, even with the same widget. Overlook contacts only the Imvault address in **Your apps**, sends the key in a header and never in a link, does not follow redirects, and fetches thumbnails only from Imvault’s thumbnail route, whatever a reply names. It re-encodes each thumbnail, at most 2 MiB and 2048 pixels on a side, so your browser receives only plain JPEG or PNG pixels without camera details. Terminal views show the album title, photo count, and dates. The key is kept in `settings.db` in the data directory, outside dashboard exports, and is never shown again or logged. To disconnect, choose **Disconnect Imvault** or revoke the key in Imvault.
 
-### Show your Folkweave timeline, Songstead queue, and Witmoot unread
+### Show your Folkweave timeline, Songstead queue, and Witmoot unread with a key
 
 These cards work like Imvault photos: each account connects its own key, which Overlook keeps only if it can do nothing but read.
 
 1. Include the app in `OVERLOOK_APPS`, for example `{"id":"folkweave","url":"https://people.example.org"}`, `{"id":"songstead","url":"https://music.example.org"}`, or `{"id":"witmoot","url":"https://forum.example.org"}`. Use HTTPS, or an HTTP loopback IP for a same-machine connection; with any other address Overlook logs a warning and leaves that card off. Folkweave answers only on the address in its `FOLKWEAVE_BASE_URL`, so list Folkweave by that address rather than a loopback IP. Overlook sign-in must be configured.
 2. In Folkweave, open **Account → API keys**; in Songstead, open **Your settings → API keys**; in Witmoot, open **Your account → API keys**. Create a key with only the **Read** permission.
-3. In Overlook, open **Settings → Folkweave connection**, **Songstead connection**, or **Witmoot connection** and paste the key. Folkweave reports what a key may do at `/api/v1/me`, and Overlook refuses a key with any permission besides Read. Songstead has no such route yet, so Overlook reads one queue item with the key and refuses it when Songstead does (401 for an unknown or revoked key, 403 for one without Read). Songstead offers only the Read permission today; once it reports permissions at `/api/v1/me`, Overlook checks them the same way it does for Folkweave. Witmoot works like Songstead: Overlook reads the first page of unread replies with the key, and Witmoot gives every key only Read. A Witmoot in Personal mode lets only its owners read, so Overlook says so instead of connecting.
+3. In Overlook, open **Settings → Your apps**, choose **Use a key instead** beside the app, and paste the key. Folkweave reports what a key may do at `/api/v1/me`, and Overlook refuses a key with any permission besides Read. Songstead has no such route yet, so Overlook reads one queue item with the key and refuses it when Songstead does (401 for an unknown or revoked key, 403 for one without Read). Songstead offers only the Read permission today; once it reports permissions at `/api/v1/me`, Overlook checks them the same way it does for Folkweave. Witmoot works like Songstead: Overlook reads the first page of unread replies with the key, and Witmoot gives every key only Read. A Witmoot in Personal mode lets only its owners read, so Overlook says so instead of connecting.
 4. In **Add widget**, choose **Folkweave timeline** (1 to 20 posts), **Songstead queue** (1 to 20 songs), or **Witmoot unread** (1 to 20 conversations and mentions).
 
-Overlook contacts only the address in `OVERLOOK_APPS`, without a proxy, sends the key in a header, does not follow redirects, and reads at most 256 KiB per reply. Links are built from that address, whatever a reply names. Folkweave photos come only from its `/photos/ID?width=320` route and are re-encoded like Imvault thumbnails. Witmoot links keep only the conversation, page, and post numbers from a reply. A song, conversation, mention, or photo that Overlook cannot use, such as one with a link that is not a web address, is left out and the rest of the card still shows; titles and names are shown on one line, without control characters, and cut to fit. A card says when the key was revoked, when it can no longer read, when a Witmoot is in Personal mode, when the app cannot be reached, and when the app is too old to offer the card. Terminal views show the same posts and songs as text. Keys are kept in `settings.db`, outside dashboard exports, and are never shown again or logged. To disconnect, choose **Disconnect** in the connection settings or revoke the key in the app.
+Overlook contacts only the address in **Your apps**, without a proxy, sends the key in a header, does not follow redirects, and reads at most 256 KiB per reply. Links are built from that address, whatever a reply names. Folkweave photos come only from its `/photos/ID?width=320` route and are re-encoded like Imvault thumbnails. Witmoot links keep only the conversation, page, and post numbers from a reply. A song, conversation, mention, or photo that Overlook cannot use, such as one with a link that is not a web address, is left out and the rest of the card still shows; titles and names are shown on one line, without control characters, and cut to fit. A card says when the key was revoked, when it can no longer read, when a Witmoot is in Personal mode, when the app cannot be reached, and when the app is too old to offer the card. Terminal views show the same posts and songs as text. Keys are kept in `settings.db`, outside dashboard exports, and are never shown again or logged. To disconnect, choose **Disconnect** in the connection settings or revoke the key in the app.
 
 Custom map URLs use `{latitude}` and `{longitude}`. Custom directions URLs use `{origin}` and `{destination}` as `latitude,longitude` pairs, plus an optional `{mode}`. Overlook URL-encodes the values and opens the link in the browser.
 
@@ -199,10 +219,10 @@ Custom map URLs use `{latitude}` and `{longitude}`. Custom directions URLs use `
 | `OVERLOOK_ADMIN_USER` | Account with the `owner` key | Named account that manages invitations and registration settings. Set this when the users file has no `owner` key. |
 | `OVERLOOK_TRUSTED_PROXIES` | none | Reverse proxy IPs or CIDRs, comma-separated, whose `X-Forwarded-For` names the visitor for the sign-in, registration, and request-to-join limits, for example `127.0.0.1/32,::1/128`. Unset, Overlook believes no forwarding header and uses the connecting address, so every visitor behind a proxy shares one budget. An invalid value stops startup. |
 | `OVERLOOK_BASE_URL` | Unset | Public HTTPS origin for shareable invitations and optional Community sign-in. HTTP loopback origins work for local use. |
-| `OVERLOOK_APPS` | Unset | Comfylib suite links, for example `[{"id":"tidings","url":"https://tidings.example.com"}]`. These are always listed in Apps when configured and seed Quick links on first run. |
+| `OVERLOOK_APPS` | Unset | Comfylib suite links, for example `[{"id":"tidings","url":"https://tidings.example.com"}]`. These are always listed in Apps when configured and seed Quick links on first run. The admin can add others in **Settings → Your apps**. |
 | `OVERLOOK_PROVIDERS_FILE` | Unset | Private JSON file with additional weather or place search providers. |
 | `OVERLOOK_TASK_SOURCES_FILE` | Unset | Private JSON file with Taskwarrior or todo.txt exports and their allowed accounts. |
-| `OVERLOOK_TIDINGS_FILE` | Unset | Private JSON file assigning a Tidings reading token to each connected Overlook account. |
+| `OVERLOOK_TIDINGS_FILE` | Unset | Private JSON file assigning a Tidings reading token to each connected Overlook account. Not needed when people connect Tidings in **Settings → Your apps**. |
 | `OVERLOOK_TERMINAL_ACCESS_FILE` | Unset | Optional one-time import of a legacy terminal access file. |
 | `OVERLOOK_SSH_ADDR` | Unset | Optional SSH listen address. Also available as `-ssh-addr`. |
 | `OVERLOOK_SSH_HOST_KEY` | `ssh-host-ed25519` in the data directory | Persistent SSH server identity. |

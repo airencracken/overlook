@@ -1134,7 +1134,7 @@ func TestImvaultSettingsUpgradeFromVersionTwo(t *testing.T) {
 	if _, err := store.Save(saved); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := settings.db.Exec("DROP TABLE imvault_connections; DROP TABLE hub_connections; PRAGMA user_version = 2"); err != nil {
+	if _, err := settings.db.Exec("DROP TABLE app_addresses; DROP TABLE tidings_connections; DROP TABLE today_visits; DROP TABLE imvault_connections; DROP TABLE hub_connections; PRAGMA user_version = 2"); err != nil {
 		t.Fatal(err)
 	}
 	_ = settings.Close()
@@ -1162,7 +1162,7 @@ func TestImvaultSettingsUpgradeFromVersionTwo(t *testing.T) {
 func TestImvaultSettingsUpgradeRollsBack(t *testing.T) {
 	dir := t.TempDir()
 	settings := openTestSettings(t, dir)
-	if _, err := settings.db.Exec("DROP TABLE imvault_connections; DROP TABLE hub_connections; CREATE VIEW imvault_connections AS SELECT 1; PRAGMA user_version = 2"); err != nil {
+	if _, err := settings.db.Exec("DROP TABLE app_addresses; DROP TABLE tidings_connections; DROP TABLE today_visits; DROP TABLE imvault_connections; DROP TABLE hub_connections; CREATE VIEW imvault_connections AS SELECT 1; PRAGMA user_version = 2"); err != nil {
 		t.Fatal(err)
 	}
 	_ = settings.Close()

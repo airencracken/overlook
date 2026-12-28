@@ -25,7 +25,11 @@ func tidingsTestConnection(t *testing.T, address string) (*TidingsConnection, st
 	if err := os.WriteFile(path, []byte(`[{"user":"owner","token":"`+one+`"},{"user":"guest","token":"`+two+`"}]`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	connection, err := ReadTidingsConnection(path, []suite.App{{ID: "tidings", URL: address}})
+	tokens, err := ReadTidingsTokens(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connection, err := NewTidings([]suite.App{{ID: "tidings", URL: address}}, tokens, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,10 +111,10 @@ func TestTidingsShelfSharesCacheButKeepsAccountsSeparate(t *testing.T) {
 	}{
 		{"/", "data-tidings", ownerToken, owner, 200},
 		{"/", `data-account-key="owner"`, ownerToken, owner, 200},
-		{"/", "Overlook", "data-tidings", unlinked, 200},
+		{"/", "data-tidings", ownerToken, unlinked, 200},
 		{"/api/tidings/stories", "guest story", "owner story", guest, 200},
 		{"/api/tidings/stories", "", "owner story", nil, 401},
-		{"/api/tidings/stories", "No Tidings reading shelf is connected", "owner story", unlinked, 404},
+		{"/api/tidings/stories", "Connect Tidings in Settings", "owner story", unlinked, 404},
 		{"/api/tidings/notes", "Tidings widget not found", "owner story", owner, 404},
 		{"/terminal/widgets/stories?format=text", "owner story", "guest story", owner, 200},
 		{"/terminal/widgets/stories?format=json", "guest story", "owner story", guest, 200},
@@ -151,7 +155,7 @@ func TestTidingsConnectionValidatesSecretsAndBlocksRedirects(t *testing.T) {
 			t.Fatal("invalid token settings were accepted or exposed")
 		}
 	}
-	if _, err := ReadTidingsConnection("/nonexistent", []suite.App{{ID: "tidings", URL: "http://read.example"}}); err == nil ||
+	if _, err := NewTidings([]suite.App{{ID: "tidings", URL: "http://read.example"}}, nil, nil); err == nil ||
 		!strings.Contains(err.Error(), "HTTPS") {
 		t.Fatal("nonloopback cleartext credential transport was accepted")
 	}
@@ -159,7 +163,7 @@ func TestTidingsConnectionValidatesSecretsAndBlocksRedirects(t *testing.T) {
 	if err := os.WriteFile(path, []byte("[]"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ReadTidingsConnection(path, []suite.App{{ID: "tidings", URL: "https://read.example"}}); err == nil {
+	if _, err := ReadTidingsTokens(path); err == nil {
 		t.Fatal("public credential file was accepted")
 	}
 

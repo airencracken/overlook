@@ -24,11 +24,11 @@ const hubCSRFPurpose = "overlook-hub-connection-"
 // status and a message for the widget.
 func (s *Service) hubConnection(ctx context.Context, v viewer, app hubApp) (*hubClient, hubConnection, int, string) {
 	account := s.authenticatedAccountKey(v)
-	client := s.hubs.client(app.id)
+	client := s.apps().hubs.client(app.id)
 	if client == nil || account == "" {
 		return nil, hubConnection{}, http.StatusNotFound, app.name + " is not set up for this Overlook."
 	}
-	conn, err := s.hubs.connections.get(ctx, account, app.id)
+	conn, err := s.apps().hubs.connections.get(ctx, account, app.id)
 	if errors.Is(err, errHubNotConnected) {
 		return nil, hubConnection{}, http.StatusNotFound, "Connect " + app.name + " in Settings to show your " + app.shows + "."
 	}
@@ -124,7 +124,7 @@ func (s *Service) folkweavePhoto(w http.ResponseWriter, r *http.Request) {
 // personalWidget finds a ready widget of kind on one of the viewer's own
 // pages. The shared page never reads one account's data.
 func personalWidget(d Dashboard, id, kind string) (Widget, int, string) {
-	page, widget, found := findWidget(d, id, kind)
+	page, widget, found := viewWidget(d, id, kind)
 	switch {
 	case !found:
 		return Widget{}, http.StatusNotFound, "Photo not found."
@@ -142,7 +142,7 @@ func (s *Service) hubIDs(v viewer) string {
 	if s.authenticatedAccountKey(v) == "" {
 		return ""
 	}
-	return strings.Join(s.hubs.ids(), " ")
+	return strings.Join(s.apps().hubs.ids(), " ")
 }
 
 // hubSettings connects and disconnects one hub app for the signed-in account.
@@ -150,7 +150,7 @@ func (s *Service) hubSettings(app hubApp) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		v := currentViewer(r)
 		account := s.authenticatedAccountKey(v)
-		client := s.hubs.client(app.id)
+		client := s.apps().hubs.client(app.id)
 		if client == nil || account == "" {
 			http.NotFound(w, r)
 			return
@@ -176,7 +176,7 @@ func (s *Service) hubSettings(app hubApp) http.HandlerFunc {
 				return
 			}
 		}
-		conn, err := s.hubs.connections.get(r.Context(), account, app.id)
+		conn, err := s.apps().hubs.connections.get(r.Context(), account, app.id)
 		connected := err == nil
 		if err != nil && !errors.Is(err, errHubNotConnected) {
 			slog.Error("hub: load connection", "app", app.id, "error", err)
@@ -199,7 +199,7 @@ func (s *Service) editHubConnection(r *http.Request, client *hubClient, account 
 	app := client.app
 	switch r.PathValue("action") {
 	case "disconnect":
-		if err := s.hubs.connections.remove(r.Context(), account, app.id); err != nil {
+		if err := s.apps().hubs.connections.remove(r.Context(), account, app.id); err != nil {
 			slog.Error("hub: disconnect", "app", app.id, "error", err)
 			return http.StatusInternalServerError, "Could not disconnect " + app.name + "."
 		}
@@ -216,7 +216,7 @@ func (s *Service) editHubConnection(r *http.Request, client *hubClient, account 
 	if problem != "" {
 		return http.StatusUnprocessableEntity, problem
 	}
-	if err := s.hubs.connections.save(r.Context(), account, app.id, hubConnection{key: key, username: username}); err != nil {
+	if err := s.apps().hubs.connections.save(r.Context(), account, app.id, hubConnection{key: key, username: username}); err != nil {
 		slog.Error("hub: save connection", "app", app.id, "error", err)
 		return http.StatusInternalServerError, "Could not save the " + app.name + " connection."
 	}

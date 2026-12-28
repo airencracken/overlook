@@ -18,13 +18,15 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync/atomic"
 
+	"github.com/airencracken/comfylib/connect"
 	"github.com/airencracken/comfylib/suite"
 	"github.com/airencracken/comfylib/ui"
 	"github.com/airencracken/comfylib/websearch"
 )
 
-//go:embed index.html login.html join.html ask.html invitations.html credentials.html calendars.html imvault.html hub.html static/*
+//go:embed index.html login.html join.html ask.html invitations.html credentials.html calendars.html imvault.html hub.html apps.html static/*
 var assets embed.FS
 
 type Config struct {
@@ -34,8 +36,11 @@ type Config struct {
 	Providers   []ProviderProfile
 	TaskSources []TaskSource
 	Tidings     *TidingsConnection
-	Terminal    *TerminalAccess
-	Calendars   *CalendarConnections
+	// Addresses, when set, supplies the apps and their clients and lets the
+	// admin add more. Call OpenApps before serving.
+	Addresses *AppAddresses
+	Terminal  *TerminalAccess
+	Calendars *CalendarConnections
 	// Imvault reads each account's photos with its own read-only key.
 	Imvault *Imvault
 	// Hubs reads each account's Folkweave timeline, Songstead queue, and
@@ -57,16 +62,24 @@ type Service struct {
 	calendarConnections *CalendarConnections
 	shared              *SharedPage
 	connectors          *connectorService
-	health              *healthChecker
 	taskSources         []TaskSource
-	tidings             *TidingsConnection
-	imvault             *Imvault
-	hubs                *Hubs
-	apps                []suite.App
-	appSearches         []appSearch
+	addresses           *AppAddresses
+	live                atomic.Pointer[appSet]
+	flows               connect.Flows
+	connect             connect.Client
 	sharedSignIn        bool
 	password            [sha256.Size]byte
 	protected           bool
+}
+
+func (s *Service) apps() *appSet { return s.live.Load() }
+
+// OpenApps loads the apps from Config.Addresses.
+func (s *Service) OpenApps(ctx context.Context) error {
+	if s.addresses == nil {
+		return nil
+	}
+	return s.reloadApps(ctx)
 }
 
 func NewHandler(store *Store, config Config) http.Handler {
@@ -80,18 +93,15 @@ func NewService(store *Store, config Config) *Service {
 func newHandler(store *Store, config Config, connectors *connectorService) *Service {
 	s := &Service{
 		owner: store, accounts: config.Accounts, terminal: config.Terminal,
-		feeds: newFeeds(), calendars: newCalendarFeeds(), apps: config.Apps, connectors: connectors,
+		feeds: newFeeds(), calendars: newCalendarFeeds(), connectors: connectors,
 		calendarConnections: config.Calendars,
 		shared:              config.Shared,
 		password:            sha256.Sum256([]byte(config.Password)), protected: config.Password != "",
 		sharedSignIn: config.Accounts != nil && config.Accounts.sharedSignInEnabled(),
 		taskSources:  config.TaskSources,
-		tidings:      config.Tidings,
-		imvault:      config.Imvault,
-		hubs:         config.Hubs,
-		appSearches:  appSearches(config.Apps),
-		health:       newHealthChecker(config.Apps),
+		addresses:    config.Addresses,
 	}
+	s.live.Store(newAppSet(config.Apps, config.Tidings, config.Imvault, config.Hubs))
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("GET /terminal", s.terminalHTTP)
@@ -102,6 +112,11 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 	mux.HandleFunc("POST /settings/calendars/{action}", s.calendarSettings)
 	mux.HandleFunc("GET /settings/imvault", s.imvaultSettings)
 	mux.HandleFunc("POST /settings/imvault/{action}", s.imvaultSettings)
+	mux.HandleFunc("GET /settings/apps", s.appSettings)
+	mux.HandleFunc("POST /settings/apps/{action}", s.appSettings)
+	mux.HandleFunc("GET "+connect.ReturnPath, s.connectReturn)
+	mux.HandleFunc("GET /api/apps", s.appStates)
+	mux.HandleFunc("POST /api/today/visit", s.todayVisit)
 	mux.HandleFunc("GET /terminal/pages/{page}", s.terminalHTTP)
 	mux.HandleFunc("GET /terminal/widgets/{id}", s.terminalHTTP)
 	mux.HandleFunc("GET /api/dashboard", s.dashboard)
@@ -291,12 +306,12 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 		AccountKey     string
 		JoinBadge      template.HTML
 	}{
-		Theme: dashboard.Theme, Apps: s.apps, AppSearches: s.appSearches,
+		Theme: dashboard.Theme, Apps: s.apps().apps, AppSearches: s.apps().searches,
 		PaletteAttrs: ui.PaletteAttrs(ui.SiteDefault(dashboard.Palette, ui.Sage)),
 		User:         user, SharedSignIn: s.sharedSignIn, TerminalAccess: s.terminal != nil, ManageInvites: manageInvites,
-		Tidings: s.tidingsAccount(user) != "", AccountKey: s.authenticatedAccountKey(user),
+		Tidings: s.apps().tidings != nil && s.authenticatedAccountKey(user) != "", AccountKey: s.authenticatedAccountKey(user),
 		Calendars:  s.calendarConnections != nil && s.authenticatedAccountKey(user) != "",
-		Imvault:    s.imvault != nil && s.authenticatedAccountKey(user) != "",
+		Imvault:    s.apps().imvault != nil && s.authenticatedAccountKey(user) != "",
 		Hubs:       s.hubIDs(user),
 		SharedPage: s.sharedMember(user),
 	}

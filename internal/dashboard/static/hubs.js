@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { button, element, field, input } from './dom.js';
+import { button, element, field, input, refreshable } from './dom.js';
 
 // Folkweave, Songstead, and Witmoot widgets read the member's own account through a
 // read-only key kept by Overlook. Everything they show is plain text.
@@ -38,7 +38,7 @@ function counts(post) {
   return parts;
 }
 
-function folkweavePost(post) {
+export function folkweavePost(post) {
   const who = post.repostOf ? `${post.author} reposted ${post.repostOf}` : post.author;
   const created = new Date(post.createdAt);
   const head = element('div', { class: 'hub-post-head' }, element('strong', {}, who),
@@ -59,7 +59,7 @@ function folkweavePost(post) {
   return item;
 }
 
-function queueSong(song) {
+export function queueSong(song) {
   const title = element('a', { href: song.link, rel: 'noreferrer' }, song.title);
   const meta = element('div', { class: 'tidings-story-meta' });
   if (song.artist) meta.append(element('span', {}, song.artist));
@@ -68,21 +68,24 @@ function queueSong(song) {
   return element('li', {}, title, meta);
 }
 
-function unreadThread(thread) {
+export function unreadThread(thread) {
   return element('li', {}, element('a', { href: thread.url, rel: 'noreferrer' }, thread.title),
     element('div', { class: 'tidings-story-meta' }, element('span', {}, thread.board), element('span', {}, `${thread.unread} new`)));
 }
 
-function unreadMention(mention) {
+export function unreadMention(mention) {
   const created = new Date(mention.createdAt);
   return element('li', { class: 'hub-mention' }, element('a', { href: mention.url, rel: 'noreferrer' }, `${mention.author} mentioned you in ${mention.title}`),
     element('div', { class: 'tidings-story-meta' }, element('span', {}, mention.board),
       element('time', { datetime: created.toISOString() }, postTime.format(created))));
 }
 
-function unreadSummary(data) {
+export function unreadSummary(data) {
   if (!data.conversations && !data.mentions) return '';
-  return `${plural(data.replies, 'unread reply', 'unread replies')} in ${plural(data.conversations, 'conversation', 'conversations')}, ${plural(data.mentions, 'mention', 'mentions')}`;
+  return [
+    data.conversations && `${plural(data.replies, 'unread reply', 'unread replies')} in ${plural(data.conversations, 'conversation', 'conversations')}`,
+    data.mentions && plural(data.mentions, 'mention', 'mentions'),
+  ].filter(Boolean).join(', ');
 }
 
 // hubWidget loads one widget's JSON and draws it, with the same loading,
@@ -97,10 +100,13 @@ function hubWidget({ app, name, label, empty, draw, summary = () => '' }) {
     const refresh = button('Refresh', load);
     container.append(status, lead, list, element('div', { class: 'connector-actions' }, link, settings, refresh));
 
-    async function load() {
+    async function load(quiet) {
+      if (refresh.disabled) return;
       refresh.disabled = true;
-      status.textContent = 'Loading…';
-      status.hidden = false;
+      if (quiet !== true) {
+        status.textContent = 'Loading…';
+        status.hidden = false;
+      }
       let failure = `Could not load your ${label.toLowerCase()}.`;
       try {
         const response = await fetch(`/api/${app}/${encodeURIComponent(widget.id)}`, { cache: 'no-store' });
@@ -120,6 +126,7 @@ function hubWidget({ app, name, label, empty, draw, summary = () => '' }) {
         status.textContent = items.length ? '' : empty;
         status.hidden = items.length > 0;
       } catch {
+        if (quiet === true) return;
         list.replaceChildren();
         lead.hidden = true;
         link.hidden = true;
@@ -130,6 +137,7 @@ function hubWidget({ app, name, label, empty, draw, summary = () => '' }) {
       }
     }
 
+    refreshable(container, load);
     void load();
   };
 }

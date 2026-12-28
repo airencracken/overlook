@@ -328,6 +328,17 @@ function weather(container, widget, _save, connectors) {
   }
 }
 
+// weatherSummary is the current weather and today's range, for Today.
+export function weatherSummary(widget, data) {
+  const degrees = (value) => `${temperature.format(value)}°${widget.units === 'fahrenheit' ? 'F' : 'C'}`;
+  const today = data.days[0];
+  return [`Weather in ${widget.place?.label ?? 'your place'}`,
+    element('div', { class: 'weather-current' }, element('p', { class: 'clock' }, degrees(data.temperature)),
+      weatherCondition(data.code, 'weather-condition')),
+    ...(today ? [element('p', { class: 'tidings-story-meta' }, element('span', {}, `${degrees(today.low)} to ${degrees(today.high)} today`),
+      ...(today.sunset ? [element('span', {}, `Sunset ${today.sunset}`)] : []))] : [])];
+}
+
 export function refreshWeather() {
   if (!document.hidden) {
     for (const region of document.querySelectorAll('[data-weather]')) region.dispatchEvent(new Event('refresh-weather'));

@@ -7,6 +7,7 @@ import { providerEditor } from './provider-settings.js';
 import { widgetGallery, widgetName } from './widget-gallery.js';
 import { refreshAgendas, refreshTimers } from './daily-widgets.js';
 import { dayView } from './day.js';
+import { appNames, todayView } from './today.js';
 import { refreshAppHealth } from './app-health.js';
 import { arranged, draftChanged, draftFrom, dragCards, layoutCards, moveTo } from './arrange.js';
 
@@ -36,6 +37,7 @@ let saving = false;
 let dragger = null;
 let cardRects = new Map();
 let editor = null;
+let today = null;
 
 function connectors(page) {
   // Calendar connections belong to one account, so shared widgets cannot use them.
@@ -57,6 +59,13 @@ function currentPage(data = dashboard) {
   }
   const id = location.hash.slice('#page-'.length);
   return data.pages.find((page) => page.id === id) ?? data.pages[0];
+}
+
+// Today is the first thing a signed-in viewer sees. Without sign-in no app
+// can connect, so the first page stays the front page.
+function onToday() {
+  if (location.hash === '#today') return true;
+  return location.hash === '' && document.body.hasAttribute('data-today');
 }
 
 function newID(prefix) {
@@ -359,14 +368,7 @@ function settings() {
     if ($('settings').hasAttribute('data-calendar-access')) {
       actions.append(element('a', { class: 'button quiet', href: '/settings/calendars' }, 'Calendar connections'));
     }
-    if ($('settings').hasAttribute('data-imvault-access')) {
-      actions.append(element('a', { class: 'button quiet', href: '/settings/imvault' }, 'Imvault connection'));
-    }
-    for (const [app, name] of [['folkweave', 'Folkweave'], ['songstead', 'Songstead'], ['witmoot', 'Witmoot']]) {
-      if ((document.body.dataset.hubs ?? '').split(' ').includes(app)) {
-        actions.append(element('a', { class: 'button quiet', href: `/settings/${app}` }, `${name} connection`));
-      }
-    }
+    actions.append(element('a', { class: 'button quiet', href: '/settings/apps' }, 'Your apps'));
     container.append(actions);
     const readShared = shared?.admin ? sharedSettings(container, () => dialog.open && editor.submit === submit) : null;
     async function submit() {
@@ -560,8 +562,60 @@ function cardFor(page, widget, position, source = page) {
   return card;
 }
 
+function tabs(page) {
+  const today = onToday();
+  $('pages').replaceChildren(element('a', {
+    class: 'button page', href: '#today', ...(today ? { 'aria-current': 'page' } : {}),
+  }, 'Today'), ...dashboard.pages.map((item) => element('a', {
+    class: 'button page', href: `#page-${item.id}`, ...(!today && !page.shared && page.id === item.id ? { 'aria-current': 'page' } : {}),
+  }, item.name)));
+  const household = sharedPage();
+  if (household) {
+    $('pages').append(element('a', {
+      class: 'button page shared-tab', href: '#shared', ...(!today && page.shared ? { 'aria-current': 'page' } : {}),
+    }, household.name, ' ', element('span', { class: 'page-badge' }, 'Shared')));
+  }
+  if (dashboard.pages.length < 8) $('pages').append(button('Add page', () => editPage(), { class: 'button new-page' }));
+}
+
+// renderToday draws Today's cards, and leaves the grid alone when they are
+// the ones already there.
+function renderToday() {
+  const cards = today.cards();
+  const same = grid.childElementCount === cards.length && cards.every((card, index) => grid.children[index] === card);
+  if (!same) {
+    const at = [...grid.querySelectorAll('input')].indexOf(document.activeElement);
+    grid.replaceChildren(...cards);
+    // A finished task leaves the list, so focus moves to the next one.
+    if (at >= 0) {
+      const checks = [...grid.querySelectorAll('input')];
+      (checks[Math.min(at, checks.length - 1)] ?? $('main')).focus({ preventScroll: true });
+    }
+  }
+  cardRects = layoutCards(grid);
+}
+
 function render() {
   const page = currentPage();
+  document.body.classList.toggle('on-today', onToday());
+  if (onToday()) {
+    arranging = null;
+    dragger?.stop();
+    dragger = null;
+    document.documentElement.dataset.theme = dashboard.theme;
+    document.documentElement.dataset.palette = dashboard.palette ?? 'sage';
+    document.title = 'Today | Overlook';
+    $('page-title').textContent = 'Today';
+    message($('page-context'));
+    $('cancel-arrange').hidden = true;
+    $('pages').inert = false;
+    grid.classList.remove('arranging');
+    grid.dataset.columns = '3';
+    tabs(page);
+    renderToday();
+    updateClocks($('today'), page.timeZone);
+    return;
+  }
   if (arranging && pageKey(page) !== arranging.page) arranging = null;
   const saved = { ...page, widgets: page.widgets ?? [] };
   const widgets = arranging ? arranged(saved.widgets, arranging) : saved.widgets;
@@ -581,16 +635,7 @@ function render() {
   $('pages').inert = Boolean(arranging);
   grid.dataset.columns = page.columns;
   grid.classList.toggle('arranging', Boolean(arranging));
-  $('pages').replaceChildren(...dashboard.pages.map((item) => element('a', {
-    class: 'button page', href: `#page-${item.id}`, ...(!page.shared && page.id === item.id ? { 'aria-current': 'page' } : {}),
-  }, item.name)));
-  const household = sharedPage();
-  if (household) {
-    $('pages').append(element('a', {
-      class: 'button page shared-tab', href: '#shared', ...(page.shared ? { 'aria-current': 'page' } : {}),
-    }, household.name, ' ', element('span', { class: 'page-badge' }, 'Shared')));
-  }
-  if (dashboard.pages.length < 8) $('pages').append(button('Add page', () => editPage(), { class: 'button new-page' }));
+  tabs(page);
   grid.replaceChildren(...widgets.map((widget, index) => cardFor({ ...page, widgets }, widget, index, saved)));
   if (!widgets.length) grid.append(element('p', { class: 'empty wide-empty' }, 'Add a widget to this page.'));
   cardRects = layoutCards(grid);
@@ -642,6 +687,24 @@ window.addEventListener('beforeunload', (event) => {
   if (arranging && draftChanged(currentPage().widgets ?? [], arranging)) event.preventDefault();
 });
 
+// Coming back to Overlook after a minute brings everything up to date.
+const returnAge = 60 * 1000;
+const openAge = 5 * 60 * 1000;
+let contentsAt = Date.now();
+
+function refreshContents(age, visit) {
+  if (document.hidden || saving || dialog.open || $('day-view').open || arranging) return;
+  if (onToday()) {
+    if (today.age() > age) void today.load({ visit });
+    return;
+  }
+  if (Date.now() - contentsAt <= age) return;
+  contentsAt = Date.now();
+  for (const body of grid.querySelectorAll('[data-refreshes]')) body.dispatchEvent(new Event('refresh-contents'));
+}
+
+document.addEventListener('visibilitychange', () => { if (today) refreshContents(returnAge, true); });
+
 // Show other people's shared page changes without interrupting an edit in progress.
 async function refreshShared() {
   if (saving || dialog.open || $('day-view').open || arranging) return;
@@ -681,13 +744,14 @@ $('search').addEventListener('submit', (event) => {
   location.assign(template.replace('{query}', encodeURIComponent(query)));
 });
 window.addEventListener('hashchange', () => {
-  if (!dashboard || (location.hash && !location.hash.startsWith('#page-') && location.hash !== '#shared')) return;
+  if (!dashboard || (location.hash && !location.hash.startsWith('#page-') && location.hash !== '#shared' && location.hash !== '#today')) return;
   if (arranging) {
-    const dropped = arranging.page !== pageKey(currentPage()) && draftChanged(
+    const dropped = (onToday() || arranging.page !== pageKey(currentPage())) && draftChanged(
       (arranging.page === 'shared' ? sharedPage() : dashboard.pages.find((page) => page.id === arranging.page))?.widgets ?? [], arranging);
     arranging = null;
     if (dropped) message($('status'), 'Your unsaved arrangement was discarded when you changed page.');
   }
+  if (onToday() && today.age() > returnAge) void today.load({ visit: true });
   render();
   if (location.hash && document.activeElement === document.body) {
     $('pages').querySelector('[aria-current]')?.focus();
@@ -700,19 +764,25 @@ try {
     $('settings').hasAttribute('data-calendar-access') ? request('/api/calendar-sources').catch(() => []) : [],
     sharedAccess ? request('/api/shared-page').catch(() => null) : null,
   ]);
+  const allPages = () => [...dashboard.pages, sharedPage()].filter(Boolean);
+  const saveWidget = ({ page, widget }, update, status = $('status')) => {
+    if (page.shared) {
+      const next = structuredClone(widget);
+      try { update(next); } catch (error) { message(status, error.message); return false; }
+      return saveShared('PUT', '/api/shared-page/widgets/' + encodeURIComponent(widget.id),
+        { version: sharedVersion(widget.id), widget: next }, status);
+    }
+    return save(data => {
+      update(data.pages.find(p => p.id === page.id).widgets.find(w => w.id === widget.id));
+    }, status);
+  };
+  today = todayView({
+    pages: allPages, save: saveWidget, openDay: () => $('open-day').click(),
+    changed: () => { if (onToday()) renderToday(); },
+  });
   dayView({
-    pages: () => [...dashboard.pages, sharedPage()].filter(Boolean),
-    save: ({ page, widget }, update, status) => {
-      if (page.shared) {
-        const next = structuredClone(widget);
-        try { update(next); } catch (error) { message(status, error.message); return false; }
-        return saveShared('PUT', '/api/shared-page/widgets/' + encodeURIComponent(widget.id),
-          { version: sharedVersion(widget.id), widget: next }, status);
-      }
-      return save(data => {
-        update(data.pages.find(p => p.id === page.id).widgets.find(w => w.id === widget.id));
-      }, status);
-    },
+    pages: allPages,
+    save: saveWidget,
     jump: ({ page, widget }) => {
       const target = page.shared ? '#shared' : '#page-' + page.id;
       function focusCard() {
@@ -735,7 +805,15 @@ try {
     $('search-scope').hidden = false;
     updateSearchLabel();
   }
+  // An app sends the viewer back here once it is connected.
+  const connected = new URLSearchParams(location.search).get('connected');
+  if (connected !== null) {
+    history.replaceState(null, '', `/${location.hash}`);
+    if (Object.hasOwn(appNames, connected)) message($('status'), `${appNames[connected]} is connected.`);
+  }
+  if (onToday()) void today.load({ visit: true });
   render();
+  setInterval(() => refreshContents(openAge, false), 60 * 1000);
   setInterval(() => {
     updateClocks($('today'), currentPage().timeZone);
     refreshTimers();

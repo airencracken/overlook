@@ -190,7 +190,7 @@ func TestSharedPageSchemaConstraintsAndMigrationFromVersionOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Recreate a version 1 database: no shared page, Imvault, or app tables.
-	if _, err := settings.db.Exec("DROP TABLE shared_page; DROP TABLE imvault_connections; DROP TABLE hub_connections; PRAGMA user_version = 1"); err != nil {
+	if _, err := settings.db.Exec("DROP TABLE app_addresses; DROP TABLE tidings_connections; DROP TABLE today_visits; DROP TABLE shared_page; DROP TABLE imvault_connections; DROP TABLE hub_connections; PRAGMA user_version = 1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := settings.Close(); err != nil {
@@ -256,7 +256,7 @@ func TestSharedPageMigrationRollsBackOnFailure(t *testing.T) {
 	dir := t.TempDir()
 	settings := openTestSettings(t, dir)
 	// A conflicting object makes the upgrade fail part way.
-	if _, err := settings.db.Exec("DROP TABLE shared_page; DROP TABLE imvault_connections; DROP TABLE hub_connections; CREATE VIEW shared_page AS SELECT 1; PRAGMA user_version = 1"); err != nil {
+	if _, err := settings.db.Exec("DROP TABLE app_addresses; DROP TABLE tidings_connections; DROP TABLE today_visits; DROP TABLE shared_page; DROP TABLE imvault_connections; DROP TABLE hub_connections; CREATE VIEW shared_page AS SELECT 1; PRAGMA user_version = 1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := settings.Close(); err != nil {

@@ -913,7 +913,7 @@ func TestHubSettingsUpgradeFromVersionThree(t *testing.T) {
 	if err := settings.ImvaultConnections().save(t.Context(), "owner", imvaultConnection{key: token.NewPrefixed("imv").Full, username: "me"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := settings.db.Exec("DROP TABLE hub_connections; PRAGMA user_version = 3"); err != nil {
+	if _, err := settings.db.Exec("DROP TABLE app_addresses; DROP TABLE tidings_connections; DROP TABLE today_visits; DROP TABLE hub_connections; PRAGMA user_version = 3"); err != nil {
 		t.Fatal(err)
 	}
 	_ = settings.Close()
@@ -933,7 +933,7 @@ func TestHubSettingsUpgradeFromVersionThree(t *testing.T) {
 func TestHubSettingsUpgradeRollsBack(t *testing.T) {
 	dir := t.TempDir()
 	settings := openTestSettings(t, dir)
-	if _, err := settings.db.Exec("DROP TABLE hub_connections; CREATE VIEW hub_connections AS SELECT 1; PRAGMA user_version = 3"); err != nil {
+	if _, err := settings.db.Exec("DROP TABLE app_addresses; DROP TABLE tidings_connections; DROP TABLE today_visits; DROP TABLE hub_connections; CREATE VIEW hub_connections AS SELECT 1; PRAGMA user_version = 3"); err != nil {
 		t.Fatal(err)
 	}
 	_ = settings.Close()

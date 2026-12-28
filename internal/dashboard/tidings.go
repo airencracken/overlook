@@ -10,12 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/airencracken/comfylib/suite"
@@ -26,22 +26,19 @@ const tidingsShelfLimit = 12
 const tidingsShelfTTL = 30 * time.Second
 
 type TidingsConnection struct {
-	base   *url.URL
-	tokens map[string]string
-	client *http.Client
-	mu     sync.Mutex
-	cache  map[tidingsShelfKey]cachedTidingsShelf
-	reads  singleflight.Group
+	base *url.URL
+	// tokens come from OVERLOOK_TIDINGS_FILE and connections from Overlook
+	// itself; an account connected both ways uses the second.
+	tokens      map[string]string
+	connections *TidingsConnections
+	client      *http.Client
+	cache       *ttlCache[tidingsShelfKey, tidingsShelf]
+	reads       singleflight.Group
 }
 
 type tidingsShelfKey struct {
-	account string
-	shelf   string
-}
-
-type cachedTidingsShelf struct {
-	data  tidingsShelf
-	until time.Time
+	token string
+	shelf string
 }
 
 type tidingsShelf struct {
@@ -60,16 +57,29 @@ type tidingsStory struct {
 	URL       string `json:"url,omitempty"`
 }
 
-func ReadTidingsConnection(path string, apps []suite.App) (*TidingsConnection, error) {
+// ReadTidingsTokens reads OVERLOOK_TIDINGS_FILE, or returns nil for no file.
+func ReadTidingsTokens(path string) (map[string]string, error) {
 	if path == "" {
 		return nil, nil
 	}
+	raw, err := readPrivateFile(path, 32<<10)
+	if err != nil {
+		return nil, err
+	}
+	return decodeTidingsTokens(raw)
+}
+
+// NewTidings makes the client for the Tidings in apps, or nil without one.
+func NewTidings(apps []suite.App, tokens map[string]string, connections *TidingsConnections) (*TidingsConnection, error) {
 	var endpoint string
 	for _, app := range apps {
 		if app.ID == "tidings" {
 			endpoint = app.URL
 			break
 		}
+	}
+	if endpoint == "" && len(tokens) == 0 {
+		return nil, nil
 	}
 	base, err := webURL(endpoint)
 	if err != nil || base.RawQuery != "" || base.Fragment != "" || base.ForceQuery {
@@ -79,24 +89,42 @@ func ReadTidingsConnection(path string, apps []suite.App) (*TidingsConnection, e
 	if base.Scheme != "https" && !ip.Unmap().IsLoopback() {
 		return nil, errors.New("the Tidings address must use HTTPS or an HTTP loopback IP")
 	}
-	raw, err := readPrivateFile(path, 32<<10)
-	if err != nil {
-		return nil, err
-	}
-	tokens, err := decodeTidingsTokens(raw)
-	if err != nil {
-		return nil, err
-	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	transport.MaxResponseHeaderBytes = 64 << 10
 	return &TidingsConnection{
-		base: base, tokens: tokens, cache: make(map[tidingsShelfKey]cachedTidingsShelf),
+		base: base, tokens: tokens, connections: connections, cache: newTTLCache[tidingsShelfKey, tidingsShelf](hubMaxCached),
 		client: &http.Client{
 			Transport: transport, Timeout: 6 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}, nil
+}
+
+// connection finds the account's token.
+func (c *TidingsConnection) connection(ctx context.Context, account string) (hubConnection, error) {
+	if c.connections != nil {
+		conn, err := c.connections.get(ctx, account)
+		if !errors.Is(err, errHubNotConnected) {
+			return conn, err
+		}
+	}
+	if raw := c.tokens[account]; raw != "" {
+		return hubConnection{key: raw}, nil
+	}
+	return hubConnection{}, errHubNotConnected
+}
+
+// verify reads one shelf with a new token. Tidings gives every token only the
+// permission to read shelves.
+func (c *TidingsConnection) verify(ctx context.Context, raw string) string {
+	if digits, ok := strings.CutPrefix(raw, "tds_"); !ok || len(digits) != 64 {
+		return "Tidings sent a token Overlook could not use."
+	}
+	if _, err := c.read(ctx, tidingsShelfKey{raw, "unread"}); err != nil {
+		return tidingsFailure(err)
+	}
+	return ""
 }
 
 func decodeTidingsTokens(raw []byte) (map[string]string, error) {
@@ -130,14 +158,6 @@ func (s *Service) authenticatedAccountKey(v viewer) string {
 	return key
 }
 
-func (s *Service) tidingsAccount(v viewer) string {
-	key := s.authenticatedAccountKey(v)
-	if s.tidings == nil || key == "" || s.tidings.tokens[key] == "" {
-		return ""
-	}
-	return key
-}
-
 var (
 	errTidingsRejected = errors.New("reading token rejected by Tidings")
 	errTidingsScope    = errors.New("the Tidings reading token may not read the shelf")
@@ -145,40 +165,51 @@ var (
 )
 
 func (s *Service) readTidings(ctx context.Context, v viewer, widget Widget) (tidingsShelf, int, string) {
-	account := s.tidingsAccount(v)
-	if account == "" {
-		return tidingsShelf{}, http.StatusNotFound, "No Tidings reading shelf is connected for this account."
+	client, account := s.apps().tidings, s.authenticatedAccountKey(v)
+	if client == nil || account == "" {
+		return tidingsShelf{}, http.StatusNotFound, "Tidings is not set up for this Overlook."
 	}
-	data, err := s.tidings.read(ctx, tidingsShelfKey{account, widget.Shelf})
-	switch {
-	case errors.Is(err, errTidingsRejected):
-		return tidingsShelf{}, http.StatusServiceUnavailable, "Tidings rejected the reading token. Replace it to reconnect."
-	case errors.Is(err, errTidingsScope):
-		return tidingsShelf{}, http.StatusServiceUnavailable, "Your Tidings reading token can no longer read your shelf. Create a new reading token in Tidings and replace it."
-	case errors.Is(err, errTidingsInsecure):
-		return tidingsShelf{}, http.StatusServiceUnavailable, "Tidings accepts reading tokens only over HTTPS or from its own machine, and refused this connection. Check that Overlook reaches Tidings that way, including through any proxy in front of Tidings."
+	conn, err := client.connection(ctx, account)
+	if errors.Is(err, errHubNotConnected) {
+		return tidingsShelf{}, http.StatusNotFound, "Connect Tidings in Settings to show your shelves."
 	}
 	if err != nil {
-		return tidingsShelf{}, http.StatusBadGateway, "Could not reach your Tidings reading shelf. Try refreshing."
+		slog.Error("tidings: load connection", "error", err)
+		return tidingsShelf{}, http.StatusInternalServerError, "Could not load your Tidings connection."
+	}
+	data, err := client.read(ctx, tidingsShelfKey{conn.key, widget.Shelf})
+	if err != nil {
+		status := http.StatusServiceUnavailable
+		if !errors.Is(err, errTidingsRejected) && !errors.Is(err, errTidingsScope) && !errors.Is(err, errTidingsInsecure) {
+			status = http.StatusBadGateway
+		}
+		return tidingsShelf{}, status, tidingsFailure(err)
 	}
 	data.More = data.More || len(data.Stories) > widget.Limit
 	data.Stories = data.Stories[:min(len(data.Stories), widget.Limit)]
 	return data, http.StatusOK, ""
 }
 
+func tidingsFailure(err error) string {
+	switch {
+	case errors.Is(err, errTidingsRejected):
+		return "Tidings rejected the reading token. Connect Tidings again in Settings."
+	case errors.Is(err, errTidingsScope):
+		return "Your Tidings connection can no longer read your shelf. Connect Tidings again in Settings."
+	case errors.Is(err, errTidingsInsecure):
+		return "Tidings accepts reading tokens only over HTTPS or from its own machine, and refused this connection. Check that Overlook reaches Tidings that way, including through any proxy in front of Tidings."
+	}
+	return "Could not reach your Tidings reading shelf. Try refreshing."
+}
+
 func (c *TidingsConnection) read(ctx context.Context, key tidingsShelfKey) (tidingsShelf, error) {
-	return joinFetch(ctx, &c.reads, key.account+"\n"+key.shelf, func(ctx context.Context) (tidingsShelf, error) {
-		c.mu.Lock()
-		cached := c.cache[key]
-		c.mu.Unlock()
-		if time.Now().Before(cached.until) {
-			return cached.data, nil
+	return joinFetch(ctx, &c.reads, keyID(key.token)+"\n"+key.shelf, func(ctx context.Context) (tidingsShelf, error) {
+		if cached, ok := c.cache.get(key); ok {
+			return cached, nil
 		}
 		data, err := c.fetch(ctx, key)
 		if err == nil {
-			c.mu.Lock()
-			c.cache[key] = cachedTidingsShelf{data: data, until: time.Now().Add(tidingsShelfTTL)}
-			c.mu.Unlock()
+			c.cache.put(key, data, tidingsShelfTTL)
 		}
 		return data, err
 	})
@@ -193,7 +224,7 @@ func (c *TidingsConnection) fetch(ctx context.Context, key tidingsShelfKey) (tid
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "Overlook")
-	req.Header.Set("Authorization", "Bearer "+c.tokens[key.account])
+	req.Header.Set("Authorization", "Bearer "+key.token)
 	response, err := c.client.Do(req)
 	if err != nil {
 		return tidingsShelf{}, err

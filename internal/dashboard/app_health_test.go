@@ -332,7 +332,7 @@ func TestAppHealthWidgetRoutesContractAndTerminal(t *testing.T) {
 	apps := []suite.App{{ID: "imvault", URL: healthy.URL}, {ID: "tidings", URL: down.URL + "/reader"}}
 	f := newSharedFixture(t)
 	f.enable()
-	f.service.health = newHealthFixture(t, apps...).checker
+	f.service.live.Load().health = newHealthFixture(t, apps...).checker
 	// One widget on marcus's own page and one on the shared page.
 	d := f.owner.Snapshot()
 	d.Pages[0].Widgets = append(d.Pages[0].Widgets, Widget{ID: "status", Kind: "app-health", Title: "App health"})

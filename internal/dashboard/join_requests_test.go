@@ -826,7 +826,7 @@ func TestJoinUpgradeFromVersion4(t *testing.T) {
 	}
 	settings := openTestSettings(t, dir)
 	var version int
-	if err := settings.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != settingsVersion || settingsVersion != 5 {
+	if err := settings.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != settingsVersion || settingsVersion != 6 {
 		t.Fatalf("version = %d, %v", version, err)
 	}
 	var mode string

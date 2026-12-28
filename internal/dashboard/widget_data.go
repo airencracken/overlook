@@ -128,15 +128,15 @@ func (s *Service) readWidget(ctx context.Context, v viewer, d Dashboard, page Pa
 	case "map", "route":
 		result.Data = placeData{Place: widget.Place, Origin: widget.Origin, Mode: widget.Mode}
 	case "app-health":
-		data, err := s.health.read(ctx)
+		data, err := s.apps().health.read(ctx)
 		if err != nil {
 			result.status, result.Error = http.StatusServiceUnavailable, "The app health check is still running. Try again shortly."
 			break
 		}
 		result.Data = data
 	case "apps":
-		links := make([]Link, 0, len(s.apps))
-		for _, app := range s.apps {
+		links := make([]Link, 0, len(s.apps().apps))
+		for _, app := range s.apps().apps {
 			links = append(links, Link{app.Name(), app.URL})
 		}
 		result.Data = links
@@ -181,7 +181,7 @@ func (s *Service) readTasks(v viewer, id string) (any, int, string) {
 func (s *Service) widgetJSON(w http.ResponseWriter, r *http.Request, kind string) {
 	v := currentViewer(r)
 	d := s.viewDashboard(v)
-	page, widget, ok := findWidget(d, r.PathValue("id"), kind)
+	page, widget, ok := viewWidget(d, r.PathValue("id"), kind)
 	if !ok {
 		message := map[string]string{
 			"weather": "Weather widget not found", "feed": "Feed widget not found",

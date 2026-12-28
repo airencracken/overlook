@@ -134,11 +134,11 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("OVERLOOK_TASK_SOURCES_FILE: %w", err)
 	}
-	tidings, err := dashboard.ReadTidingsConnection(option("OVERLOOK_TIDINGS_FILE", ""), apps)
+	tidingsTokens, err := dashboard.ReadTidingsTokens(option("OVERLOOK_TIDINGS_FILE", ""))
 	if err != nil {
 		return fmt.Errorf("OVERLOOK_TIDINGS_FILE: %w", err)
 	}
-	if tidings != nil && secret == "" && userFile == "" {
+	if tidingsTokens != nil && secret == "" && userFile == "" {
 		return errors.New("configure Overlook sign-in before connecting a private Tidings shelf")
 	}
 	var links []dashboard.Link
@@ -160,7 +160,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	config := dashboard.Config{Password: secret, Apps: apps, Providers: providers, TaskSources: taskSources, Tidings: tidings}
+	config := dashboard.Config{Password: secret, Apps: apps, Providers: providers, TaskSources: taskSources}
 	baseURL := option("OVERLOOK_BASE_URL", "")
 	if userFile != "" {
 		config.Accounts, err = dashboard.OpenAccounts(userFile, store, links)
@@ -186,18 +186,8 @@ func run() error {
 	}
 	if config.Accounts != nil || secret != "" {
 		config.Calendars = settings.CalendarConnections()
-		// Keys are personal, so the widget needs Overlook sign-in.
-		// An Imvault address that would carry keys in the clear turns the
-		// widget off rather than stopping an installation that never used it.
-		config.Imvault, err = dashboard.NewImvault(apps, settings.ImvaultConnections())
-		if err != nil {
-			slog.Warn("the Imvault widget is unavailable", "reason", err)
-		}
-		// The Folkweave, Songstead, and Witmoot widgets follow the same rules.
-		config.Hubs, err = dashboard.NewHubs(apps, settings.HubConnections())
-		if err != nil {
-			slog.Warn("an app widget is unavailable", "reason", err)
-		}
+		// Connections are personal, so apps connect only with sign-in.
+		config.Addresses = settings.AppAddresses(apps, tidingsTokens)
 	}
 	identityDB, err := dashboard.OpenSharedSignIn(*data, baseURL, config.Accounts)
 	if err != nil {
@@ -212,6 +202,9 @@ func run() error {
 	}
 	defer listener.Close()
 	service := dashboard.NewService(store, config)
+	if err := service.OpenApps(context.Background()); err != nil {
+		return fmt.Errorf("app addresses: %w", err)
+	}
 	done := make(chan error, 2)
 	if *sshAddress != "" {
 		key := option("OVERLOOK_SSH_HOST_KEY", filepath.Join(*data, "ssh-host-ed25519"))

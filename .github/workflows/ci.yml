@@ -81,4 +81,6 @@ jobs:
           browser=$(command -v google-chrome) || exit 1
           "$browser" --version || exit 1
           go build -o bin/overlook ./cmd/overlook || exit 1
-          OVERLOOK_CHROMIUM="$browser" node scripts/browser/test.mjs
+          go build -o bin/browser-apps ./scripts/browser/apps || exit 1
+          OVERLOOK_CHROMIUM="$browser" node scripts/browser/test.mjs || exit 1
+          OVERLOOK_CHROMIUM="$browser" node scripts/browser/connect.mjs

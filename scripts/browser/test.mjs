@@ -95,7 +95,17 @@ try {
     await page.getByRole('button', { name: 'Sign in' }).click();
     const response = await login;
     assert.equal(response.status(), 303, await page.locator('body').innerText());
-    await page.getByRole('heading', { name: 'Quick links' }).waitFor();
+    await page.getByRole('heading', { name: 'Today', exact: true }).waitFor();
+    await homeTab();
+  }
+  // Overlook opens on Today; the first page is a tab beside it.
+  async function homeTab(target = page) {
+    await target.locator('#pages').getByRole('link', { name: 'Home', exact: true }).click();
+    await target.getByRole('heading', { name: 'Quick links' }).waitFor();
+  }
+  async function openHome(target = page) {
+    await target.goto(origin);
+    await homeTab(target);
   }
   await signIn('owner');
   await page.getByRole('button', { name: 'Jump to' }).click();
@@ -126,7 +136,7 @@ try {
   await page.waitForURL('https://tidings.example.com/reader/?view=search&q=Garden+%26+coffee');
   assert.deepEqual(searches, [[page.url(), undefined]]);
   await page.unroute(appHosts);
-  await page.goto(origin);
+  await openHome();
   await page.getByRole('button', {name: 'Jump to'}).click();
   await queryPage.fill('Home');
   assert.equal(new URL(await jump.getByRole('option').first().getAttribute('href')).hash, '#page-home');
@@ -234,6 +244,7 @@ try {
   await page.getByRole('heading', { name: 'Recent invitations', exact: true }).waitFor();
   assert.equal(await joinMode.inputValue(), 'invite');
   await page.getByRole('link', { name: 'Back to your dashboard' }).click();
+  await homeTab();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('link', { name: 'Terminal access', exact: true }).click();
   await page.getByRole('heading', { name: 'Terminal access', exact: true }).waitFor();
@@ -249,6 +260,7 @@ try {
   await page.getByText('You have no terminal credentials.').waitFor();
   assert.equal((await terminal()).status(), 401, 'Revoked token stops working immediately');
   await page.getByRole('link', { name: 'Back to dashboard' }).click();
+  await homeTab();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('link', { name: 'Calendar connections', exact: true }).click();
   const privateCalendarURL = 'webcal://calendar.example/private-browser-test.ics';
@@ -261,6 +273,7 @@ try {
   assert.equal(calendarChoices.length, 1);
   assert.deepEqual(Object.keys(calendarChoices[0]).sort(), ['id', 'label']);
   await page.getByRole('link', { name: 'Back to dashboard' }).click();
+  await homeTab();
   await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
   await page.getByRole('heading', { name: 'Quick links' }).waitFor();
   await page.getByRole('link', { name: 'Tidings', exact: true }).filter({ visible: true }).waitFor();
@@ -397,7 +410,7 @@ try {
   const touchPage = await touchContext.newPage();
   touchPage.setDefaultTimeout(8000);
   touchPage.on('pageerror', (error) => errors.push(error.message));
-  await touchPage.goto(origin);
+  await openHome(touchPage);
   await touchPage.getByRole('heading', { name: 'Quick links' }).waitFor();
   await touchPage.getByRole('button', { name: 'Arrange', exact: true }).click();
   const touch = await touchContext.newCDPSession(touchPage);
@@ -741,7 +754,7 @@ try {
     assert.equal(result.searchParams.get('view'), app.view);
     assert.deepEqual(result.searchParams.getAll('q'), [terms]);
     assert.equal(result.hash, '');
-    await page.goto(origin);
+    await openHome();
     await page.getByRole('heading', { name: 'Quick links' }).waitFor();
     assert.equal(await page.getByLabel('Search in', { exact: true }).inputValue(), 'web');
   }
@@ -750,7 +763,7 @@ try {
   await page.getByRole('searchbox', { name: 'Search the web' }).fill('radio & circuits');
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   assert.equal(new URL((await search).url()).searchParams.get('q'), 'radio & circuits');
-  await page.goto(origin);
+  await openHome();
   await page.getByRole('heading', { name: 'Quick links' }).waitFor();
   assert.deepEqual(await titles.allTextContents(), ['Checklist', 'Quick links', 'Clock', 'Notes']);
   await assertAccessible();
@@ -1028,7 +1041,7 @@ try {
   assert.equal(await memories.getByRole('link', { name: 'Imvault settings', exact: true }).getAttribute('href'), '/settings/imvault');
   await assertAccessible();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  assert.equal(await page.getByRole('link', { name: 'Imvault connection', exact: true }).getAttribute('href'), '/settings/imvault');
+  assert.equal(await page.getByRole('link', { name: 'Your apps', exact: true }).getAttribute('href'), '/settings/apps');
   await page.keyboard.press('Escape');
   await page.goto(`${origin}/settings/imvault`);
   await page.getByRole('heading', { name: 'Imvault connection', exact: true }).waitFor();
@@ -1038,7 +1051,7 @@ try {
   await page.getByText(/is not an Imvault API key/).waitFor();
   assert.equal(await page.getByLabel('Imvault API key').inputValue(), '');
   await assertAccessible();
-  await page.goto(origin);
+  await openHome();
   await page.getByRole('button', { name: 'Settings', exact: true }).waitFor();
 
   // The Folkweave and Songstead widgets draw what Overlook's routes return.
@@ -1120,9 +1133,7 @@ try {
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  assert.equal(await page.getByRole('link', { name: 'Folkweave connection', exact: true }).getAttribute('href'), '/settings/folkweave');
-  assert.equal(await page.getByRole('link', { name: 'Songstead connection', exact: true }).getAttribute('href'), '/settings/songstead');
-  assert.equal(await page.getByRole('link', { name: 'Witmoot connection', exact: true }).getAttribute('href'), '/settings/witmoot');
+  assert.equal(await page.getByRole('link', { name: 'Your apps', exact: true }).getAttribute('href'), '/settings/apps');
   await page.keyboard.press('Escape');
   for (const [app, name, keys, prefix] of [['folkweave', 'Folkweave', 'https://people.example.com/account/api-keys', 'fwk'],
     ['songstead', 'Songstead', 'https://music.example.com/account', 'sgs'],
@@ -1136,7 +1147,7 @@ try {
     assert.equal(await page.getByLabel(`${name} API key`).inputValue(), '');
     await assertAccessible();
   }
-  await page.goto(origin);
+  await openHome();
   await page.getByRole('button', { name: 'Settings', exact: true }).waitFor();
 
   // The owner turns on the shared household page and both accounts edit it.
@@ -1228,7 +1239,10 @@ try {
   assert.equal(guestShared.admin, false);
   assert.equal(guestShared.page, undefined);
   await openGallery();
-  assert.equal(await gallery.getByRole('button', { name: 'Tidings reading shelf', exact: true }).count(), 0);
+  // Every member can connect Tidings, so the widget is offered; the owner's connection is not theirs.
+  assert.equal(await gallery.getByRole('button', { name: 'Tidings reading shelf', exact: true }).count(), 1);
+  const guestApps = await (await page.request.get(`${origin}/api/apps`)).json();
+  assert.equal(guestApps.apps.find(({ id }) => id === 'tidings').state, 'ready');
   await gallery.getByRole('button', { name: 'Cancel', exact: true }).click();
   assert.equal(await readFile(legacyDashboardPath, 'utf8'), legacyDashboard);
   assert.equal(await page.locator('html').getAttribute('data-palette'), 'sage');

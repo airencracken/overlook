@@ -24,10 +24,10 @@ const imvaultCSRFPurpose = "overlook-imvault-connection"
 // and a message for the widget.
 func (s *Service) imvaultConnection(ctx context.Context, v viewer) (imvaultConnection, int, string) {
 	account := s.authenticatedAccountKey(v)
-	if s.imvault == nil || account == "" {
+	if s.apps().imvault == nil || account == "" {
 		return imvaultConnection{}, http.StatusNotFound, "Imvault is not set up for this Overlook."
 	}
-	conn, err := s.imvault.connections.get(ctx, account)
+	conn, err := s.apps().imvault.connections.get(ctx, account)
 	if errors.Is(err, errImvaultNotConnected) {
 		return imvaultConnection{}, http.StatusNotFound, "Connect Imvault in Settings to show your photos."
 	}
@@ -58,7 +58,7 @@ func (s *Service) readImvault(ctx context.Context, v viewer, widget Widget) (imv
 	if message != "" {
 		return imvaultCover{}, status, message
 	}
-	cover, err := s.imvault.cover(ctx, conn, widget.Mode, widget.Album)
+	cover, err := s.apps().imvault.cover(ctx, conn, widget.Mode, widget.Album)
 	if err != nil {
 		status, message := imvaultFailure(err)
 		return imvaultCover{}, status, message
@@ -87,14 +87,14 @@ func (s *Service) imvaultTile(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, status, map[string]string{"error": message})
 		return
 	}
-	cover, err := s.imvault.cover(r.Context(), conn, widget.Mode, widget.Album)
+	cover, err := s.apps().imvault.cover(r.Context(), conn, widget.Mode, widget.Album)
 	if err == nil && n >= len(cover.thumbs) {
 		sendJSON(w, http.StatusNotFound, map[string]string{"error": "Photo not found."})
 		return
 	}
 	var tile imvaultTile
 	if err == nil {
-		tile, err = s.imvault.tile(r.Context(), conn, cover.thumbs[n])
+		tile, err = s.apps().imvault.tile(r.Context(), conn, cover.thumbs[n])
 	}
 	if err != nil {
 		status, message := imvaultFailure(err)
@@ -111,7 +111,7 @@ func (s *Service) imvaultTile(w http.ResponseWriter, r *http.Request) {
 // imvaultTileWidget finds a ready Imvault widget on one of the viewer's own
 // pages. The shared page never reads one account's photos.
 func imvaultTileWidget(d Dashboard, id string) (Widget, int, string) {
-	page, widget, found := findWidget(d, id, "imvault")
+	page, widget, found := viewWidget(d, id, "imvault")
 	switch {
 	case !found:
 		return Widget{}, http.StatusNotFound, "Photo not found."
@@ -139,7 +139,7 @@ func (s *Service) settingsSession(r *http.Request) (string, bool) {
 func (s *Service) imvaultSettings(w http.ResponseWriter, r *http.Request) {
 	v := currentViewer(r)
 	account := s.authenticatedAccountKey(v)
-	if s.imvault == nil || account == "" {
+	if s.apps().imvault == nil || account == "" {
 		http.NotFound(w, r)
 		return
 	}
@@ -164,7 +164,7 @@ func (s *Service) imvaultSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	conn, err := s.imvault.connections.get(r.Context(), account)
+	conn, err := s.apps().imvault.connections.get(r.Context(), account)
 	if err != nil && !errors.Is(err, errImvaultNotConnected) {
 		slog.Error("imvault: load connection", "error", err)
 		http.Error(w, "Could not load your Imvault connection.", http.StatusInternalServerError)
@@ -176,14 +176,14 @@ func (s *Service) imvaultSettings(w http.ResponseWriter, r *http.Request) {
 	_ = imvaultTemplate.Execute(w, struct {
 		Theme, CSRF, Message, Username, KeysURL string
 		Palette                                 template.HTMLAttr
-	}{d.Theme, csrf, message, conn.username, s.imvault.base.JoinPath("settings", "api-keys").String(),
+	}{d.Theme, csrf, message, conn.username, s.apps().imvault.base.JoinPath("settings", "api-keys").String(),
 		ui.PaletteAttrs(ui.SiteDefault(d.Palette, ui.Sage))})
 }
 
 func (s *Service) editImvaultConnection(r *http.Request, account string) (int, string) {
 	switch r.PathValue("action") {
 	case "disconnect":
-		if err := s.imvault.connections.remove(r.Context(), account); err != nil {
+		if err := s.apps().imvault.connections.remove(r.Context(), account); err != nil {
 			slog.Error("imvault: disconnect", "error", err)
 			return http.StatusInternalServerError, "Could not disconnect Imvault."
 		}
@@ -196,11 +196,11 @@ func (s *Service) editImvaultConnection(r *http.Request, account string) (int, s
 		return http.StatusBadRequest, "Paste one Imvault API key."
 	}
 	key := strings.TrimSpace(r.PostForm.Get("key"))
-	username, problem := s.imvault.verify(r.Context(), key)
+	username, problem := s.apps().imvault.verify(r.Context(), key)
 	if problem != "" {
 		return http.StatusUnprocessableEntity, problem
 	}
-	if err := s.imvault.connections.save(r.Context(), account, imvaultConnection{key: key, username: username}); err != nil {
+	if err := s.apps().imvault.connections.save(r.Context(), account, imvaultConnection{key: key, username: username}); err != nil {
 		slog.Error("imvault: save connection", "error", err)
 		return http.StatusInternalServerError, "Could not save the Imvault connection."
 	}

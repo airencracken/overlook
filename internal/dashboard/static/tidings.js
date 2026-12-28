@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { button, element, field, input, select } from './dom.js';
+import { button, element, field, input, refreshable, select } from './dom.js';
 
 const storyDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const shelfNames = { unread: 'Unread', saved: 'Saved' };
@@ -12,7 +12,7 @@ export function tidingsEditor(container, widget) {
   return () => ({ shelf: shelf.value, limit: limit.valueAsNumber });
 }
 
-function headline(story, shelf) {
+export function headline(story, shelf) {
   const link = element('a', { href: story.url, rel: 'noreferrer' }, story.title);
   const details = element('div', { class: 'tidings-story-meta' });
   if (story.source) details.append(element('span', {}, story.source));
@@ -32,10 +32,13 @@ export function tidingsWidget(container, widget) {
   const refresh = button('Refresh shelf', load);
   container.append(status, list, element('div', { class: 'connector-actions' }, link, refresh));
 
-  async function load() {
+  async function load(quiet) {
+    if (refresh.disabled) return;
     refresh.disabled = true;
-    status.textContent = 'Loading stories…';
-    status.hidden = false;
+    if (quiet !== true) {
+      status.textContent = 'Loading stories…';
+      status.hidden = false;
+    }
     let failure = 'Could not load your reading shelf.';
     try {
       const response = await fetch(`/api/tidings/${encodeURIComponent(widget.id)}`, { cache: 'no-store' });
@@ -51,6 +54,7 @@ export function tidingsWidget(container, widget) {
       status.textContent = data.stories.length ? '' : `No ${shelf.toLowerCase()} stories.`;
       status.hidden = data.stories.length > 0;
     } catch {
+      if (quiet === true) return;
       list.replaceChildren();
       link.hidden = true;
       status.textContent = failure;
@@ -59,5 +63,6 @@ export function tidingsWidget(container, widget) {
     }
   }
 
+  refreshable(container, load);
   void load();
 }
