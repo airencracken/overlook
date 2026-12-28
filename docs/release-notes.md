@@ -32,7 +32,9 @@ Today asks you to connect those again. Witmoot mentions move there from
 
 **Search your apps** looks in every app you connected at once: photos and
 albums, conversations, posts, songs and stories, a few from each, linked to
-the exact place. Choose **Your apps** in the search box or open `/search`.
+the exact place. It also finds your own dates, linked calendar events,
+countdowns and to-dos, and says when each one is.
+Choose **Your apps** in the search box or open `/search`.
 Web search stays the default. A slow or failing app does not hold up the
 others. It needs the next release of each app. Tidings, Songstead, Witmoot
 and Imvault connections made earlier were approved for less, so connect those

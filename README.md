@@ -43,9 +43,11 @@ Without sign-in, Overlook opens on your first page as before, because no app can
 
 ## Search your apps
 
-Search once and see what matches in every app you connected: photos and albums in Imvault, conversations in Witmoot, posts in Folkweave, songs and comments in Songstead, and stories in Tidings. Choose **Your apps** in the search box, or open `/search`, which works without JavaScript and can be bookmarked. Web search stays the default.
+Search once and see what matches in every app you connected: photos and albums in Imvault, conversations in Witmoot, posts in Folkweave, songs and comments in Songstead, and stories in Tidings. It also looks on your own dashboard and the shared page. Choose **Your apps** in the search box, or open `/search`, which works without JavaScript and can be bookmarked. Web search stays the default.
 
 Overlook asks each app with your own key, and each app answers with what its own search page would show you. You get up to five matches from each, linked to the exact place, and a link to all results in that app. Witmoot also looks through what posts say, but shows only the conversation. An app gets three seconds. The others show without waiting for it, and one that fails gets a single line.
+
+On your dashboard, it looks at the dates in Upcoming dates widgets and the calendars they show, countdowns, checklists and task lists, so “mum birthday” finds the birthday. A repeating date shows the next time it comes round. Calendars are searched two years ahead, further than the widget lists. A date that has passed is not found, nor is a calendar that no widget shows. If a calendar does not answer, Overlook names it and shows the rest. Each match links to its page.
 
 This needs app releases that can be searched. For an older one, Overlook links to that app’s own search page. Connections to Tidings, Songstead, Witmoot and Imvault made before then were approved for less, so Overlook asks you to connect those again.
 

@@ -3,6 +3,7 @@
 package dashboard
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,7 +25,8 @@ import (
 )
 
 // Search looks in every app the viewer connected, each with the viewer's own
-// key, and shows a few matches from each. Every app answers GET
+// key, and on their own dashboard (see own_search.go), and shows a few matches
+// from each. Every app answers GET
 // /api/v1/search in one shape with what its own search page would find.
 //
 // The page is plain HTML and needs no script. Overlook writes the apps that
@@ -227,12 +229,14 @@ type searchResult struct {
 	// Thumb is an Overlook address that shows the photo.
 	Thumb string
 	// Did says what happened At, such as "taken".
-	Did   string
-	At    time.Time
+	Did string
+	At  time.Time
+	// When is At with its weekday and time, for a date to come.
+	When  string
 	album bool
 }
 
-func (r searchResult) Day() string { return r.At.Format("Jan 2, 2006") }
+func (r searchResult) Day() string { return cmp.Or(r.When, r.At.Format("Jan 2, 2006")) }
 func (r searchResult) ISO() string { return r.At.Format(time.DateOnly) }
 
 // searchState says how an app answered.
@@ -255,6 +259,26 @@ type searchGroup struct {
 	// All is the app's own search page for the same words, and Albums is
 	// Imvault's albums page, which its search page leaves out.
 	All, Albums string
+	// More and Missed are the dashboard's: whether more matched, and the
+	// calendars and task lists that could not be read.
+	More   bool
+	Missed []string
+}
+
+// searchName is what the page calls an app, or the viewer's own dashboard.
+func searchName(id string) string {
+	if id == ownSearch {
+		return "your dashboard"
+	}
+	return appName(id)
+}
+
+// searchOrder puts the dashboard before the apps.
+func searchOrder(id string) int {
+	if id == ownSearch {
+		return -1
+	}
+	return appOrder(id)
 }
 
 // find asks the app and checks its answer. Links are rebuilt on the
@@ -413,6 +437,8 @@ type searchEnd struct {
 	By map[string][]searchGroup
 	// Again is the address that offers to connect the apps again.
 	Again string
+	// Missed are the calendars and task lists that could not be read.
+	Missed []string
 }
 
 func (s *Service) search(w http.ResponseWriter, r *http.Request) {
@@ -449,25 +475,34 @@ func (s *Service) search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if head.SignedIn && head.Query != "" && !head.Held && r.Method == http.MethodGet && len(head.Apps) > 0 {
-		s.writeSearch(w, r, set, account, head.Query, write)
+		s.writeSearch(w, r, v, set, account, head.Query, write)
 	}
 	write("foot", nil)
 }
 
-// writeSearch asks every app at once and writes what they answer.
-func (s *Service) writeSearch(w http.ResponseWriter, r *http.Request, set *appSet, account, query string, write func(string, any) bool) {
+// writeSearch asks every app at once, looks on the viewer's own dashboard, and writes what they answer.
+func (s *Service) writeSearch(w http.ResponseWriter, r *http.Request, v viewer, set *appSet, account, query string, write func(string, any) bool) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	waiting := set.searchable()
+	waiting := append([]string{ownSearch}, set.searchable()...)
 	answers := make(chan searchGroup, len(waiting))
 	for _, app := range waiting {
-		go func() { answers <- s.searchOne(ctx, set, account, app, query) }()
+		go func() {
+			if app == ownSearch {
+				answers <- s.searchOwn(ctx, v, query, time.Now())
+				return
+			}
+			answers <- s.searchOne(ctx, set, account, app, query)
+		}()
 	}
 	end := searchEnd{By: map[string][]searchGroup{}}
 	show := func(groups []searchGroup) bool {
-		slices.SortFunc(groups, func(x, y searchGroup) int { return appOrder(x.ID) - appOrder(y.ID) })
+		slices.SortFunc(groups, func(x, y searchGroup) int { return searchOrder(x.ID) - searchOrder(y.ID) })
 		for _, group := range groups {
 			waiting = slices.DeleteFunc(waiting, func(app string) bool { return app == group.ID })
+			if len(group.Missed) > 0 {
+				end.Missed = group.Missed
+			}
 			if len(group.Results) > 0 {
 				end.Found = true
 				if !write("group", group) {
@@ -486,7 +521,7 @@ func (s *Service) writeSearch(w http.ResponseWriter, r *http.Request, set *appSe
 		}
 		late := make([]searchGroup, len(waiting))
 		for i, app := range waiting {
-			late[i].Name = appName(app)
+			late[i].Name = searchName(app)
 		}
 		if !write("waiting", late) {
 			return false
@@ -530,7 +565,7 @@ func (s *Service) writeSearch(w http.ResponseWriter, r *http.Request, set *appSe
 		end.Again = "/settings/apps?" + url.Values{"again": {strings.Join(again, " ")}}.Encode()
 	}
 	for _, groups := range end.By {
-		slices.SortFunc(groups, func(x, y searchGroup) int { return appOrder(x.ID) - appOrder(y.ID) })
+		slices.SortFunc(groups, func(x, y searchGroup) int { return searchOrder(x.ID) - searchOrder(y.ID) })
 	}
 	write("end", end)
 }

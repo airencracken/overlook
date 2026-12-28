@@ -27,13 +27,13 @@
     </form>
     {{with .Problem}}<p class="app-problem" role="alert">{{.}}</p>
     {{else}}{{if .Held}}<p class="app-notice">Another site opened this search. Press Search to run it.</p>
-    {{else if not .Query}}<p class="help">Looks in {{names .Apps "and"}}, in what you can see there. Overlook keeps no record of what you search for.</p>{{end}}{{end}}
+    {{else if not .Query}}<p class="help">Looks in the dates and to-dos on your own pages and in {{names .Apps "and"}}, in what you can see there. Overlook keeps no record of what you search for.</p>{{end}}{{end}}
     {{end}}
     <div class="search-results">
 {{end}}
 
 {{define "group"}}<section aria-labelledby="in-{{.ID}}">
-      <h2 id="in-{{.ID}}">{{.Name}}</h2>
+      <h2 id="in-{{.ID}}">{{if .All}}{{.Name}}{{else}}Your dashboard{{end}}</h2>
       <ul>
         {{range .Results}}<li>
           {{if .Thumb}}<img src="{{.Thumb}}" width="72" height="72" alt="" loading="lazy">{{end}}
@@ -45,7 +45,7 @@
         </li>
         {{end}}
       </ul>
-      <p class="search-all"><a href="{{.All}}" rel="noreferrer">All results in {{.Name}}</a>{{with .Albums}} <a href="{{.}}" rel="noreferrer">All albums</a>{{end}}</p>
+      {{if .All}}<p class="search-all"><a href="{{.All}}" rel="noreferrer">All results in {{.Name}}</a>{{with .Albums}} <a href="{{.}}" rel="noreferrer">All albums</a>{{end}}</p>{{else if .More}}<p class="help">More on your dashboard matches. Add a word to narrow it down.</p>{{end}}
     </section>
 {{end}}
 
@@ -54,7 +54,8 @@
 
 {{define "end"}}<div class="search-end help">
       {{with .By.empty}}<p>{{if $.Found}}Nothing found in {{names . "or"}}.{{else}}Nothing matches in {{names . "or"}}.{{end}}</p>{{end}}
-      {{range .By.failed}}<p>{{.Name}} did not answer.{{with .All}} <a href="{{.}}" rel="noreferrer">Search there instead</a>{{end}}</p>{{end}}
+      {{range .Missed}}<p>Could not read {{.}}, so it was not searched.</p>
+      {{end}}{{range .By.failed}}<p>{{.Name}} did not answer.{{with .All}} <a href="{{.}}" rel="noreferrer">Search there instead</a>{{end}}</p>{{end}}
       {{range .By.older}}<p>This version of {{.Name}} can’t be searched from here yet. <a href="{{.All}}" rel="noreferrer">Search in {{.Name}}</a></p>{{end}}
       {{with .By.approval}}<p>You connected {{names . "and"}} before Overlook could search there. <a href="{{$.Again}}">Connect again to allow it</a></p>{{end}}
       {{with .By.rejected}}<p>{{names . "and"}} no longer {{if eq (len .) 1}}accepts{{else}}accept{{end}} this connection. <a href="/settings/apps">Disconnect and connect again</a></p>{{end}}

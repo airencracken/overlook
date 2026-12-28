@@ -115,7 +115,7 @@ func TestSearchContract(t *testing.T) {
 		}
 		app.set(func() { app.search = answerJSON(200, `{"items":[],"more":false}`) })
 	}
-	if page := h.find("owner", "lake"); !strings.Contains(page, "Nothing matches in Tidings, Imvault, Witmoot, Folkweave or Songstead.") || strings.Contains(page, "<section") {
+	if page := h.find("owner", "lake"); !strings.Contains(page, "Nothing matches in your dashboard, Tidings, Imvault, Witmoot, Folkweave or Songstead.") || strings.Contains(page, "<section") {
 		t.Error("nothing found:", page)
 	}
 }
@@ -239,7 +239,7 @@ func TestSearchShowsQuickAppsFirst(t *testing.T) {
 	}
 	close(release)
 	rest, err := io.ReadAll(response.Body)
-	if err != nil || !strings.Contains(string(rest), "Slow lake") || strings.Contains(string(rest), "Quick lake") || !strings.Contains(string(rest), "Nothing found in Imvault, Witmoot or Folkweave.") {
+	if err != nil || !strings.Contains(string(rest), "Slow lake") || strings.Contains(string(rest), "Quick lake") || !strings.Contains(string(rest), "Nothing found in your dashboard, Imvault, Witmoot or Folkweave.") {
 		t.Fatal("after it did:", string(rest), err)
 	}
 }
@@ -263,7 +263,7 @@ func TestSearchIsPrivate(t *testing.T) {
 	}
 	h.find("owner", "lake")
 	page := h.find("guest", "lake")
-	if !strings.Contains(page, "Not connected: Tidings, Imvault, Folkweave and Songstead.") || !strings.Contains(page, "Nothing matches in Witmoot.") {
+	if !strings.Contains(page, "Not connected: Tidings, Imvault, Folkweave and Songstead.") || !strings.Contains(page, "Nothing matches in your dashboard or Witmoot.") {
 		t.Error("guest sees", page)
 	}
 	for id, used := range keys {
@@ -280,7 +280,7 @@ func TestSearchIsPrivate(t *testing.T) {
 		t.Error("signed out:", w.Code, w.Header())
 	}
 	// Nothing is asked before somebody searches, or for another site.
-	if page := h.send("owner", http.MethodGet, "/search", nil).Body.String(); !strings.Contains(page, "Looks in Tidings, Imvault, Witmoot, Folkweave and Songstead") {
+	if page := h.send("owner", http.MethodGet, "/search", nil).Body.String(); !strings.Contains(page, "Looks in the dates and to-dos on your own pages and in Tidings, Imvault, Witmoot, Folkweave and Songstead") {
 		t.Error("the empty page:", page)
 	}
 	if page := h.send("owner", http.MethodGet, "/search?q=lake", nil, "Sec-Fetch-Site", "cross-site").Body.String(); !strings.Contains(page, "Another site opened this search.") || !strings.Contains(page, `value="lake"`) {
