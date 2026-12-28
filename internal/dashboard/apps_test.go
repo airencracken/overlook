@@ -201,7 +201,7 @@ func (h *appsHarness) approve(started *httptest.ResponseRecorder, decision strin
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	back, found := strings.CutPrefix(response.Header.Get("Location"), appsSite)
 	if !found {
 		body, _ := io.ReadAll(response.Body)

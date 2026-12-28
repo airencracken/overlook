@@ -811,7 +811,14 @@ try {
     history.replaceState(null, '', `/${location.hash}`);
     if (Object.hasOwn(appNames, connected)) message($('status'), `${appNames[connected]} is connected.`);
   }
-  if (onToday()) void today.load({ visit: true });
+  if (onToday()) {
+    void today.load({ visit: true }).then(() => {
+      // An empty app has no section, which would look like a failure.
+      if (Object.hasOwn(appNames, connected ?? '') && onToday() && !grid.querySelector(`[data-id=".today-${connected}"]`)) {
+        message($('status'), `${appNames[connected]} is connected. Nothing is waiting there right now.`);
+      }
+    });
+  }
   render();
   setInterval(() => refreshContents(openAge, false), 60 * 1000);
   setInterval(() => {

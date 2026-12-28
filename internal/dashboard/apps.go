@@ -66,7 +66,7 @@ func (a *AppAddresses) list(ctx context.Context) ([]suite.App, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	apps := slices.Clone(a.fixed)
 	for rows.Next() {
 		var app suite.App
