@@ -366,3 +366,37 @@ func TestExportsThatGrowAreRefused(t *testing.T) {
 		t.Error("an archive that grows when unpacked was kept")
 	}
 }
+
+func TestCrowdedCountsEveryListTogether(t *testing.T) {
+	t.Parallel()
+	nested := `{"posts":[` + strings.Repeat(`{"photos":[`+strings.Repeat("{},", 999)+`{}]},`, maxListed/1000+2) + `{}]}`
+	for name, c := range map[string]struct {
+		raw  string
+		want bool
+	}{
+		"many small lists": {nested, true}, "deep": {strings.Repeat("[", 60), true},
+		"commas in text": {`["` + strings.Repeat(`,\"[`, maxListed+1) + `"]`, false}, "ends in a slash": {`["\`, false},
+		"closed too often": {"]]}}", false}, "one list": {"[" + strings.Repeat("1,", maxListed) + "1]", false}, "one more": {"[" + strings.Repeat("1,", maxListed+1) + "1]", true},
+	} {
+		if got := crowded([]byte(c.raw)); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	for file, raw := range map[string]string{"account.json": nested, "manifest.json": nested} {
+		var out bytes.Buffer
+		z := zip.NewWriter(&out)
+		w, err := z.Create(file)
+		if err == nil {
+			_, err = io.WriteString(w, raw)
+		}
+		if err = errors.Join(err, z.Close()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Read(bytes.NewReader(out.Bytes()), int64(out.Len()), time.UTC); !errors.Is(err, errTooMany) {
+			t.Errorf("%s: %v", file, err)
+		}
+	}
+	if _, err := Read(strings.NewReader(nested), int64(len(nested)), time.UTC); !errors.Is(err, errTooMany) {
+		t.Errorf("plain JSON: %v", err)
+	}
+}

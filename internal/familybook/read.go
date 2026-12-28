@@ -23,6 +23,7 @@ const (
 	maxExportJSON = 64 << 20
 	maxPhotoBytes = 64 << 20
 	maxItems      = 200_000
+	maxListed     = 5 * maxItems
 	maxText       = 20_000
 	maxDirectory  = 32 << 20 // the archive's own list of files
 )
@@ -91,6 +92,9 @@ func Read(r io.ReaderAt, size int64, zone *time.Location) (*Export, error) {
 		if err != nil {
 			return nil, err
 		}
+		if crowded(raw) {
+			return nil, errTooMany
+		}
 		return readSongstead(raw)
 	}
 	files := map[string]*zip.File{}
@@ -105,6 +109,9 @@ func Read(r io.ReaderAt, size int64, zone *time.Location) (*Export, error) {
 		if err != nil {
 			return nil, err
 		}
+		if crowded(raw) {
+			return nil, errTooMany
+		}
 		return readFolkweave(raw, files)
 	}
 	f := files["manifest.json"]
@@ -114,6 +121,9 @@ func Read(r io.ReaderAt, size int64, zone *time.Location) (*Export, error) {
 	raw, err := entry(f, maxExportJSON)
 	if err != nil {
 		return nil, err
+	}
+	if crowded(raw) {
+		return nil, errTooMany
 	}
 	var head struct {
 		Format string          `json:"format"`
@@ -177,6 +187,33 @@ func (l *list[T]) UnmarshalJSON(raw []byte) error {
 		*l = append(*l, one)
 	}
 	return nil
+}
+
+// crowded reports whether all of an export's lists together hold more than
+// maxListed things, or nest absurdly. It looks before anything is decoded.
+func crowded(raw []byte) bool {
+	var inside []byte
+	quoted, listed := false, 0
+	for n := 0; n < len(raw); n++ {
+		switch c := raw[n]; {
+		case quoted && c == '\\':
+			n++
+		case c == '"':
+			quoted = !quoted
+		case quoted:
+		case c == '[' || c == '{':
+			if inside = append(inside, c); len(inside) > 50 {
+				return true
+			}
+		case (c == ']' || c == '}') && len(inside) > 0:
+			inside = inside[:len(inside)-1]
+		case c == ',' && len(inside) > 0 && inside[len(inside)-1] == '[':
+			if listed++; listed > maxListed {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func entry(f *zip.File, limit int64) ([]byte, error) {
