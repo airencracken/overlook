@@ -6,7 +6,8 @@
 // new appear, and POST /test/for-you?as=MODE changes what the app answers when
 // asked what people sent its member: see forYou. POST /test/search?as=MODE
 // does the same for searches: see search. POST /test/shared?as=MODE does it for
-// the Sunday paper, where "quiet" is a week with nothing in it.
+// the Sunday paper, where "quiet" is a week with nothing in it. Only two years
+// ago has anything else.
 package main
 
 import (
@@ -150,8 +151,11 @@ func (a *app) handler() (http.Handler, error) {
 		mode := a.shares
 		a.mu.Unlock()
 		items := []map[string]any{}
-		if mode == "" {
+		from, err := time.Parse(time.RFC3339, r.URL.Query().Get("from"))
+		if ago := time.Now().Year() - from.Year(); mode == "" && err == nil && time.Since(from) < 300*24*time.Hour {
 			items = a.shared(r)
+		} else if mode == "" && err == nil && ago >= 2 {
+			items = a.sharedLongAgo(from)
 		}
 		a.answer(w, r, mode, items, false)
 	})
@@ -350,6 +354,23 @@ func landscape(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
 	_ = jpeg.Encode(w, picture, nil)
+}
+
+// sharedLongAgo is one thing from each app in an earlier year's week.
+func (a *app) sharedLongAgo(from time.Time) []map[string]any {
+	item := map[string]any{"id": 21, "page_id": 21, "from": "Robin", "at": from.Add(40 * time.Hour)}
+	switch a.id {
+	case "imvault":
+		maps.Copy(item, map[string]any{"kind": "photo", "id": "ab21", "text": "The old gate, before it was painted", "width": 960, "height": 640,
+			"taken_at": from.Add(40 * time.Hour).Format("2006-01-02T15:04:05")})
+	case "folkweave":
+		maps.Copy(item, map[string]any{"kind": "post", "text": "The well froze. We carried water up from the lane twice and then gave in and went to Sam's."})
+	case "songstead":
+		maps.Copy(item, map[string]any{"kind": "song", "text": "For the drive.", "about": "Low Tide", "artist": "The Demo Artists"})
+	default:
+		return []map[string]any{}
+	}
+	return []map[string]any{item}
 }
 
 // shared is what a household shared in the week that was asked for.

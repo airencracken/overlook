@@ -45,7 +45,7 @@ try {
   const users = join(data, 'users');
   await writeFile(users, execFileSync(bin('overlook'), ['user-hash', '--password-stdin', 'owner'], { input: 'fixture-owner-password\n', encoding: 'utf8' }), { mode: 0o600 });
   const [, ...addresses] = await start(bin('browser-apps'), [], {}, /tidings (\S+)\nwitmoot (\S+)\nfolkweave (\S+)\nsongstead (\S+)\nimvault (\S+)\n/);
-  const [tidings, witmoot, folkweave, , imvault] = addresses;
+  const [tidings, witmoot, folkweave, songstead, imvault] = addresses;
   const [, port] = await start(bin('overlook'), ['-addr', '127.0.0.1:0', '-data-dir', data],
     { OVERLOOK_PASSWORD_FILE: '', OVERLOOK_USERS_FILE: users }, /url=http:\/\/127\.0\.0\.1:(\d+)/);
   const origin = `http://localhost:${port}`;
@@ -100,6 +100,10 @@ try {
   assert.equal(await page.getByRole('link', { name: 'What a hundred-year-old radio still picks up' }).getAttribute('href'), `${tidings}/story/8`);
   assert.equal(await page.getByText('shr_secret').count(), 0, 'a share code is printed');
   await page.getByText('Clip', { exact: true }).waitFor();
+  const year = page.getByRole('region', { name: /^This week in 20\d\d(–\d\d)?$/ });
+  assert.equal(await year.getByRole('link', { name: 'Low Tide' }).getAttribute('href'), `${songstead}/recommendations/21`);
+  assert.equal(await year.getByRole('link', { name: 'The old gate, before it was painted' }).getAttribute('href'), `${imvault}/f/ab21`);
+  assert.equal(await year.getByRole('article').count(), 2);
   assert.deepEqual(await pictures(), [], 'pictures that did not load');
   assert.equal(await sideways(), 0);
   await accessible();

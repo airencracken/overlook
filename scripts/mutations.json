@@ -2854,5 +2854,109 @@
     "after": "if false {",
     "package": "./internal/dashboard",
     "run": "^TestCalendarFind$"
+  },
+  {
+    "name": "February 29 is found in other years",
+    "file": "internal/dashboard/paper_year.go",
+    "before": "startOfDay(year-n, month, day, i.Sunday.Location()).Date()",
+    "after": "i.from().AddDate(0, 0, -365*n).Date()",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperYearWeeks$"
+  },
+  {
+    "name": "a week across New Year names both years",
+    "file": "internal/dashboard/paper_year.go",
+    "before": "if first != last {",
+    "after": "if false {",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperYearWeeks$"
+  },
+  {
+    "name": "photos of another year go by the camera",
+    "file": "internal/dashboard/paper_year.go",
+    "before": "then, app == \"imvault\")",
+    "after": "then, false)",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperYearContract$"
+  },
+  {
+    "name": "an old photo printed this week is not repeated",
+    "file": "internal/dashboard/paper_year.go",
+    "before": "return printed[item.ID] })",
+    "after": "return false })",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperYearDoesNotRepeatAPhoto$"
+  },
+  {
+    "name": "an app that fails for one year is not asked again",
+    "file": "internal/dashboard/paper_year.go",
+    "before": "delete(sources, app)",
+    "after": "_ = app",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperYearLeavesNothingBehind$"
+  },
+  {
+    "name": "only apps that answered are asked about another year",
+    "file": "internal/dashboard/paper_year.go",
+    "before": "if parts[app].state != searchFound {",
+    "after": "if parts[app].state == \"\" {",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperYearIsForOneMember$"
+  },
+  {
+    "name": "the corner looks back five years",
+    "file": "internal/dashboard/paper_year.go",
+    "before": "n <= paperYears &&",
+    "after": "n <= paperYears+1 &&",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperYearLeavesNothingBehind$"
+  },
+  {
+    "name": "the corner has a time limit of its own",
+    "file": "internal/dashboard/paper_year.go",
+    "before": "context.WithTimeout(ctx, s.searchTime/2)",
+    "after": "context.WithTimeout(ctx, 20*s.searchTime)",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperYearNeverHoldsUpThePaper$"
+  },
+  {
+    "name": "the corner has one photo and two things",
+    "file": "internal/dashboard/paper_year.go",
+    "before": "len(page.Stories) > 0 && room > 0",
+    "after": "len(page.Stories) > 0",
+    "package": "./internal/dashboard",
+    "run": "^TestPickCorner$"
+  },
+  {
+    "name": "a clip is not the photo of another year",
+    "file": "internal/dashboard/paper_year.go",
+    "before": "return !photo.Clip }); i >= 0",
+    "after": "return true }); i >= 0",
+    "package": "./internal/dashboard",
+    "run": "^TestPickCorner$"
+  },
+  {
+    "name": "the corner keeps to a few lines",
+    "file": "internal/dashboard/paper_year.go",
+    "before": "post.Text = paperText(post.Text, paperBrief)",
+    "after": "_ = paperBrief",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperYearCareful$"
+  },
+  {
+    "name": "the paper goes out before the corner",
+    "file": "internal/dashboard/paper.go",
+    "before": "\t\t_ = http.NewResponseController(w).Flush()\n",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperYearNeverHoldsUpThePaper$"
+  },
+  {
+    "name": "a camera date is the one that counts",
+    "file": "internal/dashboard/paper.go",
+    "before": "\t\t\titem.At = &at\n",
+    "after": "\t\t\t_ = at\n",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperYearCareful$"
   }
 ]

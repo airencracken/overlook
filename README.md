@@ -63,6 +63,8 @@ Your paper is yours. Overlook reads each app with your own key, so it has only w
 
 The main story is an album with three or more photos from the week, or else a post with a photo, a photo, a post, or a story. What people liked or answered plays no part.
 
+**This week in** an earlier year ends the paper when there is something to put there: a photo and one or two posts, songs or stories from the same dates in the latest of the past five years that has any. Photos go by the date from the camera, and Imvault leaves out any whose camera details are hidden. Everything else goes by when it was shared. The rest of the page never waits for it, and if an app does not answer in time, that section is simply missing.
+
 Overlook puts the paper together when you open it. It keeps no copy, marks nothing as read in any app, and records nothing about who opened it. An app gets three seconds; one that fails gets a single line at the end. This needs app releases with a weekly list. Connections to Tidings, Songstead, Witmoot and Imvault made before then were approved for less, so Overlook asks you to connect those again. If you already did that for search or Today with the same release, there is nothing more to do.
 
 ## Day view

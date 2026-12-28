@@ -111,6 +111,7 @@ type paperItem struct {
 	Album   string     `json:"album_id"`
 	Started bool       `json:"started"`
 	At      *time.Time `json:"at"`
+	Taken   string     `json:"taken_at"`
 	Photos  []struct {
 		ID     string `json:"id"`
 		Alt    string `json:"alt"`
@@ -155,6 +156,7 @@ type paperPhoto struct {
 	Src, Large, URL, Alt, Caption, Who string
 	Width, Height                      int
 	Clip                               bool
+	Day                                string
 	album                              string
 	albumURL                           string
 }
@@ -236,9 +238,21 @@ type paperPart struct {
 
 // shared asks the app what was shared during the paper's week.
 func (c forYouClient) shared(ctx context.Context, key string, issue paperIssue) (searchState, []paperItem, bool) {
+	return c.sharedBy(ctx, key, issue, false)
+}
+
+// sharedBy asks by when things were shared, or by when photos were taken. A
+// camera date is a wall time, so that asks for the reader's own days as written.
+func (c forYouClient) sharedBy(ctx context.Context, key string, issue paperIssue, taken bool) (searchState, []paperItem, bool) {
 	address := c.base.JoinPath("api", "v1", "shared")
-	address.RawQuery = url.Values{"from": {issue.from().UTC().Format(time.RFC3339)}, "until": {issue.until().UTC().Format(time.RFC3339)},
-		"limit": {strconv.Itoa(paperLimit)}}.Encode()
+	query := url.Values{"from": {issue.from().UTC().Format(time.RFC3339)}, "until": {issue.until().UTC().Format(time.RFC3339)},
+		"limit": {strconv.Itoa(paperLimit)}}
+	if taken {
+		query.Set("from", issue.from().Format(time.RFC3339))
+		query.Set("until", issue.until().Format(time.RFC3339))
+		query.Set("by", "taken")
+	}
+	address.RawQuery = query.Encode()
 	state, raw := c.ask(ctx, key, address)
 	if state != searchFound {
 		return state, nil, false
@@ -254,6 +268,11 @@ func (c forYouClient) shared(ctx context.Context, key string, issue paperIssue) 
 	seen := map[string]bool{}
 	for _, item := range reply.Items {
 		item.clean()
+		if taken {
+			// One that cannot be read is in the year 1, outside every week.
+			at, _ := time.ParseInLocation("2006-01-02T15:04:05", item.Taken, issue.Sunday.Location())
+			item.At = &at
+		}
 		name := item.Kind + "\n" + string(item.ID)
 		if item.From == "" || item.At == nil || item.At.Before(issue.from()) || !item.At.Before(issue.until()) || seen[name] {
 			continue
@@ -289,6 +308,7 @@ func (s *Service) paper(w http.ResponseWriter, r *http.Request) {
 	v, set := currentViewer(r), s.apps()
 	account := s.authenticatedAccountKey(v)
 	d := v.Store.current()
+	var parts map[string]paperPart
 	page := paperPage{Theme: d.Theme, Palette: ui.PaletteAttrs(ui.SiteDefault(d.Palette, ui.Sage)), Name: v.Name, SignedIn: account != "", By: map[string][]searchGroup{}}
 	for _, app := range set.searchable() {
 		page.Apps = append(page.Apps, paperApp{ID: app, Name: appName(app)})
@@ -319,9 +339,11 @@ func (s *Service) paper(w http.ResponseWriter, r *http.Request) {
 			page.Older = "/paper?" + url.Values{"zone": {zone}, "date": {older.Format(time.DateOnly)}}.Encode()
 		}
 		if r.Method == http.MethodGet {
-			s.fillPaper(r.Context(), &page, v, set, account)
+			parts = s.fillPaper(r.Context(), &page, v, set, account)
 		}
 	}
+	// The paper goes out before the corner for an earlier year is looked for,
+	// so the corner never holds it up.
 	var out bytes.Buffer
 	if err := paperTemplate.Execute(&out, page); err != nil {
 		slog.Error("paper: write the page") // the error could quote what people wrote
@@ -329,12 +351,27 @@ func (s *Service) paper(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("X-Accel-Buffering", "no") // as for search
 	w.WriteHeader(status)
 	_, _ = w.Write(out.Bytes())
+	if parts != nil {
+		_ = http.NewResponseController(w).Flush()
+		if corner := s.paperYear(r.Context(), set, account, page.Issue, parts); corner != nil {
+			s.paperRest(w, "year", corner)
+		}
+	}
+	s.paperRest(w, "end", page)
 }
 
-// fillPaper asks every app and the reader's calendars at once.
-func (s *Service) fillPaper(ctx context.Context, page *paperPage, v viewer, set *appSet, account string) {
+func (s *Service) paperRest(w http.ResponseWriter, part string, data any) {
+	if err := paperTemplate.ExecuteTemplate(w, part, data); err != nil {
+		slog.Debug("paper interrupted", "part", part) // the error could quote the page
+	}
+}
+
+// fillPaper asks every app and the reader's calendars at once, and returns what
+// the apps sent.
+func (s *Service) fillPaper(ctx context.Context, page *paperPage, v viewer, set *appSet, account string) map[string]paperPart {
 	ctx, cancel := context.WithTimeout(ctx, s.searchTime)
 	defer cancel()
 	answers := make(chan paperPart, len(page.Apps))
@@ -378,6 +415,7 @@ func (s *Service) fillPaper(ctx context.Context, page *paperPage, v viewer, set 
 		page.Again = "/settings/apps?" + url.Values{"again": {strings.Join(again, " ")}}.Encode()
 	}
 	page.lay(parts, calendar.events)
+	return parts
 }
 
 // paperCalendars reads what every agenda on the reader's own pages has for the
@@ -417,11 +455,23 @@ func (s *Service) paperCalendars(ctx context.Context, v viewer, issue paperIssue
 
 // lay places what the apps sent on the page.
 func (p *paperPage) lay(parts map[string]paperPart, events []agendaEntry) {
+	photos, plans := p.read(parts, "Monday")
+	p.Week = paperWeek(append(events, plans...))
+	p.chooseLead(photos)
+	p.fillSide()
+	p.Empty = p.Lead == nil && len(p.Heard)+len(p.Posts)+len(p.Photos)+len(p.Songs)+len(p.Stories)+len(p.Talks) == 0
+}
+
+// read turns what the apps sent into the paper's posts, songs, stories and
+// conversations, dated as layout says, and returns the photos and plans.
+func (p *paperPage) read(parts map[string]paperPart, layout string) ([]*paperPhoto, []agendaEntry) {
 	zone := p.Issue.Sunday.Location()
-	day := func(at time.Time) string { return at.In(zone).Format("Monday") }
+	day := func(at time.Time) string { return at.In(zone).Format(layout) }
+	var events []agendaEntry
 	var photos []*paperPhoto
 	for _, item := range parts["imvault"].items {
 		if photo := imvaultPhoto(parts["imvault"].base, item); photo != nil {
+			photo.Day = day(*item.At)
 			photos = append(photos, photo)
 		}
 	}
@@ -443,7 +493,7 @@ func (p *paperPage) lay(parts map[string]paperPart, events []agendaEntry) {
 			}
 			alt := paperText(photo.Alt, 300)
 			post.Photo = &paperPhoto{Src: "/api/paper/photos/folkweave/" + photo.ID + "/small", Large: "/api/paper/photos/folkweave/" + photo.ID + "/large", URL: link,
-				Alt: alt, Caption: alt, Who: item.From, Width: photo.Width, Height: photo.Height}
+				Alt: alt, Caption: alt, Who: item.From, Day: post.Day, Width: photo.Width, Height: photo.Height}
 		}
 		if e := item.Event; e != nil && e.Starts != nil {
 			title := paperText(e.Title, 160)
@@ -488,10 +538,7 @@ func (p *paperPage) lay(parts map[string]paperPart, events []agendaEntry) {
 		}
 		p.Talks = append(p.Talks, talk)
 	}
-	p.Week = paperWeek(events)
-	p.chooseLead(photos)
-	p.fillSide()
-	p.Empty = p.Lead == nil && len(p.Heard)+len(p.Posts)+len(p.Photos)+len(p.Songs)+len(p.Stories)+len(p.Talks) == 0
+	return photos, events
 }
 
 func imvaultPhoto(base *url.URL, item paperItem) *paperPhoto {

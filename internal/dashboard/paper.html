@@ -92,7 +92,39 @@
         <ul class="songs">{{range .Songs}}<li><i aria-hidden="true"></i><div><h3><a href="{{.URL}}" rel="noreferrer">{{.Title}}</a></h3>{{with .Artist}}<p class="artist">{{.}}</p>{{end}}{{with .Note}}<blockquote>{{.}}</blockquote>{{end}}<p class="byline">{{.Who}}{{with .Group}}, for {{.}}{{end}}</p></div></li>{{end}}</ul>
       </section>{{end}}
     </div>{{end}}
-    <footer class="colophon">
+    {{end}}
+{{define "year"}}    <section class="band year" aria-labelledby="year">
+      <h2 class="section" id="year">This week in {{.Issue.Year}}</h2>
+      <div class="corner{{if not .Photo}} no-photo{{end}}{{if not (or .Posts .Songs .Stories)}} only-photo{{end}}">
+        {{with .Photo}}<figure>
+          <a href="{{.URL}}" rel="noreferrer"><img src="{{.Src}}" width="{{.Width}}" height="{{.Height}}" alt="{{if .Alt}}{{.Alt}}{{else}}A photo by {{.Who}}{{end}}" loading="lazy"></a>
+          <figcaption>{{with .Caption}}{{.}} {{end}}<span>{{.Who}}, {{.Day}}</span></figcaption>
+        </figure>{{end}}
+        {{if or .Posts .Songs .Stories}}<div>
+          {{range .Posts}}<article>
+            {{with .Headline}}<h3>{{.}}</h3>{{end}}
+            {{with .Text}}<p class="story">{{.}}</p>{{end}}
+            <p class="byline"><a href="{{.URL}}" rel="noreferrer">{{.Who}}, {{.Day}}</a></p>
+          </article>{{end}}
+          {{range .Songs}}<article>
+            <p class="kicker">Song</p>
+            <h3><a href="{{.URL}}" rel="noreferrer">{{.Title}}</a></h3>
+            {{with .Artist}}<p class="artist">{{.}}</p>{{end}}
+            {{with .Note}}<blockquote>{{.}}</blockquote>{{end}}
+            <p class="byline">{{.Who}}{{with .Group}}, for {{.}}{{end}}</p>
+          </article>{{end}}
+          {{range .Stories}}<article>
+            <p class="kicker">{{if .Source}}{{.Source}}{{else}}Story{{end}}</p>
+            <h3><a href="{{.URL}}" rel="noreferrer">{{.Title}}</a></h3>
+            {{with .Note}}<blockquote>{{.}}</blockquote>{{end}}
+            {{with .Excerpt}}<p class="story">{{.}}</p>{{end}}
+            <p class="byline">Sent by {{.Who}}</p>
+          </article>{{end}}
+        </div>{{end}}
+      </div>
+    </section>
+{{end}}
+{{- define "end"}}{{if and .SignedIn .Apps (not .Problem) (not .Ask)}}    <footer class="colophon">
       {{with .More}}<p>There was more than fits here. See the rest in {{range $i, $app := .}}{{if $i}}, {{end}}<a href="{{.URL}}" rel="noreferrer">{{.Name}}</a>{{end}}.</p>{{end}}
       {{with .By.failed}}<p>{{names . "and"}} did not answer, so {{if eq (len .) 1}}its part is{{else}}their parts are{{end}} missing. Reload to ask again.</p>{{end}}
       {{with .By.older}}<p>{{if eq (len .) 1}}This version of {{names . "and"}}{{else}}These versions of {{names . "and"}}{{end}} can’t add to the paper yet.</p>{{end}}
@@ -106,3 +138,4 @@
   </main>
 </body>
 </html>
+{{end -}}

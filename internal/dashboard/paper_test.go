@@ -79,7 +79,9 @@ func TestPaperContract(t *testing.T) {
 		app.set(func() {
 			app.shared = func(w http.ResponseWriter, r *http.Request) {
 				mu.Lock()
-				asked[id] = r
+				if asked[id] == nil { // the first is for the week itself
+					asked[id] = r
+				}
 				mu.Unlock()
 				answerJSON(200, `{"items":[`+item+`],"more":true}`)(w, r)
 			}
@@ -336,7 +338,11 @@ func FuzzPaperReply(f *testing.F) {
 		}
 		page.lay(parts, nil)
 		var out bytes.Buffer
-		if err := paperTemplate.Execute(&out, page); err != nil || !utf8.Valid(out.Bytes()) {
+		err := paperTemplate.Execute(&out, page)
+		if corner := pickCorner(issue, parts); err == nil && corner != nil {
+			err = paperTemplate.ExecuteTemplate(&out, "year", corner)
+		}
+		if err != nil || !utf8.Valid(out.Bytes()) {
 			t.Fatal(err)
 		}
 		for _, m := range regexp.MustCompile(`(?:href|src)="([^"]*)"`).FindAllStringSubmatch(out.String(), -1) {

@@ -95,6 +95,13 @@ blockquote { font-style: italic; margin-top: .45rem; }
 .songs h3 { font-size: 1.35rem; }
 .artist { color: var(--faded); }
 
+.corner { display: grid; gap: 1.4rem 2.4rem; }
+.corner img { max-height: 26rem; object-fit: cover; }
+.corner.only-photo figure { max-width: 34rem; }
+.corner article + article { border-top: 1px solid var(--rule); margin-top: 1.1rem; padding-top: 1.1rem; }
+.corner h3 { font-size: 1.35rem; }
+.corner .story { margin-top: .4rem; }
+
 .colophon { border-top: 3px double var(--bold-rule); margin-top: 2.6rem; padding-top: .9rem; color: var(--faded); font-size: .9rem; }
 .colophon a { text-decoration-color: currentColor; }
 .colophon p + p { margin-top: .35rem; }
@@ -104,6 +111,7 @@ blockquote { font-style: italic; margin-top: .45rem; }
   .pictures.n1 { grid-template-columns: 1fr; }
   .pictures.n1 img { aspect-ratio: auto; max-height: 34rem; }
   .columns:not(.n1) { columns: 2; }
+  .corner:not(.no-photo, .only-photo) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 @media (min-width: 60rem) {
   .front { grid-template-columns: minmax(0, 2.35fr) minmax(0, 1fr); }
@@ -151,6 +159,9 @@ blockquote { font-style: italic; margin-top: .45rem; }
   .pictures:not(.n1, .n2, .n4) { grid-template-columns: repeat(3, 1fr); gap: 4mm; }
   .columns:not(.n1) { columns: 2; }
   .back:not(.alone) { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 7mm; }
+  .corner:not(.no-photo, .only-photo) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 7mm; }
+  .corner img { max-height: 60mm; }
+  .corner article { break-inside: avoid; }
   .songs i { width: 11mm; height: 11mm; print-color-adjust: exact; }
   figure, .colophon, .clipping, .songs li, .talks li, .week > div, .section { break-inside: avoid; }
   .section { break-after: avoid; }
