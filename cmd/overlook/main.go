@@ -79,6 +79,8 @@ func run() error {
 			return renderOnce(os.Args[2:], os.Stdout, os.Stderr)
 		case "terminal-token":
 			return terminalToken(os.Args[2:])
+		case "book":
+			return makeBook(os.Args[2:], os.Stdout, os.Stderr)
 		}
 	}
 	address := flag.String("addr", setting("ADDR", "127.0.0.1:8086"), "listen address")
@@ -87,7 +89,7 @@ func run() error {
 	sshAddress := flag.String("ssh-addr", option("OVERLOOK_SSH_ADDR", ""), "optional SSH listen address")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "Usage: overlook [server flags] or overlook COMMAND [flags]")
-		fmt.Fprintln(flag.CommandLine.Output(), "Commands: once, list-users, reset-password, rename-user, remove-user, user-hash, terminal-token")
+		_, _ = fmt.Fprintln(flag.CommandLine.Output(), "Commands: once, list-users, reset-password, rename-user, remove-user, user-hash, terminal-token, book")
 		fmt.Fprintln(flag.CommandLine.Output(), "Run overlook COMMAND --help for command options.")
 		flag.PrintDefaults()
 	}
