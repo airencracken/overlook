@@ -1774,5 +1774,21 @@
     "after": "if !sameOrigin(r) {",
     "package": "./internal/dashboard",
     "run": "^TestVisitsMarkTheEndOfTheLastOne$"
+  },
+  {
+    "name": "a connection finishes after its app moved",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "\tif !set.startedAt(flow) {",
+    "after": "\tif set.address(flow.App) == \"\" {",
+    "package": "./internal/dashboard",
+    "run": "^TestAnAddressChangedWhileConnectingKeepsNoKey$"
+  },
+  {
+    "name": "a key is saved after its app moved",
+    "file": "internal/dashboard/apps_web.go",
+    "before": "if set = s.apps(); !set.startedAt(flow) {",
+    "after": "if set = s.apps(); set.address(flow.App) == \"\" {",
+    "package": "./internal/dashboard",
+    "run": "^TestAnAddressChangedWhileConnectingKeepsNoKey$"
   }
 ]

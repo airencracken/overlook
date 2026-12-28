@@ -18,6 +18,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/airencracken/comfylib/connect"
@@ -65,11 +66,13 @@ type Service struct {
 	taskSources         []TaskSource
 	addresses           *AppAddresses
 	live                atomic.Pointer[appSet]
-	flows               connect.Flows
-	connect             connect.Client
-	sharedSignIn        bool
-	password            [sha256.Size]byte
-	protected           bool
+	// appsMu keeps an address from changing while a key for it is saved.
+	appsMu       sync.Mutex
+	flows        connect.Flows
+	connect      connect.Client
+	sharedSignIn bool
+	password     [sha256.Size]byte
+	protected    bool
 }
 
 func (s *Service) apps() *appSet { return s.live.Load() }

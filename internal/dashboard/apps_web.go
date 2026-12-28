@@ -207,6 +207,8 @@ func (s *Service) removeApp(w http.ResponseWriter, r *http.Request, v viewer, ap
 }
 
 func (s *Service) changeAddress(w http.ResponseWriter, r *http.Request, app, address string) bool {
+	s.appsMu.Lock()
+	defer s.appsMu.Unlock()
 	err := s.addresses.set(r.Context(), app, address)
 	if err == nil {
 		err = s.reloadApps(r.Context())
@@ -267,8 +269,8 @@ func (s *Service) connectReturn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	set := s.apps()
-	if set.address(flow.App) == "" {
-		s.writeApps(w, r, http.StatusConflict, "", appName(flow.App)+" was removed from Overlook meanwhile.")
+	if !set.startedAt(flow) {
+		s.writeApps(w, r, http.StatusConflict, "", movedProblem(flow.App))
 		return
 	}
 	access, err := s.connect.Exchange(r.Context(), flow, code)
@@ -282,6 +284,17 @@ func (s *Service) connectReturn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/?connected="+flow.App+"#today", http.StatusSeeOther)
+}
+
+// startedAt reports whether flow's app still lives where the flow began. The
+// admin may have moved or removed it since.
+func (a *appSet) startedAt(flow connect.Flow) bool {
+	address := a.address(flow.App)
+	return address != "" && strings.TrimRight(address, "/") == strings.TrimRight(flow.Base, "/")
+}
+
+func movedProblem(app string) string {
+	return "The address of " + appName(app) + " changed while you were connecting. Press Connect again."
 }
 
 func exchangeProblem(app string, err error) string {
@@ -300,6 +313,12 @@ func (s *Service) keep(ctx context.Context, set *appSet, account string, flow co
 	}
 	if username == "" {
 		username = access.Username
+	}
+	// Look again under the lock: a key belongs to the server that made it.
+	s.appsMu.Lock()
+	defer s.appsMu.Unlock()
+	if set = s.apps(); !set.startedAt(flow) {
+		return movedProblem(flow.App)
 	}
 	old, err := set.connection(ctx, account, flow.App)
 	if err != nil && !errors.Is(err, errHubNotConnected) {

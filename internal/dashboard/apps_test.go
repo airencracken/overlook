@@ -36,6 +36,8 @@ type connectApp struct {
 	ended  []string
 	refuse error
 	down   bool
+	// reading, when set, runs before a shelf is answered.
+	reading func()
 }
 
 func newConnectApp(t *testing.T, id string) *connectApp {
@@ -76,8 +78,11 @@ func newConnectApp(t *testing.T, id string) *connectApp {
 		a.mu.Lock()
 		down := a.down
 		held := a.keys[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
-		scopes := a.scopes
+		scopes, reading := a.scopes, a.reading
 		a.mu.Unlock()
+		if reading != nil && r.URL.Path == "/api/v1/reading-shelf" {
+			reading()
+		}
 		switch {
 		case down:
 			w.WriteHeader(http.StatusBadGateway)
@@ -374,6 +379,23 @@ func TestAChangedAddressForgetsEveryKey(t *testing.T) {
 	var keys int
 	if err := h.settings.db.QueryRow("SELECT count(*) FROM tidings_connections").Scan(&keys); err != nil || keys != 0 {
 		t.Errorf("%d keys remain: %v", keys, err)
+	}
+}
+
+func TestAnAddressChangedWhileConnectingKeepsNoKey(t *testing.T) {
+	first, second := newConnectApp(t, "tidings"), newConnectApp(t, "tidings")
+	h := newAppsHarness(t, nil, nil)
+	h.act("owner", "add", "address", first.server.URL)
+	back := h.approve(h.act("guest", "connect", "app", "tidings"), "allow")
+	h.act("owner", "add", "address", second.server.URL)
+	if w := h.send("guest", http.MethodGet, back, nil); w.Code != http.StatusConflict || first.held() != 0 || h.state("guest", "tidings") != "ready" {
+		t.Errorf("changed before the return: %d, %d held, %q", w.Code, first.held(), h.state("guest", "tidings"))
+	}
+	// Changed after the exchange, while the new key is being checked.
+	back = h.approve(h.act("guest", "connect", "app", "tidings"), "allow")
+	second.set(func() { second.reading = func() { h.act("owner", "add", "address", first.server.URL) } })
+	if w := h.send("guest", http.MethodGet, back, nil); w.Code != http.StatusBadGateway || second.held() != 0 || h.state("guest", "tidings") != "ready" {
+		t.Errorf("changed during the check: %d, %d held, %q", w.Code, second.held(), h.state("guest", "tidings"))
 	}
 }
 
