@@ -168,6 +168,7 @@ func (f *frugal) ReadAt(p []byte, at int64) (int, error) {
 type list[T any] []T
 
 func (l *list[T]) UnmarshalJSON(raw []byte) error {
+	*l = nil // a repeated key replaces, as it does in encoding/json
 	in := json.NewDecoder(bytes.NewReader(raw))
 	start, err := in.Token()
 	if err != nil || start == nil {
@@ -202,7 +203,10 @@ func crowded(raw []byte) bool {
 			quoted = !quoted
 		case quoted:
 		case c == '[' || c == '{':
-			if inside = append(inside, c); len(inside) > 50 {
+			if c == '[' {
+				listed++
+			}
+			if inside = append(inside, c); len(inside) > 50 || listed > maxListed {
 				return true
 			}
 		case (c == ']' || c == '}') && len(inside) > 0:

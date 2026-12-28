@@ -2246,5 +2246,21 @@
     "after": "if listed++; listed < 0 {",
     "package": "./internal/familybook",
     "run": "^TestCrowdedCountsEveryListTogether$"
+  },
+  {
+    "name": "opening a list counts toward the limit",
+    "file": "internal/familybook/read.go",
+    "before": "\t\t\tif c == '[' {\n\t\t\t\tlisted++\n",
+    "after": "\t\t\tif c == '[' {\n\t\t\t\tlisted += 0\n",
+    "package": "./internal/familybook",
+    "run": "^TestCrowdedCountsEveryListTogether$"
+  },
+  {
+    "name": "a repeated list replaces the first",
+    "file": "internal/familybook/read.go",
+    "before": "\t*l = nil // a repeated",
+    "after": "\t// a repeated",
+    "package": "./internal/familybook",
+    "run": "^TestCrowdedCountsEveryListTogether$"
   }
 ]
