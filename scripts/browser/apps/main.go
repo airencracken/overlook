@@ -5,7 +5,8 @@
 // ones. It prints each address as "id url". POST /test/arrive makes something
 // new appear, and POST /test/for-you?as=MODE changes what the app answers when
 // asked what people sent its member: see forYou. POST /test/search?as=MODE
-// does the same for searches: see search.
+// does the same for searches: see search. POST /test/shared?as=MODE does it for
+// the Sunday paper, where "quiet" is a week with nothing in it.
 package main
 
 import (
@@ -16,7 +17,10 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"image/jpeg"
 	"image/png"
+	"maps"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -38,6 +42,9 @@ type app struct {
 	mode string
 	// finds is how the app answers searches; see search.
 	finds string
+	// shares is how the app answers what was shared in a week, with the modes
+	// of search and "quiet" for nothing.
+	shares string
 }
 
 func main() {
@@ -77,6 +84,9 @@ func (a *app) mint(context.Context, int64, string) (string, string, error) {
 	}
 	if a.finds == "approval" {
 		a.finds = ""
+	}
+	if a.shares == "approval" {
+		a.shares = ""
 	}
 	return "alex", key, nil
 }
@@ -130,6 +140,23 @@ func (a *app) handler() (http.Handler, error) {
 		a.finds = r.URL.Query().Get("as")
 	})
 	mux.HandleFunc("GET /api/v1/search", a.search)
+	mux.HandleFunc("POST /test/shared", func(_ http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.shares = r.URL.Query().Get("as")
+	})
+	mux.HandleFunc("GET /api/v1/shared", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		mode := a.shares
+		a.mu.Unlock()
+		items := []map[string]any{}
+		if mode == "" {
+			items = a.shared(r)
+		}
+		a.answer(w, r, mode, items, false)
+	})
+	mux.HandleFunc("GET /f/{id}/preview", landscape)
+	mux.HandleFunc("GET /photos/{id}", landscape)
 	if a.id == "imvault" {
 		mux.HandleFunc("GET /f/{id}/thumb", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "image/png")
@@ -248,7 +275,16 @@ func (a *app) search(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	finds := a.finds
 	a.mu.Unlock()
-	switch finds {
+	items := []map[string]any{}
+	if r.URL.Query().Get("q") == "lake" {
+		items = a.found()
+	}
+	a.answer(w, r, finds, items, true)
+}
+
+// answer sends items, or fails the way mode says.
+func (a *app) answer(w http.ResponseWriter, r *http.Request, mode string, items []map[string]any, more bool) {
+	switch mode {
 	case "older":
 		if a.id == "tidings" {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -264,11 +300,7 @@ func (a *app) search(w http.ResponseWriter, r *http.Request) {
 	case "slow":
 		<-r.Context().Done()
 	default:
-		items := []map[string]any{}
-		if r.URL.Query().Get("q") == "lake" {
-			items = a.found()
-		}
-		a.read(func(*http.Request, bool) any { return map[string]any{"items": items, "more": true} })(w, r)
+		a.read(func(*http.Request, bool) any { return map[string]any{"items": items, "more": more} })(w, r)
 	}
 }
 
@@ -292,4 +324,78 @@ func (a *app) found() []map[string]any {
 	album["files"], photo["taken"] = 42, "2026-08-01"
 	album["thumb_url"], photo["thumb_url"] = "https://photos.example/f/ab11/thumb?v=0123456789abcdef", "https://photos.example/f/ab12/thumb?v=0123456789abcdef"
 	return []map[string]any{album, photo}
+}
+
+// landscape draws hills in a different light for every address.
+func landscape(w http.ResponseWriter, r *http.Request) {
+	const width, height = 960, 640
+	seed := 0
+	for _, c := range r.PathValue("id") {
+		seed = seed*31 + int(c)
+	}
+	picture := image.NewRGBA(image.Rect(0, 0, width, height))
+	for x := range width {
+		near := 420 + int(60*math.Sin(float64(x+seed%700)/170))
+		far := 330 + int(50*math.Sin(float64(x+seed%900)/110))
+		for y := range height {
+			shade := color.RGBA{uint8(210 - seed%60 - y/8), uint8(170 + y/12), uint8(150 + seed%50 + y/10), 255}
+			switch {
+			case y > near:
+				shade = color.RGBA{uint8(60 + seed%30), 84, 62, 255}
+			case y > far:
+				shade = color.RGBA{uint8(110 + seed%40), 128, 118, 255}
+			}
+			picture.SetRGBA(x, y, shade)
+		}
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	_ = jpeg.Encode(w, picture, nil)
+}
+
+// shared is what a household shared in the week that was asked for.
+func (a *app) shared(r *http.Request) []map[string]any {
+	from, err := time.Parse(time.RFC3339, r.URL.Query().Get("from"))
+	if err != nil {
+		return []map[string]any{}
+	}
+	item := func(kind string, id any, who, text string, day int, more map[string]any) map[string]any {
+		out := map[string]any{"kind": kind, "id": id, "page_id": id, "from": who, "text": text, "at": from.AddDate(0, 0, day).Add(15 * time.Hour)}
+		maps.Copy(out, more)
+		return out
+	}
+	switch a.id {
+	case "tidings":
+		return []map[string]any{
+			item("story", 7, "Sam", "You two should read this before you touch the shed roof.", 2, map[string]any{"about": "The path round the lake reopens after two winters of repairs", "group": "The Valley Courier",
+				"excerpt": "Volunteers laid the last of four hundred sleepers on Saturday, and the first walkers were across it before the paint on the sign was dry."}),
+			item("story", 8, "Robin", "", 4, map[string]any{"about": "What a hundred-year-old radio still picks up", "group": "Workbench", "excerpt": "The valves came from three countries and one of them had been a doorstop."}),
+		}
+	case "witmoot":
+		return []map[string]any{
+			item("conversation", 9, "Sam", "", 6, map[string]any{"about": "Who is driving to the lake?", "group": "The kitchen table", "started": true, "people": []string{"Sam", "Robin", "Alex"}}),
+			item("conversation", 12, "Robin", "", 3, map[string]any{"about": "Who has the ladder?", "group": "Lost and found", "started": false, "people": []string{"Alex"}}),
+		}
+	case "folkweave":
+		photo := []map[string]any{{"id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "alt": "Bread cooling by the window", "width": 960, "height": 640}, {"id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "alt": "", "width": 960, "height": 640}}
+		return []map[string]any{
+			item("post", 7, "Robin", "The bread finally worked. Three flat ones went to the hens, who have no complaints, and the fourth came up like a hat. I am writing down what I did before I forget it: less water, a colder night, and leaving it alone.", 5, map[string]any{"photos": photo}),
+			item("post", 8, "Sam", "Nobody fell in. https://photos.example/s/shr_secret1_abcdefgh", 6, nil),
+			item("post", 9, "Alex", "Lunch at ours next Sunday. Bring a chair if you have one, and tell me by Friday if you are not eating meat this month, because I will be at the butcher early and I would rather not guess again.", 4,
+				map[string]any{"event": map[string]any{"title": "Lunch at ours", "place": "The long table", "starts_at": from.AddDate(0, 0, 7).Add(13 * time.Hour)}}),
+			item("post", 10, "Sam", "The swallows are back in the garage. Please leave the top window open.", 1, nil),
+		}
+	case "songstead":
+		return []map[string]any{
+			item("song", 3, "Sam", "We played this all the way to the lake and all the way home.", 6, map[string]any{"about": "Porchlight", "artist": "The Demo Artists", "group": "Kitchen band"}),
+			item("song", 4, "Robin", "", 2, map[string]any{"about": "Slow Boat", "artist": "Nobody You Know"}),
+		}
+	}
+	album := map[string]any{"group": "Lake weekend", "album_id": "lake-weekend", "width": 960, "height": 640}
+	loose := map[string]any{"width": 960, "height": 640}
+	return []map[string]any{
+		item("photo", "ab11", "Sam", "The far shore at six in the morning", 6, album), item("photo", "ab12", "Robin", "", 6, album),
+		item("photo", "ab13", "Sam", "", 6, album), item("photo", "ab14", "Robin", "Drying off", 6, album),
+		item("photo", "ab15", "Alex", "First frost on the beans", 3, loose), item("clip", "ab16", "Robin", "The hens, unimpressed", 2, loose),
+		item("photo", "ab17", "Sam", "", 1, loose),
+	}
 }

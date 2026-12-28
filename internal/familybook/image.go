@@ -26,6 +26,10 @@ var errPhoto = errors.New("the photo could not be read")
 // prepare redraws a photo upright at book size. Nothing but the picture
 // survives, so the book never carries where a photo was taken.
 func prepare(data []byte, turn int) ([]byte, image.Point, error) {
+	return redraw(data, turn, bookPixels)
+}
+
+func redraw(data []byte, turn, longest int) ([]byte, image.Point, error) {
 	config, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || config.Width < 1 || config.Height < 1 || config.Width > maxPhotoPixels/config.Height {
 		return nil, image.Point{}, errPhoto
@@ -34,7 +38,7 @@ func prepare(data []byte, turn int) ([]byte, image.Point, error) {
 	if err != nil {
 		return nil, image.Point{}, errPhoto
 	}
-	small := shrink(picture, bookPixels)
+	small := shrink(picture, longest)
 	small = quarterTurns(upright(small, orientation(data)), turn/90)
 	var out bytes.Buffer
 	if err := jpeg.Encode(&out, small, &jpeg.Options{Quality: 88}); err != nil {

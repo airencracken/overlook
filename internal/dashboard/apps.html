@@ -17,7 +17,7 @@
     <p>Overlook can show your unread stories, replies, photos and more, but only once it asks people to sign in. Otherwise anybody who opened it would see them.</p>
     <p>Set <code>OVERLOOK_PASSWORD_FILE</code> for one person or <code>OVERLOOK_USERS_FILE</code> for a household, then restart Overlook. The <a href="https://github.com/airencracken/overlook#configuration" rel="noreferrer">setup guide</a> has the steps.</p>
     {{else}}
-    <p>Connect an app to see what is new in it on Today and to search it from here. You approve each one in the app itself. Overlook can only read, and only you see your connections.</p>
+    <p>Connect an app to see what is new in it on Today, search it from here, and find it in your Sunday paper. You approve each one in the app itself. Overlook can only read, and only you see your connections.</p>
     {{if .HomeHTTP}}<p class="help"><strong>Plain HTTP is allowed on this home network.</strong> Without HTTPS, other devices on it could read your passwords and what your apps show here.</p>{{end}}
     {{with .Problem}}<p class="app-problem" role="alert">{{.}}</p>{{end}}
     {{with .Notice}}<p class="app-notice" role="status">{{.}}</p>{{end}}

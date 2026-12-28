@@ -262,6 +262,22 @@ type searchGroup struct {
 func (c forYouClient) find(ctx context.Context, key, query string) (searchState, []searchResult) {
 	address := c.base.JoinPath("api", "v1", "search")
 	address.RawQuery = url.Values{"q": {query}, "limit": {strconv.Itoa(searchLimit)}}.Encode()
+	state, raw := c.ask(ctx, key, address)
+	if state != searchFound {
+		return state, nil
+	}
+	var reply struct {
+		Items []searchItem `json:"items"`
+		More  *bool        `json:"more"`
+	}
+	if json.Unmarshal(raw, &reply) != nil || reply.Items == nil || reply.More == nil || len(reply.Items) > searchLimit {
+		return searchFailed, nil
+	}
+	return searchFound, c.results(reply.Items, time.Now())
+}
+
+// ask reads one JSON reply with the member's key, or says why there is none.
+func (c forYouClient) ask(ctx context.Context, key string, address *url.URL) (searchState, []byte) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address.String(), nil)
 	if err != nil {
 		return searchFailed, nil
@@ -287,16 +303,11 @@ func (c forYouClient) find(ctx context.Context, key, query string) (searchState,
 	if media, _, err := mime.ParseMediaType(response.Header.Get("Content-Type")); err != nil || media != "application/json" {
 		return searchFailed, nil
 	}
-	var reply struct {
-		Items []searchItem `json:"items"`
-		More  *bool        `json:"more"`
-	}
 	raw, err := io.ReadAll(io.LimitReader(response.Body, hubMaxJSON+1))
-	if err != nil || len(raw) > hubMaxJSON || json.Unmarshal(raw, &reply) != nil ||
-		reply.Items == nil || reply.More == nil || len(reply.Items) > searchLimit {
+	if err != nil || len(raw) > hubMaxJSON {
 		return searchFailed, nil
 	}
-	return searchFound, c.results(reply.Items, time.Now())
+	return searchFound, raw
 }
 
 // results leaves out, on its own, any match Overlook cannot show, and a

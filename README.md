@@ -51,6 +51,18 @@ This needs app releases that can be searched. For an older one, Overlook links t
 
 Nothing is sent while you type. Overlook never logs or keeps what you search for, and neither do the apps. The words are in the page’s address, so they stay in your browser’s history, and a reverse proxy in front of Overlook or an app may write them to its access log. To avoid that, leave the query string out of the proxy’s log format; in nginx, log `$uri` instead of `$request`.
 
+## Sunday paper
+
+A front page of what your household shared with each other last week: photos, posts, songs, conversations, stories people sent, and the week ahead. Choose **Sunday paper** on Today, or open `/paper`.
+
+A paper covers Sunday to Saturday where you are and is out on Sunday. **The week before** opens older ones, as far back as a year, and `/paper?date=2026-08-09` opens the one that was out that day. It prints on ordinary paper and works on a phone.
+
+Your paper is yours. Overlook reads each app with your own key, so it has only what you can open there, and another member gets a different one. The week ahead comes from the agendas on your own pages and from events people posted in Folkweave. Witmoot conversations show who wrote, not what they said. Tidings adds only stories sent to you or by you.
+
+The main story is an album with three or more photos from the week, or else a post with a photo, a photo, a post, or a story. What people liked or answered plays no part.
+
+Overlook puts the paper together when you open it. It keeps no copy, marks nothing as read in any app, and records nothing about who opened it. An app gets three seconds; one that fails gets a single line at the end. This needs app releases with a weekly list. Connections to Tidings, Songstead, Witmoot and Imvault made before then were approved for less, so Overlook asks you to connect those again. If you already did that for search or Today with the same release, there is nothing more to do.
+
 ## Day view
 
 Open **Day view** or press **Alt+Shift+D** from any dashboard page.
@@ -465,6 +477,9 @@ npm ci --prefix scripts/browser
 npm exec --prefix scripts/browser -- playwright install chromium
 node scripts/browser/test.mjs
 node scripts/browser/book.mjs
+go build -o bin/browser-apps ./scripts/browser/apps
+node scripts/browser/connect.mjs
+node scripts/browser/paper.mjs
 ```
 
 Run the targeted mutation checks with the Comfylib mutation runner. `--check` first confirms, in a second or so, that every entry's code still occurs exactly once and that each entry runs exactly one anchored test.

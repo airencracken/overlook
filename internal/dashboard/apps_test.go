@@ -45,6 +45,8 @@ type connectApp struct {
 	// search answers searches and thumbnails; without it the app is a
 	// release that cannot be searched.
 	search http.HandlerFunc
+	// shared answers what was shared in a week, and the paper's photos.
+	shared http.HandlerFunc
 }
 
 func newConnectApp(t *testing.T, id string) *connectApp {
@@ -89,7 +91,7 @@ func newConnectApp(t *testing.T, id string) *connectApp {
 		a.mu.Lock()
 		down := a.down
 		held := a.keys[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
-		scopes, reading, forYou, search := a.scopes, a.reading, a.forYou, a.search
+		scopes, reading, forYou, search, shared := a.scopes, a.reading, a.forYou, a.search, a.shared
 		a.mu.Unlock()
 		if reading != nil && r.URL.Path == "/api/v1/reading-shelf" {
 			reading()
@@ -103,6 +105,8 @@ func newConnectApp(t *testing.T, id string) *connectApp {
 			w.WriteHeader(http.StatusUnauthorized)
 		case r.URL.Path == "/api/v1/for-you" && forYou != nil:
 			forYou(w, r)
+		case shared != nil && (r.URL.Path == "/api/v1/shared" || strings.HasPrefix(r.URL.Path, "/f/") || strings.HasPrefix(r.URL.Path, "/photos/")):
+			shared(w, r)
 		case search != nil && (r.URL.Path == "/api/v1/search" || strings.HasPrefix(r.URL.Path, "/f/")):
 			search(w, r)
 		case (r.URL.Path == "/api/v1/for-you" || r.URL.Path == "/api/v1/search") && id == "tidings":

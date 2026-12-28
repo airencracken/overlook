@@ -29,7 +29,7 @@ import (
 	"github.com/airencracken/overlook/internal/familybook"
 )
 
-//go:embed index.html login.html join.html ask.html invitations.html credentials.html calendars.html imvault.html hub.html apps.html book.html search.html static/*
+//go:embed index.html login.html join.html ask.html invitations.html credentials.html calendars.html imvault.html hub.html apps.html book.html search.html paper.html static/*
 var assets embed.FS
 
 type Config struct {
@@ -85,6 +85,10 @@ type Service struct {
 	// How long a search gives each app, and all of them before the page
 	// shows what it has.
 	searchTime, searchPause time.Duration
+	// paperPhotos limits how many photos are redrawn at once.
+	paperPhotos chan struct{}
+	// now is the clock the paper goes by.
+	now func() time.Time
 }
 
 func (s *Service) apps() *appSet { return s.live.Load() }
@@ -120,6 +124,7 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 		connect:      connect.Client{PlainHTTP: config.PlainHTTP},
 		plain:        config.PlainHTTP,
 		searchTime:   searchTime, searchPause: searchPause,
+		paperPhotos: make(chan struct{}, 3), now: time.Now,
 	}
 	if s.addresses != nil {
 		s.addresses.plain = config.PlainHTTP
@@ -146,6 +151,8 @@ func newHandler(store *Store, config Config, connectors *connectorService) *Serv
 	mux.HandleFunc("GET /api/for-you/{app}", s.forYou)
 	mux.HandleFunc("GET /search", s.search)
 	mux.HandleFunc("GET /api/search/photos/{id}/{version}", s.searchPhoto)
+	mux.HandleFunc("GET /paper", s.paper)
+	mux.HandleFunc("GET /api/paper/photos/{app}/{id}/{size}", s.paperPhoto)
 	mux.HandleFunc("GET /terminal/pages/{page}", s.terminalHTTP)
 	mux.HandleFunc("GET /terminal/widgets/{id}", s.terminalHTTP)
 	mux.HandleFunc("GET /api/dashboard", s.dashboard)

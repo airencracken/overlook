@@ -43,6 +43,14 @@ reverse proxy may still record.
 Tidings, Imvault, Folkweave, Songstead and Witmoot widgets also refresh when
 you come back. On a phone, content starts higher on the screen.
 
+**Sunday paper** is a front page of what your household shared last week:
+photos, posts, songs, conversations, stories people sent, and the week ahead.
+Open it from Today or at `/paper`, on a phone or printed. Everyone gets their
+own, read with their own keys. It is put together when you open it, marks
+nothing as read, and is not kept. It needs the next release of each app, and
+the same new approval as search, so nobody approves twice. See
+[Sunday paper](../README.md#sunday-paper).
+
 **Family book** turns a year at home into a book. Everyone adds their own
 export from Imvault, Folkweave, Witmoot or Songstead, and Overlook puts it
 together by occasion. Read it, print it, or download a folder that opens

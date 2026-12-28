@@ -18,6 +18,8 @@ type agendaEntry struct {
 	AgendaEvent
 	StartsAt *time.Time `json:"startsAt,omitempty"`
 	Calendar string     `json:"calendar,omitempty"`
+	// link is where the Sunday paper sends a reader for more.
+	link string
 }
 
 type agendaData struct {

@@ -77,6 +77,7 @@
     <div class="toolbar">
       <nav id="pages" class="pages" data-comfy-destinations="Dashboard" aria-label="Dashboard pages"></nav>
       <div class="toolbar-actions">
+        {{if .SearchApps}}<a id="open-paper" class="button quiet" href="/paper">Sunday paper</a>{{end}}
         <button id="open-day" class="button" type="button" aria-haspopup="dialog" aria-keyshortcuts="Alt+Shift+D" title="Day view (Alt+Shift+D)" disabled>Day view</button>
         <button id="edit-page" class="button quiet" type="button" disabled>Page settings</button>
         <button id="arrange" class="button quiet" type="button" aria-pressed="false" disabled>Arrange</button>

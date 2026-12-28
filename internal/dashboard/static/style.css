@@ -546,6 +546,7 @@ dialog::backdrop { background: #0c172aaa; }
 
 /* Today */
 .on-today :is(#edit-page, #arrange, #add-widget) { display: none; }
+body:not(.on-today) #open-paper { display: none; }
 .today-card { min-height: 0; }
 .today-card h2 { margin-top: 0; }
 .today-task { display: flex; align-items: baseline; gap: .55rem; cursor: pointer; }

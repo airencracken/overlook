@@ -2466,8 +2466,8 @@
   {
     "name": "a search reply is bounded",
     "file": "internal/dashboard/search_apps.go",
-    "before": "len(raw) > hubMaxJSON || json.Unmarshal(raw, &reply) != nil ||\n\t\treply.Items == nil",
-    "after": "json.Unmarshal(raw, &reply) != nil ||\n\t\treply.Items == nil",
+    "before": "err != nil || len(raw) > hubMaxJSON {\n\t\treturn searchFailed, nil",
+    "after": "err != nil {\n\t\treturn searchFailed, nil",
     "package": "./internal/dashboard",
     "run": "^TestSearchHostileReplies$"
   },
@@ -2542,5 +2542,189 @@
     "after": "&& len(s.apps().searchable()) >= 0",
     "package": "./internal/dashboard",
     "run": "^TestSearchChoiceInTheSearchBox$"
+  },
+  {
+    "name": "a paper covers the week before it",
+    "file": "internal/dashboard/paper.go",
+    "before": "return i.day(-7) }",
+    "after": "return i.day(-6) }",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperWeeks$"
+  },
+  {
+    "name": "the paper is out on Sunday",
+    "file": "internal/dashboard/paper.go",
+    "before": "day-int(at.Weekday())",
+    "after": "day-int(at.Weekday())+1",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperWeeks$"
+  },
+  {
+    "name": "skipped midnights start at one",
+    "file": "internal/dashboard/paper.go",
+    "before": "if start.Hour() != 0 {",
+    "after": "if start.Hour() == 12 {",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperWeeks$"
+  },
+  {
+    "name": "there is no paper from the future",
+    "file": "internal/dashboard/paper.go",
+    "before": "!issue.Sunday.After(latest.Sunday) && ",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperWeeks$"
+  },
+  {
+    "name": "papers go back a year",
+    "file": "internal/dashboard/paper.go",
+    "before": "!issue.Sunday.Before(latest.day(-7*paperIssues))",
+    "after": "true",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperWeeks$"
+  },
+  {
+    "name": "an odd time zone is refused",
+    "file": "internal/dashboard/paper.go",
+    "before": "zone != \"\" && !validPageTimeZone(zone)",
+    "after": "false",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperRefusesBadAddresses$"
+  },
+  {
+    "name": "the paper hides share codes",
+    "file": "internal/dashboard/paper.go",
+    "before": "itemText(familybook.Clean(raw), 4000, limit, true)\n\treturn familybook.Clean(text)",
+    "after": "itemText(raw, 4000, limit, true)\n\treturn text",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperCarefulWithWhatAppsSend$"
+  },
+  {
+    "name": "the paper keeps to its week",
+    "file": "internal/dashboard/paper.go",
+    "before": "item.At.Before(issue.from()) || !item.At.Before(issue.until()) ||",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperCarefulWithWhatAppsSend$"
+  },
+  {
+    "name": "the paper prints an item once",
+    "file": "internal/dashboard/paper.go",
+    "before": " || seen[name] {\n\t\t\tcontinue\n\t\t}\n\t\tseen[name] = true\n\t\titems",
+    "after": " {\n\t\t\tcontinue\n\t\t}\n\t\tseen[name] = true\n\t\titems",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperCarefulWithWhatAppsSend$"
+  },
+  {
+    "name": "the paper takes only numbers in addresses",
+    "file": "internal/dashboard/paper.go",
+    "before": "return searchNumber.MatchString(string(i.ID)) && searchNumber.MatchString(string(i.Page))",
+    "after": "return true",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperCarefulWithWhatAppsSend$"
+  },
+  {
+    "name": "an app sends at most what was asked",
+    "file": "internal/dashboard/paper.go",
+    "before": "len(reply.Items) > paperLimit",
+    "after": "false",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperSaysHowEachAppAnswered$"
+  },
+  {
+    "name": "a paper that lacks an app is not called quiet",
+    "file": "internal/dashboard/paper.go",
+    "before": "page.By[string(part.state)] = append(page.By[string(part.state)], searchGroup{ID: app.ID, Name: app.Name})",
+    "after": "_ = app.Name",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperQuietWeek$"
+  },
+  {
+    "name": "three photos make an album",
+    "file": "internal/dashboard/paper.go",
+    "before": "len(albums[best]) >= paperAlbum",
+    "after": "len(albums[best]) >= paperAlbum-1",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperChoosesItsLead$"
+  },
+  {
+    "name": "a clip does not lead",
+    "file": "internal/dashboard/paper.go",
+    "before": "return !photo.Clip })",
+    "after": "return true })",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperChoosesItsLead$"
+  },
+  {
+    "name": "lead photos are not printed twice",
+    "file": "internal/dashboard/paper.go",
+    "before": "return photo == top || slices.Contains(p.Lead.Beside, photo)",
+    "after": "return photo == top",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperPrintsEverythingOnce$"
+  },
+  {
+    "name": "a post beside the lead is not printed again",
+    "file": "internal/dashboard/paper.go",
+    "before": "p.Heard = append(p.Heard, post)\n\t\treturn true",
+    "after": "p.Heard = append(p.Heard, post)\n\t\treturn false",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperPrintsEverythingOnce$"
+  },
+  {
+    "name": "the week ahead ends on Saturday",
+    "file": "internal/dashboard/paper.go",
+    "before": "event.Date < first || event.Date >= last ||",
+    "after": "event.Date < first || last == \"\" ||",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperWeekAhead$"
+  },
+  {
+    "name": "a plan is listed once",
+    "file": "internal/dashboard/paper.go",
+    "before": "event.Date >= last || seen[name] {",
+    "after": "event.Date >= last {",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperWeekAhead$"
+  },
+  {
+    "name": "events are this week or not at all",
+    "file": "internal/dashboard/paper.go",
+    "before": "!starts.Before(p.Issue.Sunday) && starts.Before(p.Issue.day(7))",
+    "after": "!starts.Before(p.Issue.Sunday)",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperWeekAhead$"
+  },
+  {
+    "name": "a clip falls back to its thumbnail",
+    "file": "internal/dashboard/paper.go",
+    "before": "base.JoinPath(\"f\", id, \"preview\"), base.JoinPath(\"f\", id, \"thumb\")",
+    "after": "base.JoinPath(\"f\", id, \"preview\")",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperPhotosUseTheViewersKey$"
+  },
+  {
+    "name": "paper photos are pictures",
+    "file": "internal/dashboard/paper.go",
+    "before": "response.StatusCode != http.StatusOK || media != \"image/jpeg\" && media != \"image/png\" ||",
+    "after": "response.StatusCode != http.StatusOK || media == \"\" ||",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperPhotosUseTheViewersKey$"
+  },
+  {
+    "name": "paper photos have a size limit",
+    "file": "internal/dashboard/paper.go",
+    "before": "err != nil || len(raw) > paperMaxPhoto",
+    "after": "err != nil",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperPhotosUseTheViewersKey$"
+  },
+  {
+    "name": "paper photos are redrawn smaller",
+    "file": "internal/familybook/image.go",
+    "before": "shrink(picture, longest)",
+    "after": "shrink(picture, bookPixels)",
+    "package": "./internal/dashboard",
+    "run": "^TestPaperPhotosUseTheViewersKey$"
   }
 ]

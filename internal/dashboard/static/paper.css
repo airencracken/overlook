@@ -1,0 +1,157 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The Sunday paper: the family book's type on newsprint. */
+:root {
+  --sheet: light-dark(#fbf8f1, #1f1c18);
+  --desk: light-dark(#e4ddd0, #131110);
+  --ink: light-dark(#231f1a, #ece5d8);
+  --faded: light-dark(#665c50, #b3a899);
+  --rule: light-dark(#cbbfac, #4d463d);
+  --bold-rule: light-dark(#231f1a, #b3a899);
+  --label: light-dark(#a5482f, #d98a70);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--desk); color: var(--ink); font: 1.0625rem/1.55 Georgia, "Noto Serif", "Liberation Serif", serif; padding: 1rem 1rem 3rem; }
+a { color: inherit; text-decoration-color: var(--rule); text-underline-offset: .2em; }
+a:hover { text-decoration-color: currentColor; }
+:focus-visible { outline: 3px solid var(--label); outline-offset: 3px; }
+h1, h2, h3 { font-weight: 400; line-height: 1.12; letter-spacing: -.012em; text-wrap: balance; }
+h1, h2, h3, p, li, dd, figcaption { overflow-wrap: anywhere; }
+h2 a, h3 a, .talks a { text-decoration: none; }
+h2 a:hover, h3 a:hover, .talks a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
+img { display: block; width: 100%; height: auto; background: var(--rule); }
+ul { list-style: none; padding: 0; }
+
+.paper-bar { max-width: 76rem; margin: 0 auto .9rem; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.4rem; font: .95rem/1.5 system-ui, sans-serif; }
+.paper-bar a { padding-block: .4rem; text-decoration-color: currentColor; }
+.paper-bar button { margin-inline-start: auto; font: inherit; color: inherit; background: var(--sheet); border: 1px solid var(--faded); border-radius: .4rem; padding: .35rem .9rem; cursor: pointer; }
+
+.paper { max-width: 76rem; margin: auto; background: var(--sheet); padding: clamp(1.1rem, 3.4vw, 3rem); box-shadow: 0 .4rem 1.6rem #0002; }
+.masthead { text-align: center; border-bottom: 3px double var(--bold-rule); margin-bottom: 1.8rem; }
+.masthead h1 { font-size: clamp(2.5rem, 8.6vw, 6.4rem); line-height: 1; letter-spacing: -.035em; padding: .12em 0 .16em; }
+.dateline { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; border-bottom: 1px solid var(--bold-rule); padding-bottom: .4rem; font-size: .92rem; }
+.motto { border-top: 1px solid var(--rule); padding: .45rem 0 .5rem; font-style: italic; }
+.plain { max-width: 38rem; margin: 2rem auto; font-size: 1.2rem; text-align: center; }
+.plain a { text-decoration-color: currentColor; }
+.quiet { font-size: 1.6rem; line-height: 1.35; margin-block: 4rem; }
+
+.section { font-size: 1.05rem; font-style: italic; border-top: 2px solid var(--bold-rule); border-bottom: 1px solid var(--rule); padding: .4rem 0 .45rem; margin-bottom: 1.1rem; letter-spacing: 0; }
+.kicker { color: var(--label); font: 600 .8rem/1.4 system-ui, sans-serif; margin-bottom: .35rem; }
+.byline { color: var(--faded); font-size: .9rem; margin-top: .55rem; }
+.story { hyphens: auto; }
+
+.front { display: grid; gap: 2rem 2.4rem; }
+.lead h2 { font-size: clamp(2rem, 4.6vw, 3.6rem); }
+.lead .kicker { margin-top: 1rem; }
+.lead-photo + h2, .lead-photo + .kicker { margin-top: 1rem; }
+.lead .story { margin-top: .9rem; font-size: 1.12rem; }
+.lead .story::first-letter { float: left; font-size: 3.5em; line-height: .82; padding: .06em .09em 0 0; color: var(--label); }
+.lead-photo img { max-height: 40rem; object-fit: cover; }
+.beside { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; margin-top: .6rem; }
+.beside.n2 { grid-template-columns: 1fr 1fr; }
+.beside img { aspect-ratio: 3 / 2; object-fit: cover; }
+
+.side { display: grid; gap: 2rem; align-content: start; }
+.week > div { padding-bottom: .75rem; margin-bottom: .75rem; border-bottom: 1px solid var(--rule); }
+.week > div:last-child { border: 0; margin: 0; padding: 0; }
+.week dt { font: 600 .82rem/1.5 system-ui, sans-serif; color: var(--label); }
+.week dd { font-size: 1.12rem; line-height: 1.35; margin-top: .2rem; }
+.week span, .talks span { display: block; color: var(--faded); font-size: .9rem; line-height: 1.45; }
+.said + .said { border-top: 1px solid var(--rule); margin-top: 1rem; padding-top: 1rem; }
+.said blockquote { font-size: 1.32rem; line-height: 1.3; margin: 0; }
+.said figcaption { font-style: normal; color: var(--faded); }
+.talks li + li { border-top: 1px solid var(--rule); margin-top: .8rem; padding-top: .8rem; }
+.talks a { font-size: 1.22rem; line-height: 1.25; }
+
+.band, .back { margin-top: 2.4rem; }
+.pictures { display: grid; gap: 1.2rem; }
+.pictures a { display: block; position: relative; }
+.pictures img { aspect-ratio: 4 / 3; object-fit: cover; }
+figcaption, .caption { font-size: .9rem; font-style: italic; padding-top: .4rem; }
+figcaption span { font-style: normal; color: var(--faded); }
+.clip { position: absolute; left: .5rem; bottom: .5rem; background: #1a1410; color: #fff; font: 600 .8rem/1 system-ui, sans-serif; padding: .35rem .5rem; }
+
+.columns { column-gap: 2.4rem; column-rule: 1px solid var(--rule); }
+/* Every post has a rule above it, and the clipping hides the one at the top of
+   each column. */
+.columns { margin-top: -1.1rem; clip-path: inset(2px 0 0); }
+.post { break-inside: avoid; padding-block: 1.1rem; border-top: 1px solid var(--rule); }
+.post img { margin-bottom: .7rem; max-height: 24rem; object-fit: cover; }
+.post h3 { font-size: 1.5rem; }
+.post.short h3 { font-size: 1.7rem; line-height: 1.24; }
+.post .story { margin-top: .5rem; }
+
+.back { display: grid; gap: 2.4rem; }
+.clippings, .songs { margin-top: -1.1rem; clip-path: inset(2px 0 0); }
+.clipping, .songs li { break-inside: avoid; border-top: 1px solid var(--rule); padding-block: 1.1rem; }
+.clipping h3 { font-size: 1.6rem; }
+.clipping .story { margin-top: .5rem; }
+blockquote { font-style: italic; margin-top: .45rem; }
+.clipping blockquote { border-left: 3px solid var(--rule); padding-left: .8rem; font-size: 1.12rem; }
+.songs li { display: flex; gap: 1.1rem; align-items: flex-start; }
+.songs li > div { min-width: 0; }
+.songs i { flex: none; width: 4rem; height: 4rem; border-radius: 50%; background: radial-gradient(circle, var(--sheet) 0 6%, #a5482f 7% 34%, #2b2723 35%); border: 1px solid #6d6457; }
+.songs h3 { font-size: 1.35rem; }
+.artist { color: var(--faded); }
+
+.colophon { border-top: 3px double var(--bold-rule); margin-top: 2.6rem; padding-top: .9rem; color: var(--faded); font-size: .9rem; }
+.colophon a { text-decoration-color: currentColor; }
+.colophon p + p { margin-top: .35rem; }
+
+@media (min-width: 40rem) {
+  .pictures { grid-template-columns: 1fr 1fr; }
+  .pictures.n1 { grid-template-columns: 1fr; }
+  .pictures.n1 img { aspect-ratio: auto; max-height: 34rem; }
+  .columns:not(.n1) { columns: 2; }
+}
+@media (min-width: 60rem) {
+  .front { grid-template-columns: minmax(0, 2.35fr) minmax(0, 1fr); }
+  .front.no-lead, .front.no-side { grid-template-columns: minmax(0, 1fr); }
+  .no-lead .side { grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 2.4rem; }
+  .side { border-left: 1px solid var(--rule); padding-left: 2.4rem; }
+  .no-lead .side { border: 0; padding: 0; }
+  .pictures:is(.n3, .n5, .n6) { grid-template-columns: repeat(3, 1fr); }
+  .pictures.n5 { grid-template-columns: repeat(6, 1fr); }
+  .pictures.n5 figure { grid-column: span 2; }
+  .pictures.n5 figure:nth-child(-n + 2) { grid-column: span 3; }
+  .columns:not(.n1, .n2, .n4) { columns: 3; }
+  .back { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .back.alone { grid-template-columns: minmax(0, 1fr); }
+  .back.alone :is(.clippings, .songs) { columns: 2; column-gap: 2.4rem; column-rule: 1px solid var(--rule); }
+  .back:not(.alone) section + section { border-left: 1px solid var(--rule); padding-left: 2.4rem; }
+}
+@media (max-width: 39.99rem) {
+  body { padding: .6rem 0 0; }
+  .paper-bar { padding-inline: 1.1rem; }
+  .paper { box-shadow: none; }
+  .dateline { justify-content: center; text-align: center; }
+}
+@media print {
+  @page { margin: 12mm; }
+  html[data-theme] { color-scheme: light; font-size: 9.5pt; }
+  :root { --sheet: #fff; }
+  body { background: none; padding: 0; font-size: 1.05rem; line-height: 1.42; }
+  .paper-bar { display: none; }
+  .masthead { margin-bottom: 6mm; }
+  .band, .back { margin-top: 6mm; }
+  .colophon { margin-top: 6mm; }
+  .pictures:not(.n1) img { aspect-ratio: 16 / 9; }
+  .side { gap: 5mm; }
+  .talks a, .said blockquote { font-size: 1.08rem; }
+  .back.alone :is(.clippings, .songs) { columns: 2; column-gap: 7mm; column-rule: 1px solid var(--rule); }
+  .clip { print-color-adjust: exact; }
+  .paper { max-width: none; padding: 0; box-shadow: none; }
+  a { text-decoration: none; }
+  .masthead h1 { font-size: 46pt; }
+  .lead h2 { font-size: 25pt; }
+  .lead-photo img { max-height: 88mm; }
+  .front:not(.no-lead, .no-side) { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 7mm; }
+  .front:not(.no-lead) .side { border-left: 1px solid var(--rule); padding-left: 7mm; }
+  .pictures:not(.n1, .n2, .n4) { grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+  .columns:not(.n1) { columns: 2; }
+  .back:not(.alone) { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 7mm; }
+  .songs i { width: 11mm; height: 11mm; print-color-adjust: exact; }
+  figure, .colophon, .clipping, .songs li, .talks li, .week > div, .section { break-inside: avoid; }
+  .section { break-after: avoid; }
+}

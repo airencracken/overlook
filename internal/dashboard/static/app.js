@@ -781,6 +781,9 @@ try {
       update(data.pages.find(p => p.id === page.id).widgets.find(w => w.id === widget.id));
     }, status);
   };
+  // The paper goes by the reader's week, so it opens in their time zone.
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (zone && $('open-paper')) $('open-paper').href = `/paper?${new URLSearchParams({ zone })}`;
   today = todayView({
     pages: allPages, save: saveWidget, openDay: () => $('open-day').click(),
     changed: () => { if (onToday()) renderToday(); },
