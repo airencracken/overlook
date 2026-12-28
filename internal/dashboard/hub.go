@@ -358,7 +358,7 @@ func hubStatus(code int) error {
 func hubRead[T any](ctx context.Context, c *hubClient, key, request string, fetch func(context.Context) (T, error)) (T, error) {
 	cacheKey := keyID(key) + "\n" + request
 	return joinFetch(ctx, &c.reads, cacheKey, func(ctx context.Context) (T, error) {
-		if cached, ok := c.cache.get(cacheKey); ok {
+		if cached, ok := c.cache.get(cacheKey); ok && !wantsFresh(ctx) {
 			if value, ok := cached.(T); ok {
 				return value, nil
 			}

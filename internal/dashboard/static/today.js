@@ -55,7 +55,7 @@ const builders = {
   folkweave(data, since, now) {
     const posts = data.posts.filter((post) => now - Date.parse(post.createdAt) < postAge);
     if (!posts.length) return null;
-    return [`New in ${data.group}`, list('Group posts', posts.map((post) => marked(folkweavePost(post), Date.parse(post.createdAt), since))),
+    return [`New in ${data.group}`, list('Group posts', posts.map((post) => marked(folkweavePost(post), post.mine ? NaN : Date.parse(post.createdAt), since))),
       footer(external(data.url, `Open ${data.group}`))];
   },
   songstead(data) {

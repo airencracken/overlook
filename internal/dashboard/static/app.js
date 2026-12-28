@@ -689,6 +689,8 @@ window.addEventListener('beforeunload', (event) => {
 
 // Coming back to Overlook after a minute brings everything up to date.
 const returnAge = 60 * 1000;
+// Today lists things to deal with, so it is read again at once.
+const todayAge = 2 * 1000;
 const openAge = 5 * 60 * 1000;
 let contentsAt = Date.now();
 
@@ -703,7 +705,10 @@ function refreshContents(age, visit) {
   for (const body of grid.querySelectorAll('[data-refreshes]')) body.dispatchEvent(new Event('refresh-contents'));
 }
 
-document.addEventListener('visibilitychange', () => { if (today) refreshContents(returnAge, true); });
+const comeBack = () => { if (today) refreshContents(onToday() ? todayAge : returnAge, true); };
+document.addEventListener('visibilitychange', comeBack);
+// The Back button can restore the page as it was left.
+window.addEventListener('pageshow', (event) => { if (event.persisted) comeBack(); });
 
 // Show other people's shared page changes without interrupting an edit in progress.
 async function refreshShared() {
@@ -751,7 +756,7 @@ window.addEventListener('hashchange', () => {
     arranging = null;
     if (dropped) message($('status'), 'Your unsaved arrangement was discarded when you changed page.');
   }
-  if (onToday() && today.age() > returnAge) void today.load({ visit: true });
+  if (onToday() && today.age() > todayAge) void today.load({ visit: true });
   render();
   if (location.hash && document.activeElement === document.body) {
     $('pages').querySelector('[aria-current]')?.focus();

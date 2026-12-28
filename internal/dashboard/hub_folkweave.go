@@ -79,6 +79,7 @@ type folkweavePost struct {
 	Username string          `json:"username"`
 	Created  time.Time       `json:"createdAt"`
 	Edited   bool            `json:"edited,omitempty"`
+	Mine     bool            `json:"mine,omitempty"`
 	Text     string          `json:"text"`
 	Photos   int             `json:"photos"`
 	Clips    int             `json:"clips"`
@@ -101,6 +102,21 @@ type folkweavePhoto struct {
 	// Thumbnail is an Overlook address, filled in for one widget.
 	Thumbnail string `json:"thumbnail"`
 	id        string
+}
+
+var postLink = regexp.MustCompile(`(?i)https?://\S+`)
+
+// shortLinks leaves only the site of each web address in text. The whole
+// address of a share link is its key, and Folkweave shows the post itself.
+func shortLinks(text string) string {
+	return postLink.ReplaceAllStringFunc(text, func(raw string) string {
+		address := strings.TrimRight(raw, ".,;:!?)]}>'\"…")
+		u, err := url.Parse(address)
+		if err != nil || u.Hostname() == "" {
+			return "link"
+		}
+		return u.Hostname() + raw[len(address):]
+	})
 }
 
 func folkweaveCount(n int) bool { return n >= 0 && n <= 1_000_000 }
@@ -140,7 +156,7 @@ func (c *hubClient) checkTimeline(reply folkweaveReply, limit int) (folkweaveTim
 		post := folkweavePost{
 			URL: c.base.JoinPath("posts", strconv.FormatInt(raw.ID, 10)).String(), Kind: raw.Kind,
 			Author: raw.Author.Name, Username: raw.Author.Username, Created: raw.Created.UTC(), Edited: raw.Edited,
-			Text: raw.Text, Photos: raw.Photos, Clips: raw.Clips, Replies: raw.Replies, Poll: raw.Poll, RepostOf: raw.RepostOf,
+			Text: shortLinks(raw.Text), Photos: raw.Photos, Clips: raw.Clips, Replies: raw.Replies, Poll: raw.Poll, RepostOf: raw.RepostOf,
 		}
 		if post.Author == "" {
 			post.Author = post.Username

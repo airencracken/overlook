@@ -146,17 +146,24 @@ try {
     document.dispatchEvent(new Event('visibilitychange'));
   }, later);
   await again;
-  // Overlook keeps a shelf for a minute, so ask until it has the new one.
   const fresh = stories.getByRole('listitem').filter({ hasText: 'A new trail opens' });
+  await fresh.waitFor();
   await page.route('**/api/today/visit', (route) => route.fulfill({ json: { since: Math.floor(Date.now() / 1000) - 3600 } }));
-  await page.route('**/api/tidings/.today', async (route) => {
+  // A group's posts: the reader's own is never new, and the label stays small.
+  await page.route('**/api/apps', async (route) => {
     const reply = await (await route.fetch()).json();
-    if (reply.stories.length < 2) reply.stories.unshift({ ...reply.stories[0], title: 'A new trail opens', published: Math.floor(Date.now() / 1000) });
+    reply.apps = reply.apps.filter(({ id }) => id !== 'folkweave').concat({ id: 'folkweave', name: 'Folkweave', state: 'connected', reads: '' });
     await route.fulfill({ json: reply });
   });
+  const post = (text, more) => ({ url: `${tidings}/`, kind: 'post', author: 'Sam', username: 'sam', createdAt: new Date().toISOString(), text, photos: 0, clips: 0, replies: 0, ...more });
+  await page.route('**/api/folkweave/.today', (route) => route.fulfill({ json: { group: 'The folks', url: `${tidings}/`, posts: [post('From Sam'), post('From me', { mine: true })] } }));
   await page.reload();
   await fresh.getByText('New', { exact: true }).waitFor();
   assert.equal(await stories.getByText('New', { exact: true }).count(), 1);
+  const labels = card('New in The folks').getByText('New', { exact: true });
+  await labels.waitFor();
+  assert.equal(await labels.count(), 1, 'your own post is marked new');
+  assert.ok((await labels.boundingBox()).width < 80, 'the New label fills the card');
 
   // Another member sees no connection of the owner's, and a phone shows
   // the first card within the first half of the screen.

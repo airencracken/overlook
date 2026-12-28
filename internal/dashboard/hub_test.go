@@ -451,7 +451,7 @@ func TestFolkweaveWidgetContractAndPhotos(t *testing.T) {
 	if len(posts) != 3 {
 		t.Fatalf("%d posts", len(posts))
 	}
-	if got := jsonKeys(t, posts[0]); !slices.Equal(got, []string{"author", "clips", "createdAt", "event", "kind", "photo", "photos", "replies", "text", "url", "username"}) {
+	if got := jsonKeys(t, posts[0]); !slices.Equal(got, []string{"author", "clips", "createdAt", "event", "kind", "mine", "photo", "photos", "replies", "text", "url", "username"}) {
 		t.Fatalf("post keys %v", got)
 	}
 	first := posts[0].(map[string]any)
@@ -1035,4 +1035,85 @@ func TestHubWidgetsInTheTerminal(t *testing.T) {
 			t.Errorf("terminal %s: %d", format, w.Code)
 		}
 	}
+}
+
+func TestTodayReadsPastTheCache(t *testing.T) {
+	h := newHubHarness(t)
+	h.connectAll()
+	for app, widget := range map[string]string{"folkweave": "group", "songstead": "music", "witmoot": "forum"} {
+		path := "/api/" + app + "/"
+		h.get(path+todayID, "alice")
+		before := h.apps[app].calls.Load()
+		for range 2 {
+			if w := h.get(path+todayID, "alice"); w.Code != http.StatusOK {
+				t.Fatalf("%s: %d %s", app, w.Code, w.Body)
+			}
+		}
+		if got := h.apps[app].calls.Load() - before; got != 2 {
+			t.Errorf("%s: Today asked %d times, want 2", app, got)
+		}
+		if w := h.get(path+widget, "alice"); w.Code != http.StatusOK {
+			continue // no such widget in the fixture
+		}
+		before = h.apps[app].calls.Load()
+		h.get(path+widget, "alice")
+		if got := h.apps[app].calls.Load() - before; got != 0 {
+			t.Errorf("%s: a widget on a page skipped its cache", app)
+		}
+	}
+}
+
+func TestOnlyYourOwnPostsAreMine(t *testing.T) {
+	h := newHubHarness(t)
+	h.connectAll()
+	h.apps["folkweave"].override = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/api/v1/timeline" {
+			return false
+		}
+		reply := h.apps["folkweave"].timeline("alice", 3)
+		for i, name := range []string{"ALICE", "alice2", "bob"} {
+			post := reply["posts"].([]map[string]any)[i]
+			post["author"] = map[string]any{"id": i + 1, "name": "alice", "username": name}
+			post["text"] = "See https://nas.local/s/shr_secret"
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(reply)
+		return true
+	}
+	w := h.get("/api/folkweave/"+todayID, "alice")
+	var got folkweaveTimeline
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || len(got.Posts) != 3 {
+		t.Fatalf("%v %d %s", err, w.Code, w.Body)
+	}
+	if !got.Posts[0].Mine || got.Posts[1].Mine || got.Posts[2].Mine {
+		t.Errorf("the wrong posts are the reader's own: %+v", got.Posts)
+	}
+	if strings.Contains(w.Body.String(), "shr_") || got.Posts[2].Text != "See nas.local" {
+		t.Errorf("a share link's key reached the page: %s", w.Body)
+	}
+}
+
+func TestShortLinksKeepsShareKeysOut(t *testing.T) {
+	for text, want := range map[string]string{
+		"Album: https://nas.local:8443/s/shr_secret.":           "Album: nas.local.",
+		"(HTTP://10.0.0.4/s/shr_secret) and\nhttps://a.example": "(10.0.0.4) and\na.example",
+		"cut https://photos.example/s/shr_sec…":                 "cut photos.example…",
+		"https://user:pw@h.example/x":                           "h.example",
+		"https://%zz/s/shr_secret":                              "link",
+		"http://":                                               "http://",
+		"No links, just 1:2 // and http":                        "No links, just 1:2 // and http",
+	} {
+		if got := shortLinks(text); got != want {
+			t.Errorf("%q became %q, want %q", text, got, want)
+		}
+	}
+}
+
+func FuzzShortLinks(f *testing.F) {
+	f.Add("see https://a.example/s/shr_x")
+	f.Fuzz(func(t *testing.T, text string) {
+		if got := shortLinks("https://h.example/s/shr_KEY " + text); strings.Contains(got, "shr_KEY") && !strings.Contains(text, "shr_KEY") {
+			t.Errorf("%q kept the key: %q", text, got)
+		}
+	})
 }

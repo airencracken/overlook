@@ -496,6 +496,7 @@ dialog::backdrop { background: #0c172aaa; }
 .imvault-cover:hover .imvault-caption { text-decoration: underline; }
 .imvault-caption { overflow-wrap: anywhere; }
 .hub-post { display: grid; gap: .3rem; }
+.hub-post > .new-label { justify-self: start; }
 .hub-post-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem .65rem; font-size: .88rem; }
 .hub-post-head time { color: var(--muted); font-size: .82rem; }
 .hub-post-text { color: var(--ink); overflow-wrap: anywhere; }

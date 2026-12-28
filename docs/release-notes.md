@@ -18,7 +18,8 @@ Overlook now opens on **Today** when sign-in is on. It gathers replies
 waiting, today's and tomorrow's dates, open tasks, unread stories, the
 forecast, photos from this day, new group posts, and songs in your queue.
 It leaves out whatever is empty, says **New** beside what arrived since
-your last visit, and refreshes when you come back. Your pages are tabs
+your last visit, except on your own posts, and is up to date as soon as you
+come back from an app. Your pages are tabs
 beside it.
 
 Tidings, Imvault, Folkweave, Songstead and Witmoot widgets also refresh when

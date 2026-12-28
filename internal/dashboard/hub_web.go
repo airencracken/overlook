@@ -44,12 +44,16 @@ func (s *Service) readFolkweave(ctx context.Context, v viewer, widget Widget) (f
 	if message != "" {
 		return folkweaveTimeline{}, status, message
 	}
-	timeline, err := client.timeline(ctx, conn.key, widget.Limit)
+	timeline, err := client.timeline(upToDate(ctx, widget), conn.key, widget.Limit)
 	if err != nil {
 		status, message := hubFailure(folkweaveHub, err)
 		return folkweaveTimeline{}, status, message
 	}
-	return timeline.forWidget(widget.ID), http.StatusOK, ""
+	timeline = timeline.forWidget(widget.ID)
+	for i := range timeline.Posts {
+		timeline.Posts[i].Mine = conn.username != "" && strings.EqualFold(timeline.Posts[i].Username, conn.username)
+	}
+	return timeline, http.StatusOK, ""
 }
 
 func (s *Service) readSongstead(ctx context.Context, v viewer, widget Widget) (songsteadQueue, int, string) {
@@ -57,7 +61,7 @@ func (s *Service) readSongstead(ctx context.Context, v viewer, widget Widget) (s
 	if message != "" {
 		return songsteadQueue{}, status, message
 	}
-	queue, err := client.queue(ctx, conn.key, widget.Limit)
+	queue, err := client.queue(upToDate(ctx, widget), conn.key, widget.Limit)
 	if err != nil {
 		status, message := hubFailure(songsteadHub, err)
 		return songsteadQueue{}, status, message
@@ -70,7 +74,7 @@ func (s *Service) readWitmoot(ctx context.Context, v viewer, widget Widget) (wit
 	if message != "" {
 		return witmootUnread{}, status, message
 	}
-	unread, err := client.unread(ctx, conn.key)
+	unread, err := client.unread(upToDate(ctx, widget), conn.key)
 	if err != nil {
 		status, message := hubFailure(witmootHub, err)
 		return witmootUnread{}, status, message

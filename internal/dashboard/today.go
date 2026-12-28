@@ -19,6 +19,19 @@ const todayID = ".today"
 // this and coming back keeps the same things marked as new.
 const visitGap = 30 * time.Minute
 
+type freshRead struct{}
+
+// upToDate asks for a read past the short caches when it is for Today, which
+// people come back to right after dealing with something it lists.
+func upToDate(ctx context.Context, widget Widget) context.Context {
+	if widget.ID != todayID {
+		return ctx
+	}
+	return context.WithValue(ctx, freshRead{}, true)
+}
+
+func wantsFresh(ctx context.Context) bool { return ctx.Value(freshRead{}) != nil }
+
 // todayWidget returns the settings Today uses for one app's widget.
 func todayWidget(kind string) (Widget, bool) {
 	w := Widget{ID: todayID, Kind: kind, Title: appName(kind)}

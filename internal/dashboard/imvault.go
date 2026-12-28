@@ -433,7 +433,7 @@ func (m *Imvault) fetchOnThisDay(ctx context.Context, key string) (imvaultCover,
 		len(reply.Items) > imvaultMaxItems || (!*reply.Enabled && len(reply.Items) > 0) {
 		return imvaultCover{}, errImvaultReply
 	}
-	cover := imvaultCover{Mode: imvaultOnThisDay, Date: reply.Date, Off: !*reply.Enabled, URL: m.base.JoinPath("/").String()}
+	cover := imvaultCover{Mode: imvaultOnThisDay, Date: reply.Date, Off: !*reply.Enabled, URL: m.base.JoinPath("gallery").String() + "#on-this-day"}
 	for _, item := range reply.Items {
 		thumb, ok := parseImvaultThumb(item.ThumbURL)
 		if !ok || thumb.id != item.ID || item.YearsAgo < 1 || item.YearsAgo > 10000 {

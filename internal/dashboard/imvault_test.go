@@ -419,7 +419,7 @@ func TestImvaultWidgetContractAndTiles(t *testing.T) {
 	w = h.get("/api/imvault/memories", "alice")
 	if err := json.Unmarshal(w.Body.Bytes(), &memories); err != nil || w.Code != http.StatusOK || memories.Mode != "on-this-day" ||
 		memories.Date != "2026-12-09" || memories.Count != 5 || memories.More != 1 || !slices.Equal(memories.YearsAgo, []int{1, 3}) ||
-		memories.URL != "https://photos.example/vault/" || memories.Off {
+		memories.URL != "https://photos.example/vault/gallery#on-this-day" || memories.Off {
 		t.Fatalf("on this day JSON: %d %+v", w.Code, memories)
 	}
 	if w := h.get("/api/imvault/lost", "alice"); w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "no album of yours") {

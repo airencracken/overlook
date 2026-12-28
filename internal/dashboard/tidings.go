@@ -176,7 +176,7 @@ func (s *Service) readTidings(ctx context.Context, v viewer, widget Widget) (tid
 		slog.Error("tidings: load connection", "error", err)
 		return tidingsShelf{}, http.StatusInternalServerError, "Could not load your Tidings connection."
 	}
-	data, err := client.read(ctx, tidingsShelfKey{conn.key, widget.Shelf})
+	data, err := client.read(upToDate(ctx, widget), tidingsShelfKey{conn.key, widget.Shelf})
 	if err != nil {
 		status := http.StatusServiceUnavailable
 		if !errors.Is(err, errTidingsRejected) && !errors.Is(err, errTidingsScope) && !errors.Is(err, errTidingsInsecure) {
@@ -203,7 +203,7 @@ func tidingsFailure(err error) string {
 
 func (c *TidingsConnection) read(ctx context.Context, key tidingsShelfKey) (tidingsShelf, error) {
 	return joinFetch(ctx, &c.reads, keyID(key.token)+"\n"+key.shelf, func(ctx context.Context) (tidingsShelf, error) {
-		if cached, ok := c.cache.get(key); ok {
+		if cached, ok := c.cache.get(key); ok && !wantsFresh(ctx) {
 			return cached, nil
 		}
 		data, err := c.fetch(ctx, key)

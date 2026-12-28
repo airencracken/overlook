@@ -1862,5 +1862,53 @@
     "after": "u.Scheme == \"never\" && !s.plain.Allows(u.Host)",
     "package": "./internal/dashboard",
     "run": "^TestAddingAnUnlistedHomeName$"
+  },
+  {
+    "name": "Today reads apps past the cache",
+    "file": "internal/dashboard/hub.go",
+    "before": "ok && !wantsFresh(ctx) {",
+    "after": "ok {",
+    "package": "./internal/dashboard",
+    "run": "^TestTodayReadsPastTheCache$"
+  },
+  {
+    "name": "only Today skips the cache",
+    "file": "internal/dashboard/today.go",
+    "before": "if widget.ID != todayID {\n\t\treturn ctx",
+    "after": "if false {\n\t\treturn ctx",
+    "package": "./internal/dashboard",
+    "run": "^TestTodayReadsPastTheCache$"
+  },
+  {
+    "name": "only the reader's own posts are theirs",
+    "file": "internal/dashboard/hub_web.go",
+    "before": "strings.EqualFold(timeline.Posts[i].Username, conn.username)",
+    "after": "true",
+    "package": "./internal/dashboard",
+    "run": "^TestOnlyYourOwnPostsAreMine$"
+  },
+  {
+    "name": "share keys stay out of post text",
+    "file": "internal/dashboard/hub_folkweave.go",
+    "before": "Text: shortLinks(raw.Text)",
+    "after": "Text: raw.Text",
+    "package": "./internal/dashboard",
+    "run": "^TestOnlyYourOwnPostsAreMine$"
+  },
+  {
+    "name": "an unreadable address is hidden",
+    "file": "internal/dashboard/hub_folkweave.go",
+    "before": "\t\t\treturn \"link\"",
+    "after": "\t\t\treturn raw",
+    "package": "./internal/dashboard",
+    "run": "^TestShortLinksKeepsShareKeysOut$"
+  },
+  {
+    "name": "On this day opens its panel",
+    "file": "internal/dashboard/imvault.go",
+    "before": "JoinPath(\"gallery\").String() + \"#on-this-day\"",
+    "after": "JoinPath(\"/\").String()",
+    "package": "./internal/dashboard",
+    "run": "^TestImvaultWidgetContractAndTiles$"
   }
 ]
