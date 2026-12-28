@@ -17,6 +17,12 @@ overlook \- self-hosted start page and terminal dashboard
 .br
 .B overlook terminal-token
 .br
+.B overlook book
+\-\-out
+.I folder
+.RI [ flags ]
+.I export ...
+.br
 .B overlook user-hash
 .I username
 .br
@@ -157,6 +163,15 @@ Select a configured page or widget by ID. The default output format is
 text in a pipe and ANSI on a capable terminal. The alias
 .B \-\-once
 accepts the same options.
+.TP
+.B book
+Make a book of one year from members' own account exports, as a folder that
+opens in any browser. Use
+.B \-\-title\fR,
+.B \-\-year
+and
+.B \-\-timezone
+to choose what it holds.
 .TP
 .B terminal-token
 Generate a token and digest for a legacy access-file import. For an

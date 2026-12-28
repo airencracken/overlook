@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'self' file:">
+<title>{{.Title}}, {{.Year}}</title>
+<link rel="stylesheet" href="book.css">
+</head>
+<body>
+{{define "figure"}}<figure>{{.Drop}}{{if .Src}}<img src="{{.Src}}" alt="{{.Caption}}">{{else}}<p class="missing">A photo this book could not print</p>{{end}}{{if .Caption}}<figcaption>{{.Caption}} <span>{{.Who}}</span></figcaption>{{end}}</figure>{{end}}
+{{define "said"}}{{if .Song}}<div class="song">{{.Drop}}<i aria-hidden="true"></i><div><strong>{{.Title}}</strong>{{if .Artist}}<span>{{.Artist}}</span>{{end}}{{if .Text}}<p>{{.Text}}</p>{{end}}<cite>{{.Who}}, {{.When}}</cite></div></div>{{else}}<blockquote class="{{if .Long}}long{{else}}short{{end}}">{{.Drop}}{{if .Topic}}<em>{{.Topic}}</em>{{end}}<p>{{.Text}}</p><cite>{{.Who}}, {{.When}}{{if .Continued}}, {{.Continued}}{{end}}</cite></blockquote>{{end}}{{end}}
+{{$year := .Year}}<main>
+{{range .Pages}}<section class="page {{.Kind}}{{if .Large}} large{{end}} n{{len .Photos}}" id="p{{.Number}}">
+{{if eq .Kind "cover"}}{{range .Photos}}{{if .Src}}<img src="{{.Src}}" alt="">{{end}}{{end}}<div class="title"><p>{{$year}}</p><h1>{{.Title}}</h1></div>
+{{else if eq .Kind "opening"}}{{range .Photos}}{{if .Src}}<img src="{{.Src}}" alt="{{.Caption}}">{{end}}{{end}}<div class="title">{{range .Photos}}{{.Drop}}{{end}}<p>{{.Span}}</p><h2>{{.Title}}</h2><p>{{.Told}}</p>{{range .Photos}}{{if .Caption}}<p class="note">{{.Caption}} <span>{{.Who}}</span></p>{{end}}{{end}}</div>
+{{else if eq .Kind "contents"}}<h2>{{.Title}}</h2><ol>{{range .Entries}}<li{{if .Minor}} class="minor"{{end}}><a href="#p{{.Page}}"><span>{{.Title}}</span><b>{{.Page}}</b></a></li>{{end}}</ol>
+{{else if eq .Kind "photos"}}{{range .Photos}}{{template "figure" .}}{{end}}
+{{else if eq .Kind "words"}}<div class="stack said{{len .Said}}">{{range .Said}}{{template "said" .}}{{end}}</div>
+{{else if eq .Kind "day"}}<h2>{{.Title}}</h2><div class="pictures">{{range .Photos}}{{template "figure" .}}{{end}}</div><div class="stack">{{range .Said}}{{template "said" .}}{{end}}</div>
+{{else if eq .Kind "songs"}}<h2>{{.Title}}</h2><ol>{{range .Entries}}<li><strong>{{.Title}}</strong><span>{{.Artist}}</span><cite>{{.Who}}</cite></li>{{end}}</ol>
+{{else}}<h2>{{.Title}}</h2>{{range .People}}<p><strong>{{.Name}}</strong> added {{if .Photos}}{{.Photos}} {{if eq .Photos 1}}photo{{else}}photos{{end}}{{end}}{{if and .Photos .Words}} and {{end}}{{if .Words}}{{.Words}} {{if eq .Words 1}}note or song{{else}}notes and songs{{end}}{{end}}.</p>{{end}}<p class="fine">Everything here was added by the person who made it. This folder opens in any browser, with no account and no internet.</p>
+{{end}}{{if and (ne .Kind "cover") (ne .Kind "opening")}}<footer><span>{{.Foot}}</span><b>{{.Number}}</b></footer>{{end}}
+</section>
+{{end}}</main>{{with .Edit}}<nav class="bar"><a href="/book">Back to the family book</a><span>{{if .On}}Leave out anything that has a button.{{else}}Print from your browser to get a PDF.{{end}}</span></nav>{{end}}</body>
+</html>

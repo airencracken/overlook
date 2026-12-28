@@ -33,6 +33,11 @@ Today asks you to connect those again. Witmoot mentions move there from
 Tidings, Imvault, Folkweave, Songstead and Witmoot widgets also refresh when
 you come back. On a phone, content starts higher on the screen.
 
+**Family book** turns a year at home into a book. Everyone adds their own
+export from Imvault, Folkweave, Witmoot or Songstead, and Overlook puts it
+together by occasion. Read it, print it, or download a folder that opens
+without Overlook. Only what people shared with everyone is kept.
+
 This release changes the settings database. Back up the data directory
 before upgrading; earlier releases cannot open it afterward.
 

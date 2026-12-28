@@ -2046,5 +2046,293 @@
     "after": "listed &&",
     "package": "./internal/dashboard",
     "run": "^TestConnectAgainIsOffered$"
+  },
+  {
+    "name": "a book leaves private photos out",
+    "file": "internal/familybook/read.go",
+    "before": "f.Trashed != nil || !shared(f.Visibility)",
+    "after": "f.Trashed != nil",
+    "package": "./internal/familybook",
+    "run": "^TestOnlyWhatTheOwnerMadeAndSharedIsRead$"
+  },
+  {
+    "name": "a book leaves deleted photos out",
+    "file": "internal/familybook/read.go",
+    "before": "f.Trashed != nil || !shared(f.Visibility)",
+    "after": "!shared(f.Visibility)",
+    "package": "./internal/familybook",
+    "run": "^TestOnlyWhatTheOwnerMadeAndSharedIsRead$"
+  },
+  {
+    "name": "a book leaves private albums out",
+    "file": "internal/familybook/read.go",
+    "before": "\t\tif !shared(a.Visibility) {\n\t\t\tcontinue\n\t\t}\n",
+    "after": "",
+    "package": "./internal/familybook",
+    "run": "^TestOnlyWhatTheOwnerMadeAndSharedIsRead$"
+  },
+  {
+    "name": "a book leaves other people's songs out",
+    "file": "internal/familybook/read.go",
+    "before": "r.SenderID != in.User.ID || ",
+    "after": "",
+    "package": "./internal/familybook",
+    "run": "^TestOnlyWhatTheOwnerMadeAndSharedIsRead$"
+  },
+  {
+    "name": "a book leaves songs for one person out",
+    "file": "internal/familybook/read.go",
+    "before": "r.RecipientID != 0 || ",
+    "after": "",
+    "package": "./internal/familybook",
+    "run": "^TestOnlyWhatTheOwnerMadeAndSharedIsRead$"
+  },
+  {
+    "name": "a book leaves songs for a group out",
+    "file": "internal/familybook/read.go",
+    "before": " || r.GroupID != 0",
+    "after": "",
+    "package": "./internal/familybook",
+    "run": "^TestOnlyWhatTheOwnerMadeAndSharedIsRead$"
+  },
+  {
+    "name": "a book leaves removed forum posts out",
+    "file": "internal/familybook/read.go",
+    "before": "p.Removed || ",
+    "after": "",
+    "package": "./internal/familybook",
+    "run": "^TestOnlyWhatTheOwnerMadeAndSharedIsRead$"
+  },
+  {
+    "name": "a book leaves owners' conversations out",
+    "file": "internal/familybook/read.go",
+    "before": "p.Removed || !open[p.TopicID] || ",
+    "after": "p.Removed || ",
+    "package": "./internal/familybook",
+    "run": "^TestOnlyWhatTheOwnerMadeAndSharedIsRead$"
+  },
+  {
+    "name": "a book leaves other people's forum posts out",
+    "file": "internal/familybook/read.go",
+    "before": " || !strings.EqualFold(p.Author, in.Account.Username)",
+    "after": "",
+    "package": "./internal/familybook",
+    "run": "^TestOnlyWhatTheOwnerMadeAndSharedIsRead$"
+  },
+  {
+    "name": "a book prints no share link keys",
+    "file": "internal/familybook/read.go",
+    "before": "cut(shortLinks(text), maxText)",
+    "after": "cut(text, maxText)",
+    "package": "./internal/familybook",
+    "run": "^TestHostileTextStaysText$"
+  },
+  {
+    "name": "a book refuses two of one export",
+    "file": "internal/familybook/layout.go",
+    "before": "seen[key] = true",
+    "after": "seen[key] = false",
+    "package": "./internal/familybook",
+    "run": "^TestABookAppearsWholeOrNotAtAll$"
+  },
+  {
+    "name": "an unfinished book is removed",
+    "file": "internal/familybook/write.go",
+    "before": "\tdefer func() { _ = os.RemoveAll(stage) }()\n",
+    "after": "",
+    "package": "./internal/familybook",
+    "run": "^TestABookAppearsWholeOrNotAtAll$"
+  },
+  {
+    "name": "a book never replaces what is there",
+    "file": "internal/familybook/write.go",
+    "before": "if _, err := os.Lstat(dir); err == nil {",
+    "after": "if _, err := os.Lstat(dir); err == nil && false {",
+    "package": "./internal/familybook",
+    "run": "^TestABookAppearsWholeOrNotAtAll$"
+  },
+  {
+    "name": "an event names the occasion",
+    "file": "internal/familybook/compose.go",
+    "before": "\tif next.rank < o.rank {",
+    "after": "\tif false {",
+    "package": "./internal/familybook",
+    "run": "^TestAnOccasionGathersWhatPeopleMadeOfIt$"
+  },
+  {
+    "name": "a long album is no occasion",
+    "file": "internal/familybook/compose.go",
+    "before": "if to.Sub(from) <= longestOccasion {",
+    "after": "if true {",
+    "package": "./internal/familybook",
+    "run": "^TestAlbumsOfOneTripBecomeOneAndLongOnesNone$"
+  },
+  {
+    "name": "albums of one trip join",
+    "file": "internal/familybook/compose.go",
+    "before": "gap = 72 * time.Hour",
+    "after": "gap = 12 * time.Hour",
+    "package": "./internal/familybook",
+    "run": "^TestAlbumsOfOneTripBecomeOneAndLongOnesNone$"
+  },
+  {
+    "name": "captioned photos are chosen first",
+    "file": "internal/familybook/compose.go",
+    "before": "\tspread(told, n)\n\tspread(quiet, n-len(chosen))",
+    "after": "\tspread(quiet, n)",
+    "package": "./internal/familybook",
+    "run": "^TestABigLibraryStaysReadable$"
+  },
+  {
+    "name": "book dates follow the chosen zone",
+    "file": "internal/familybook/layout.go",
+    "before": "i.at.In(o.Zone).Year() == o.Year",
+    "after": "i.at.UTC().Year() == o.Year",
+    "package": "./internal/familybook",
+    "run": "^TestDatesFollowTheChosenZone$"
+  },
+  {
+    "name": "book photos stand upright",
+    "file": "internal/familybook/image.go",
+    "before": "upright(small, orientation(data))",
+    "after": "small",
+    "package": "./internal/familybook",
+    "run": "^TestPhotosLoseTheirLocationAndStandUpright$"
+  },
+  {
+    "name": "only the owner of a part may leave it out",
+    "file": "internal/familybook/draft.go",
+    "before": "\t\tif !s.May(account, part) {\n\t\t\treturn ErrNotYours",
+    "after": "\t\tif !s.May(account, part) && false {\n\t\t\treturn ErrNotYours",
+    "package": "./internal/familybook",
+    "run": "^TestDraftPermissions$"
+  },
+  {
+    "name": "only the owner of a part may remove it",
+    "file": "internal/familybook/draft.go",
+    "before": "\t\tif !s.May(account, p) {\n\t\t\treturn false, ErrNotYours\n\t\t}\n",
+    "after": "",
+    "package": "./internal/familybook",
+    "run": "^TestDraftPermissions$"
+  },
+  {
+    "name": "only the starter may delete the book",
+    "file": "internal/familybook/draft.go",
+    "before": "account == \"\" || account != d.state.Starter",
+    "after": "account == \"\"",
+    "package": "./internal/familybook",
+    "run": "^TestDraftPermissions$"
+  },
+  {
+    "name": "nobody replaces another member's part",
+    "file": "internal/familybook/draft.go",
+    "before": "\t\t\tif p.By != part.By {\n\t\t\t\treturn ErrTaken\n\t\t\t}\n",
+    "after": "",
+    "package": "./internal/familybook",
+    "run": "^TestDraftPermissions$"
+  },
+  {
+    "name": "a draft keeps only its year",
+    "file": "internal/familybook/draft.go",
+    "before": "\te.keepYear(s.Year, zone)\n",
+    "after": "",
+    "package": "./internal/familybook",
+    "run": "^TestADraftStoresOnlyWhatTheBookUses$"
+  },
+  {
+    "name": "a failed upload leaves no file",
+    "file": "internal/familybook/draft.go",
+    "before": "_ = raw.Close(); _ = os.Remove(raw.Name())",
+    "after": "_ = raw.Close()",
+    "package": "./internal/familybook",
+    "run": "^TestAFailedUploadChangesNothing$"
+  },
+  {
+    "name": "removing a part deletes its photos",
+    "file": "internal/familybook/draft.go",
+    "before": "\t\tfailed = errors.Join(failed, os.Remove(name))\n",
+    "after": "\t\t_ = name\n",
+    "package": "./internal/familybook",
+    "run": "^TestDraftPermissions$"
+  },
+  {
+    "name": "buttons show only on what you may leave out",
+    "file": "internal/familybook/layout.go",
+    "before": " || !e.may(ref)",
+    "after": "",
+    "package": "./internal/familybook",
+    "run": "^TestDraftPermissions$"
+  },
+  {
+    "name": "events belong to their host",
+    "file": "internal/familybook/read.go",
+    "before": "\t\tif !hosted[v.TopicID] {",
+    "after": "\t\tif false {",
+    "package": "./internal/familybook",
+    "run": "^TestOnlyWhatTheOwnerMadeAndSharedIsRead$"
+  },
+  {
+    "name": "share codes are not printed",
+    "file": "internal/familybook/read.go",
+    "before": "secretCode.ReplaceAllString(text, \"[code]\")",
+    "after": "text",
+    "package": "./internal/familybook",
+    "run": "^TestAddressesAndCodesAreShortened$"
+  },
+  {
+    "name": "adding an export needs proof",
+    "file": "internal/dashboard/book_web.go",
+    "before": "err != nil || !token.Equal(s.bookCSRF(r), string(given))",
+    "after": "err != nil || given == nil",
+    "package": "./internal/dashboard",
+    "run": "^TestTheFamilyBookNeedsSignInAndProof$"
+  },
+  {
+    "name": "adding an export refuses other sites",
+    "file": "internal/dashboard/book_web.go",
+    "before": "!sameOrigin(r) || r.Header.Get(\"Sec-Fetch-Site\") == \"cross-site\"",
+    "after": "false",
+    "package": "./internal/dashboard",
+    "run": "^TestTheFamilyBookNeedsSignInAndProof$"
+  },
+  {
+    "name": "book actions need proof",
+    "file": "internal/dashboard/book_web.go",
+    "before": "len(r.PostForm[\"csrf\"]) != 1 || !token.Equal(s.bookCSRF(r), r.PostForm.Get(\"csrf\"))",
+    "after": "false",
+    "package": "./internal/dashboard",
+    "run": "^TestTheFamilyBookNeedsSignInAndProof$"
+  },
+  {
+    "name": "the book needs sign-in",
+    "file": "internal/dashboard/book_web.go",
+    "before": "\tif account == \"\" {\n\t\thttp.NotFound(w, r)\n\t\treturn \"\"\n\t}\n",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestTheFamilyBookIsOffWithoutSignIn$"
+  },
+  {
+    "name": "a deleted account leaves the book",
+    "file": "internal/dashboard/book_web.go",
+    "before": "s.accounts.nameForKey(by) != \"\"",
+    "after": "true",
+    "package": "./internal/dashboard",
+    "run": "^TestADeletedAccountLeavesTheBook$"
+  },
+  {
+    "name": "a moving upload is not cut off",
+    "file": "internal/dashboard/book_web.go",
+    "before": "\t_ = m.control.SetReadDeadline(time.Now().Add(bookStall))\n",
+    "after": "",
+    "package": "./internal/dashboard",
+    "run": "^TestASlowUploadIsNotCutOff$"
+  },
+  {
+    "name": "a photo left out cannot be opened",
+    "file": "internal/familybook/draft.go",
+    "before": "i == nil || hidden || i.kind != photo",
+    "after": "i == nil || hidden && false || i.kind != photo",
+    "package": "./internal/familybook",
+    "run": "^TestDraftPermissions$"
   }
 ]

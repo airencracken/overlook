@@ -83,4 +83,5 @@ jobs:
           go build -o bin/overlook ./cmd/overlook || exit 1
           go build -o bin/browser-apps ./scripts/browser/apps || exit 1
           OVERLOOK_CHROMIUM="$browser" node scripts/browser/test.mjs || exit 1
-          OVERLOOK_CHROMIUM="$browser" node scripts/browser/connect.mjs
+          OVERLOOK_CHROMIUM="$browser" node scripts/browser/connect.mjs || exit 1
+          OVERLOOK_CHROMIUM="$browser" node scripts/browser/book.mjs

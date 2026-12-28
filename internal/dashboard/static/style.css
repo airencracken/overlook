@@ -578,3 +578,10 @@ dialog::backdrop { background: #0c172aaa; }
   .app-actions { justify-items: start; }
   .app-actions details { text-align: start; }
 }
+
+.family-book h1 { margin-bottom: .75rem; }
+.family-book .fields { margin-top: 1.25rem; }
+.book-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: 1rem; }
+.book-actions .button:not(.primary) { border-color: var(--line); }
+.book-sources { display: grid; gap: .35rem; margin-block: .75rem; padding-inline-start: 1.2rem; }
+.book-sources span { color: var(--muted); }
