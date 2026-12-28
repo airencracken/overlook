@@ -200,6 +200,10 @@ func TestOnlyWhatTheOwnerMadeAndSharedIsRead(t *testing.T) {
 	if im.Private != 4 || wm.Private != 5 || ss.Private != 4 {
 		t.Errorf("left out %d, %d and %d", im.Private, wm.Private, ss.Private)
 	}
+	// Checked here because an event on the same day would hide its title in the book.
+	if len(im.albums) != 0 {
+		t.Errorf("a private album was read: %q", im.albums[0].title)
+	}
 	_, page, _ := write(t, []*Export{im, wm, ss}, Options{})
 	if strings.Contains(page, "SECRET") {
 		t.Errorf("something private is in the book: %s", page[strings.Index(page, "SECRET"):][:60])
